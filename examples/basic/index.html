@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>canvas4agents · basic example</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <aside class="panel">
+      <h1>canvas4agents</h1>
+      <p class="hint">
+        Paste HTML and load it. Click to select, double-click a text to edit it, drag to reorder
+        (hold Alt for free position).
+      </p>
+      <textarea id="source" spellcheck="false"></textarea>
+      <button id="load" type="button">Load HTML</button>
+
+      <section class="group">
+        <h2>Selection</h2>
+        <p id="selection" class="selection">Nothing selected</p>
+        <label class="row">
+          Text color
+          <input id="color" type="color" value="#000000" disabled />
+        </label>
+        <label class="row">
+          Background
+          <input id="background" type="color" value="#ffffff" disabled />
+        </label>
+        <div class="row">
+          <button id="edit" type="button" disabled>Edit text</button>
+          <button id="remove" type="button" disabled>Delete</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>History</h2>
+        <div class="row">
+          <button id="undo" type="button" disabled>Undo</button>
+          <button id="redo" type="button" disabled>Redo</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <button id="export" type="button">Export HTML</button>
+        <textarea id="output" readonly spellcheck="false" placeholder="Exported HTML"></textarea>
+      </section>
+    </aside>
+
+    <main class="stage">
+      <div class="board" id="board">
+        <iframe id="artboard" title="Artboard" sandbox="allow-scripts"></iframe>
+        <div class="outline hover" id="hover"></div>
+        <div class="outline selected" id="selected"></div>
+        <div class="indicator" id="indicator"></div>
+      </div>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

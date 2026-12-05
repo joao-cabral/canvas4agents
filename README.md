@@ -2,9 +2,9 @@
 
 The sandboxed canvas where AI agents and humans edit HTML together.
 
-**Status: alpha — core only.** The framework-free core (bridge, protocol, channel, history,
-resize helpers) is here. The React components and the agent/MCP contract come next. APIs may
-change before 1.0.
+**Status: alpha.** The framework-free core (bridge, protocol, channel, history, resize helpers)
+and the React components (`canvas4agents/react`) are here. The agent/MCP contract comes next.
+APIs may change before 1.0.
 
 - Edit AI-generated HTML safely: every artboard runs in an isolated, sandboxed iframe.
 - Agents edit without wiping your hand edits: selector-based operations with version checks.
@@ -36,11 +36,38 @@ const channel = new ArtboardChannel(iframe, {
 Never add `allow-same-origin` to the iframe: the opaque origin is what keeps the page away from
 your app.
 
+## React
+
+`canvas4agents/react` (React 19, optional peer) gives a canvas of artboards with pan, zoom and
+sleeping stills, selection with a bubble, an inspector, layers, comments and a preview mode.
+
+```tsx
+import {
+  ArtboardCanvas,
+  createCanvasCopy,
+  useCanvasEditor,
+  useLocalComments,
+} from 'canvas4agents/react'
+import 'canvas4agents/react/styles.css'
+
+const copy = createCanvasCopy('en', { assistantName: 'Claude' })
+
+function Editor({ artboards, save }) {
+  const comments = useLocalComments({ authorName: 'You' })
+  const editor = useCanvasEditor({ artboards, copy, comments, onChange: save })
+  return <ArtboardCanvas editor={editor} canvasId="my-project" />
+}
+```
+
+Put `<Inspector editor={editor} layers={<LayersPanel … />} />` in a `<SidePanel>` next to it, and
+wrap everything in `<CanvasHostProvider>` to plug your media library, link picker and fonts.
+
 ## Example
 
 ```sh
 npm install
 npm run dev # opens examples/basic
+npm run dev:react # opens examples/react
 ```
 
 ## License

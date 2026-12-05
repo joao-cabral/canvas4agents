@@ -1,0 +1,969 @@
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type { ArtboardRect } from '../../protocol.js'
+import { CommentComposer, CommentThread, CommentToolSlot } from '../comments/comments.js'
+import type { CanvasEditor, CanvasKeyInput } from '../editor/use-canvas-editor.js'
+import { ArtboardFrame } from '../frame/artboard-frame.js'
+import { useDismissOnCanvasFocus } from '../frame/dismiss-on-canvas-focus.js'
+import { CANVAS_VIEWPORT_ATTRIBUTE } from '../frame/keep-inside.js'
+import { artboardHeight, artboardWidth } from '../frame/viewport.js'
+import {
+  ChevronDownIcon,
+  FitIcon,
+  HandIcon,
+  MinusIcon,
+  MonitorIcon,
+  PhoneIcon,
+  PlayIcon,
+  PlusIcon,
+  PointerIcon,
+  RedoIcon,
+  SlidersIcon,
+  UndoIcon,
+} from '../icons.js'
+import { insertableLabel } from '../insert/insertables.js'
+import {
+  isOverlayEvent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  Popover,
+  usePopover,
+} from '../popover.js'
+import { SelectionBubble } from '../selection/selection-bubble.js'
+import type { CanvasViewport } from '../types.js'
+import { liveArtboards, nextZoomedOut } from './residency.js'
+import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
+
+const ZOOM_MIN = 0.05
+const ZOOM_MAX = 4
+const ZOOM_STEP = 1.25
+const ZOOM_PRESETS = [0.25, 0.5, 1, 2] as const
+const GAP = 64
+const PADDING = 32
+/** Room above the artboards for their header (screen px). */
+const HEADER_SPACE = 36
+/** Room above the headers, below the view bar at the top right. */
+const TOP_INSET = 56
+/** Room at the bottom for the toolbar when bringing an element into view. */
+const REVEAL_BOTTOM = 96
+/** Pixels per line when the wheel scrolls by lines (`deltaMode` 1). */
+const LINE_HEIGHT = 16
+/** The comment-mode cursor outside the artboards (inside, the bridge sets the same). */
+const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 25V13C3 7.5 7.5 3 13 3h2c5.5 0 10 4.5 10 10s-4.5 10-10 10H5z" fill="#2563eb" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg>',
+)}") 3 25, crosshair`
+
+/**
+ * Last measured height of each artboard per screen, beyond the current load: reloaded while
+ * asleep (no bridge to measure) or with the canvas reopened, it keeps its height instead of
+ * falling back to the screen height. Keyed by canvas id; without one, nothing is kept.
+ */
+const KNOWN_HEIGHTS = new Map<string, number>()
+
+function knownHeightKey(canvasId: string | undefined, artboardId: string, viewport: string) {
+  return canvasId ? `${canvasId}:${artboardId}:${viewport}` : undefined
+}
+
+export type CanvasCamera = { x: number; y: number; zoom: number }
+type BoxSize = { width: number; height: number }
+
+function clampZoom(zoom: number) {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
+}
+
+/** Camera that shows `width` world px from `left`, at the top, never above 100%. */
+function cameraFor(box: BoxSize, left: number, width: number): CanvasCamera {
+  if (!box.width || !width) return { x: PADDING, y: TOP_INSET + HEADER_SPACE, zoom: 1 }
+  const zoom = clampZoom(Math.min(1, (box.width - PADDING * 2) / width))
+  return {
+    zoom,
+    x: Math.max(PADDING, (box.width - width * zoom) / 2) - left * zoom,
+    y: TOP_INSET + HEADER_SPACE,
+  }
+}
+
+export type ArtboardCanvasProps = {
+  editor: CanvasEditor
+  /**
+   * Id of this canvas (a document, a project): scopes the tab cache of stills and heights, so
+   * reopening it shows the stills at once. Without it nothing is cached.
+   */
+  canvasId?: string
+  /** Artboards that never sleep (always an iframe), at any zoom. */
+  alwaysLive?: readonly string[]
+  /** The Preview button (top right); absent = no button. */
+  onPlay?: (artboardId: string) => void
+  /** The Settings button (top right and on each artboard header); absent = no button. */
+  onOpenSettings?: (artboardId: string) => void
+  /** Whether the settings panel is open (the button shows pressed). */
+  settingsOpen?: boolean
+  /** The "All comments" panel is open (the comment menu shows it checked). */
+  commentsPanelOpen?: boolean
+  onToggleCommentsPanel?: () => void
+  /** More buttons in the bottom toolbar, after undo/redo. */
+  toolbarExtras?: ReactNode
+  /** Header buttons per artboard (after Settings). */
+  renderArtboardActions?: (artboardId: string) => ReactNode
+  /** A request to open an artboard's properties (from the bubble). */
+  onOpenProperties?: (artboardId: string) => void
+  className?: string
+}
+
+/**
+ * The artboards side by side on a canvas with pan and zoom, each in its own isolated iframe with
+ * the bridge. Pan with the wheel/trackpad, Space or the hand, or by dragging the background; zoom
+ * with a pinch, ⌘/Ctrl + wheel or the zoom menu (in/out, fit, 25/50/100/200%, desktop/mobile).
+ * Only the artboard in use and the ones on screen have an iframe; the others (and every one below
+ * 45% zoom) show the still their bridge rendered, and clicking one wakes it.
+ */
+export function ArtboardCanvas({
+  editor,
+  canvasId,
+  alwaysLive,
+  onPlay,
+  onOpenSettings,
+  settingsOpen = false,
+  commentsPanelOpen = false,
+  onToggleCommentsPanel,
+  toolbarExtras,
+  renderArtboardActions,
+  onOpenProperties,
+  className,
+}: ArtboardCanvasProps) {
+  useDismissOnCanvasFocus()
+  const {
+    artboards,
+    copy: t,
+    viewport,
+    selection,
+    hover,
+    drop,
+    heights,
+    loads,
+    documents,
+    commentDraft,
+    thread,
+    threadComment,
+    panMode,
+    commentMode,
+    insertMode,
+    canvasRef: viewportBox,
+    rootRef: root,
+    handles,
+  } = editor
+  const [box, setBox] = useState<BoxSize>({ width: 0, height: 0 })
+  // `null` = follows the box (zoom to fit); a manual camera starts at the first gesture.
+  const [manualCamera, setManualCamera] = useState<CanvasCamera | null>(null)
+  const [panning, setPanning] = useState(false)
+
+  useEffect(() => {
+    const element = viewportBox.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setBox({ width: entry.contentRect.width, height: entry.contentRect.height })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [viewportBox])
+
+  const layout = useMemo(() => {
+    void documents.revision
+    let left = 0
+    return artboards.map((artboard) => {
+      const entry = documents.read(artboard.id)
+      const frameHtml = entry?.frameHtml ?? artboard.html
+      const frameKey = entry?.frameKey ?? 0
+      const known = knownHeightKey(canvasId, artboard.id, viewport)
+      const current =
+        heights[artboard.id]?.key === frameKey ? heights[artboard.id]?.height : undefined
+      // 0 is the `ready` before style sheets load; the real measure comes with `size`.
+      const measured = current || (known ? KNOWN_HEIGHTS.get(known) : undefined)
+      const width = artboardWidth(artboard.width, viewport)
+      const item = {
+        artboard,
+        frameHtml,
+        frameKey,
+        left,
+        width,
+        /** Height measured in this load: only with it can a still be rendered. */
+        measured: current,
+        /** This load's or the last known one (checks a cached still). */
+        lastHeight: measured,
+        height: artboardHeight(artboard.height, measured, viewport),
+      }
+      left += width + GAP
+      return item
+    })
+  }, [artboards, viewport, heights, documents, canvasId])
+  useEffect(() => {
+    for (const item of layout) {
+      const known = knownHeightKey(canvasId, item.artboard.id, viewport)
+      if (known && item.measured) KNOWN_HEIGHTS.set(known, item.measured)
+    }
+  }, [layout, canvasId, viewport])
+
+  const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
+  const fitCamera = useMemo(() => cameraFor(box, 0, worldWidth), [box, worldWidth])
+  const camera = manualCamera ?? fitCamera
+  const cameraRef = useRef(camera)
+  cameraRef.current = camera
+
+  const updateCamera = useCallback(
+    (change: (current: CanvasCamera) => CanvasCamera) =>
+      setManualCamera((current) => change(current ?? cameraRef.current)),
+    [],
+  )
+  const zoomAt = useCallback(
+    (factor: number, at?: { x: number; y: number }) =>
+      updateCamera((current) => {
+        const zoom = clampZoom(current.zoom * factor)
+        // Without a pointer (menu, keys): the middle of the canvas, at the artboards' top line, so
+        // their headers stay in view.
+        const point = at ?? { x: box.width / 2, y: TOP_INSET + HEADER_SPACE }
+        const ratio = zoom / current.zoom
+        return {
+          zoom,
+          x: point.x - (point.x - current.x) * ratio,
+          y: point.y - (point.y - current.y) * ratio,
+        }
+      }),
+    [updateCamera, box.width],
+  )
+  const focusArtboard = useCallback(
+    (artboardId: string) => {
+      const item = layout.find((entry) => entry.artboard.id === artboardId)
+      if (item) setManualCamera(cameraFor(box, item.left, item.width))
+      editor.selectArtboard(artboardId)
+    },
+    [layout, box, editor.selectArtboard],
+  )
+
+  const wheel = useCallback(
+    (
+      input: { deltaX: number; deltaY: number; deltaMode: number; zoom: boolean; shift: boolean },
+      at: { x: number; y: number },
+    ) => {
+      const unit = input.deltaMode === 1 ? LINE_HEIGHT : input.deltaMode === 2 ? box.height : 1
+      const deltaX = input.deltaX * unit
+      const deltaY = input.deltaY * unit
+      if (input.zoom) {
+        zoomAt(Math.exp(-deltaY * 0.01), at)
+        return
+      }
+      updateCamera((current) => ({
+        ...current,
+        x: current.x - (input.shift ? deltaY : deltaX),
+        y: current.y - (input.shift ? 0 : deltaY),
+      }))
+    },
+    [box.height, zoomAt, updateCamera],
+  )
+
+  // The wheel and pinch (ctrl+wheel on a trackpad) outside the artboards; inside, the bridge
+  // forwards them.
+  useEffect(() => {
+    const element = viewportBox.current
+    if (!element) return
+    function onWheel(event: WheelEvent) {
+      if (isOverlayEvent(event)) return
+      event.preventDefault()
+      const rect = element?.getBoundingClientRect()
+      if (!rect) return
+      wheel(
+        {
+          deltaX: event.deltaX,
+          deltaY: event.deltaY,
+          deltaMode: event.deltaMode,
+          zoom: event.ctrlKey || event.metaKey,
+          shift: event.shiftKey,
+        },
+        { x: event.clientX - rect.left, y: event.clientY - rect.top },
+      )
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [wheel, viewportBox])
+
+  /** Brings an element chosen outside the artboard into view, at the same zoom. */
+  const reveal = useCallback(
+    (artboardId: string, rect: ArtboardRect) => {
+      const frame = layout.find((entry) => entry.artboard.id === artboardId)
+      if (!frame || !box.width) return
+      const { x, y, zoom } = cameraRef.current
+      const left = x + (frame.left + rect.x) * zoom
+      const top = y + rect.y * zoom
+      const inView =
+        left >= 0 &&
+        left + rect.width * zoom <= box.width &&
+        top >= TOP_INSET &&
+        top + rect.height * zoom <= box.height - REVEAL_BOTTOM
+      if (inView) return
+      setManualCamera({
+        zoom,
+        x: box.width / 2 - (frame.left + rect.x + rect.width / 2) * zoom,
+        y: Math.min(box.height / 2 - (rect.y + rect.height / 2) * zoom, box.height / 3),
+      })
+    },
+    [layout, box],
+  )
+
+  // Zoom keys and the bridge's wheel go through the editor.
+  useEffect(() => {
+    const extensions = editor.extensions.current
+    extensions.onKey = (input: CanvasKeyInput) => {
+      const mod = input.meta || input.ctrl
+      const key = input.key.toLowerCase()
+      if (mod && (key === '=' || key === '+')) {
+        zoomAt(ZOOM_STEP)
+        return true
+      }
+      if (mod && key === '-') {
+        zoomAt(1 / ZOOM_STEP)
+        return true
+      }
+      if (input.shift && input.code === 'Digit1') {
+        setManualCamera(null)
+        return true
+      }
+      if (input.shift && input.code === 'Digit0') {
+        updateCamera((current) => ({ ...current, zoom: 1 }))
+        return true
+      }
+      return false
+    }
+    extensions.onWheel = (artboardId, event) => {
+      const iframe = handles.current.get(artboardId)?.frame.current
+      const frameRect = iframe?.getBoundingClientRect()
+      const boxRect = viewportBox.current?.getBoundingClientRect()
+      if (!frameRect || !boxRect) return
+      const zoom = cameraRef.current.zoom
+      wheel(event, {
+        x: frameRect.left + event.x * zoom - boxRect.left,
+        y: frameRect.top + event.y * zoom - boxRect.top,
+      })
+    }
+    extensions.reveal = reveal
+    return () => {
+      extensions.onKey = undefined
+      extensions.onWheel = undefined
+      extensions.reveal = undefined
+    }
+  }, [editor.extensions, zoomAt, updateCamera, wheel, reveal, handles, viewportBox])
+
+  // Pan (the hand, Space, or dragging the background): a drag layer covers the artboards.
+  const dragFrom = useRef<{ x: number; y: number } | null>(null)
+  const startPan = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.button !== 1) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragFrom.current = { x: event.clientX, y: event.clientY }
+    setPanning(true)
+  }, [])
+  const movePan = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const from = dragFrom.current
+      if (!from) return
+      dragFrom.current = { x: event.clientX, y: event.clientY }
+      updateCamera((current) => ({
+        ...current,
+        x: current.x + event.clientX - from.x,
+        y: current.y + event.clientY - from.y,
+      }))
+    },
+    [updateCamera],
+  )
+  const endPan = useCallback(() => {
+    dragFrom.current = null
+    setPanning(false)
+  }, [])
+
+  const switchViewport = (next: CanvasViewport) => {
+    editor.setViewport(next)
+    setManualCamera(null)
+  }
+
+  // Virtualization (`residency.ts`): the artboard in use and the ones on screen are live; the
+  // others show their still. Zoomed out, every one is a still.
+  const [zoomedOut, setZoomedOut] = useState(false)
+  // A still that was clicked: wakes and stays live until the next zoom out (or another click).
+  const [awake, setAwake] = useState<string>()
+  const zoomedOutNow = nextZoomedOut(camera.zoom, zoomedOut)
+  if (zoomedOutNow !== zoomedOut) {
+    setZoomedOut(zoomedOutNow)
+    if (zoomedOutNow) setAwake(undefined)
+  }
+  const alwaysLiveKey = alwaysLive?.join('\n') ?? ''
+  const pinnedArtboards = useMemo(
+    () =>
+      new Set(
+        [
+          ...(alwaysLiveKey ? alwaysLiveKey.split('\n') : []),
+          selection?.artboardId,
+          commentDraft?.artboardId,
+          threadComment?.artboardId,
+          settingsOpen ? editor.activeArtboardId : undefined,
+          awake,
+        ].filter((id): id is string => Boolean(id)),
+      ),
+    [
+      alwaysLiveKey,
+      selection?.artboardId,
+      commentDraft?.artboardId,
+      threadComment?.artboardId,
+      settingsOpen,
+      editor.activeArtboardId,
+      awake,
+    ],
+  )
+  /**
+   * What the artboard's still would depict now. `measuredOnly` = only with this load's height (to
+   * render one); otherwise the last known height counts (to check a cached one).
+   */
+  const contentOf = useCallback(
+    (artboardId: string, measuredOnly: boolean): StillSource | undefined => {
+      const item = layout.find((entry) => entry.artboard.id === artboardId)
+      const height = measuredOnly ? item?.measured : item?.lastHeight
+      if (!item || !height) return undefined
+      return { html: editor.htmlOf(artboardId), viewport, height }
+    },
+    [layout, editor.htmlOf, viewport],
+  )
+  const stillSource = useCallback((artboardId: string) => contentOf(artboardId, true), [contentOf])
+  const previousLive = useRef<ReadonlySet<string>>(new Set())
+  const [liveKey, setLiveKey] = useState('')
+  const gesture = Boolean(drop) || Boolean(editor.resizeCursorValue)
+  const stillsTrigger = useMemo(
+    () => ({ loads, revision: documents.revision, heights, viewport, liveKey }),
+    [loads, documents.revision, heights, viewport, liveKey],
+  )
+  const artboardIds = useMemo(() => artboards.map((artboard) => artboard.id), [artboards])
+  const { stills, failed: failedStills } = useArtboardStills({
+    canvasId,
+    artboardIds,
+    live: previousLive,
+    sourceOf: stillSource,
+    send: editor.send,
+    trigger: stillsTrigger,
+    paused: gesture,
+  })
+  const [freshStills, unavailableStills] = useMemo(() => {
+    const ids = layout.map((item) => item.artboard.id)
+    return [
+      new Set(ids.filter((id) => sameStillSource(stills[id]?.source, contentOf(id, false)))),
+      new Set(ids.filter((id) => sameStillSource(failedStills[id], contentOf(id, false)))),
+    ]
+  }, [layout, stills, failedStills, contentOf])
+  const activeArtboardId = editor.activeArtboardId
+  const liveIds = useMemo(
+    () =>
+      liveArtboards({
+        items: layout.map((item) => ({
+          id: item.artboard.id,
+          left: item.left,
+          width: item.width,
+          height: item.height,
+        })),
+        camera,
+        box,
+        pinned: pinnedArtboards,
+        focused: new Set(activeArtboardId ? [activeArtboardId] : []),
+        fresh: freshStills,
+        failed: unavailableStills,
+        previous: previousLive.current,
+        zoomedOut,
+        hold: gesture,
+      }),
+    [
+      layout,
+      camera,
+      box,
+      pinnedArtboards,
+      activeArtboardId,
+      freshStills,
+      unavailableStills,
+      zoomedOut,
+      gesture,
+    ],
+  )
+  useEffect(() => {
+    previousLive.current = liveIds
+    setLiveKey([...liveIds].sort().join('\n'))
+  }, [liveIds])
+  const wakeArtboard = useCallback(
+    (artboardId: string) => {
+      setAwake(artboardId)
+      editor.selectArtboard(artboardId)
+      root.current?.focus()
+    },
+    [editor.selectArtboard, root],
+  )
+
+  /** Top right corner of a rectangle of an artboard in canvas px (where the comment box opens). */
+  const canvasPointOf = useCallback(
+    (artboardId: string, rect: ArtboardRect) => {
+      const frame = layout.find((entry) => entry.artboard.id === artboardId)
+      if (!frame) return { left: 0, top: 0 }
+      return {
+        left: camera.x + (frame.left + Math.min(rect.x + rect.width, frame.width)) * camera.zoom,
+        top: camera.y + rect.y * camera.zoom,
+      }
+    },
+    [layout, camera],
+  )
+
+  const artboardName = useCallback(
+    (artboardId: string) => artboards.find((artboard) => artboard.id === artboardId)?.name ?? '',
+    [artboards],
+  )
+
+  // A thread opened from the comments panel: bring its element into view once it is located.
+  const revealedThread = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!thread || !threadComment) {
+      revealedThread.current = undefined
+      return
+    }
+    if (revealedThread.current === thread.id) return
+    const at = editor.located[threadComment.artboardId]?.[threadComment.path]
+    if (!at) return
+    revealedThread.current = thread.id
+    reveal(threadComment.artboardId, at.rect)
+  }, [thread, threadComment, editor.located, reveal])
+
+  const activeEntry = activeArtboardId ? documents.read(activeArtboardId) : undefined
+  const zoomMenu = usePopover()
+  const editable = editor.editable
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it.
+    <div
+      className={['c4a-root c4a-canvas', className].filter(Boolean).join(' ')}
+      onKeyDown={editor.onRootKeyDown}
+      onKeyUp={editor.onRootKeyUp}
+      ref={root}
+      tabIndex={-1}
+    >
+      {/* biome-ignore lint/a11y/useSemanticElements: the canvas is a div so the editor's ref type stays HTMLDivElement. */}
+      <div
+        aria-label={t.canvas}
+        className="c4a-viewport"
+        data-commenting={commentMode || undefined}
+        data-panning={panMode || undefined}
+        onPointerCancel={endPan}
+        onPointerDown={(event) => {
+          if (
+            event.target !== event.currentTarget &&
+            event.target !== event.currentTarget.firstChild
+          )
+            return
+          root.current?.focus()
+          editor.setSelection(undefined)
+          startPan(event)
+        }}
+        onPointerMove={movePan}
+        onPointerUp={endPan}
+        ref={viewportBox}
+        role="region"
+        style={
+          commentMode
+            ? { cursor: COMMENT_CURSOR }
+            : insertMode
+              ? { cursor: 'crosshair' }
+              : panMode
+                ? { cursor: panning ? 'grabbing' : 'grab' }
+                : undefined
+        }
+        {...{ [CANVAS_VIEWPORT_ATTRIBUTE]: '' }}
+      >
+        {artboards.length ? (
+          <div
+            className="c4a-world"
+            style={{
+              transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
+              width: worldWidth,
+            }}
+          >
+            {layout.map((item) => {
+              const { artboard } = item
+              const live = liveIds.has(artboard.id)
+              // Only a still of the current content (same screen, HTML and height).
+              const still = freshStills.has(artboard.id) ? stills[artboard.id] : undefined
+              const selectedHere =
+                selection?.artboardId === artboard.id ? selection.node : undefined
+              const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
+              const tools = !panMode && !commentMode && !insertMode
+              return (
+                <ArtboardFrame
+                  actions={
+                    <>
+                      {onOpenSettings ? (
+                        <button
+                          aria-label={t.openSettings}
+                          className="c4a-icon-button"
+                          onClick={() => onOpenSettings(artboard.id)}
+                          title={t.openSettings}
+                          type="button"
+                        >
+                          <SlidersIcon size={14} />
+                        </button>
+                      ) : null}
+                      {renderArtboardActions?.(artboard.id)}
+                    </>
+                  }
+                  bridge={editor.bridge}
+                  drop={
+                    drop?.artboardId === artboard.id
+                      ? { rect: drop.rect, kind: drop.kind, guides: drop.guides }
+                      : undefined
+                  }
+                  frameHtml={item.frameHtml}
+                  frameKey={item.frameKey}
+                  height={item.height}
+                  hover={
+                    hoverHere
+                      ? { ...editor.outline(hoverHere.rect, hoverHere), emphasis: commentMode }
+                      : undefined
+                  }
+                  id={artboard.id}
+                  key={artboard.id}
+                  left={item.left}
+                  live={live}
+                  name={artboard.name}
+                  nameHint={t.artboardHint}
+                  onEvent={editor.onFrameEvent}
+                  onFocusArtboard={focusArtboard}
+                  onPin={(commentId) => {
+                    if (commentId !== 'draft') editor.openCommentThread(commentId)
+                  }}
+                  onResizeFit={
+                    selectedHere && editable && !selectedHere.locked
+                      ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
+                      : undefined
+                  }
+                  onResizeStart={
+                    selectedHere &&
+                    editable &&
+                    !selectedHere.locked &&
+                    selectedHere.tag !== 'body' &&
+                    tools
+                      ? (event, handle) =>
+                          editor.startResize(event, artboard.id, selectedHere, handle)
+                      : undefined
+                  }
+                  onSelectArtboard={(artboardId) => {
+                    editor.selectArtboard(artboardId)
+                    root.current?.focus()
+                  }}
+                  onWake={() => wakeArtboard(artboard.id)}
+                  pins={editor.pinsFor(artboard.id)}
+                  register={editor.register}
+                  selected={artboard.id === activeArtboardId}
+                  selection={
+                    selectedHere ? editor.outline(selectedHere.rect, selectedHere) : undefined
+                  }
+                  selectionBar={
+                    selectedHere && tools ? (
+                      <SelectionBubble
+                        commands={editor.commandsCache(artboard.id)}
+                        copy={t}
+                        editable={editable}
+                        node={selectedHere}
+                        onAskAssistant={
+                          editor.commentsAvailable && editor.canSendToAssistant
+                            ? () => editor.startComment(artboard.id, selectedHere, true)
+                            : undefined
+                        }
+                        onComment={
+                          editor.commentsAvailable
+                            ? () => editor.startComment(artboard.id, selectedHere, false)
+                            : undefined
+                        }
+                        onDragStart={
+                          editable
+                            ? (event) =>
+                                editor.startElementDrag(event, artboard.id, selectedHere.nodeId)
+                            : undefined
+                        }
+                        onOpenProperties={
+                          onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
+                        }
+                        openImage={editor.imageRequest === selectedHere.nodeId}
+                        revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
+                        scope={viewport === 'mobile' ? 'mobile' : 'base'}
+                      />
+                    ) : undefined
+                  }
+                  still={still}
+                  title={t.frame.replace('{{artboard}}', artboard.name)}
+                  viewport={viewport}
+                  wakeLabel={t.wake.replace('{{artboard}}', artboard.name)}
+                  width={item.width}
+                  zoom={camera.zoom}
+                />
+              )
+            })}
+          </div>
+        ) : (
+          <p className="c4a-empty">{t.empty}</p>
+        )}
+        {panMode || panning ? (
+          // Drag layer: covers the artboards so the iframes do not swallow the gesture.
+          <div
+            aria-hidden
+            className="c4a-drag-layer"
+            onPointerCancel={endPan}
+            onPointerDown={startPan}
+            onPointerMove={movePan}
+            onPointerUp={endPan}
+            style={{ cursor: panning ? 'grabbing' : 'grab' }}
+          />
+        ) : null}
+
+        <div className="c4a-toolbar c4a-view-bar" role="toolbar" aria-label={t.viewBar}>
+          {onPlay ? (
+            <button
+              aria-label={t.play}
+              className="c4a-tool"
+              disabled={!activeArtboardId}
+              onClick={() => activeArtboardId && onPlay(activeArtboardId)}
+              title={t.play}
+              type="button"
+            >
+              <PlayIcon />
+            </button>
+          ) : null}
+          {onOpenSettings ? (
+            <button
+              aria-label={t.settings}
+              aria-pressed={settingsOpen}
+              className="c4a-tool"
+              disabled={!activeArtboardId}
+              onClick={() => activeArtboardId && onOpenSettings(activeArtboardId)}
+              title={t.settings}
+              type="button"
+            >
+              <SlidersIcon />
+            </button>
+          ) : null}
+          <button
+            aria-expanded={zoomMenu.open}
+            aria-haspopup="menu"
+            aria-label={t.zoomMenu}
+            className="c4a-tool c4a-zoom"
+            onClick={() => zoomMenu.setOpen(!zoomMenu.open)}
+            ref={zoomMenu.anchor}
+            title={t.zoomMenu}
+            type="button"
+          >
+            {Math.round(camera.zoom * 100)}%
+            <ChevronDownIcon size={12} />
+          </button>
+          <Popover
+            align="end"
+            anchor={zoomMenu.anchor}
+            label={t.zoomMenu}
+            onOpenChange={zoomMenu.setOpen}
+            open={zoomMenu.open}
+            role="menu"
+          >
+            <MenuItem icon={<PlusIcon />} onSelect={() => zoomAt(ZOOM_STEP)} shortcut="⌘+">
+              {t.zoomIn}
+            </MenuItem>
+            <MenuItem icon={<MinusIcon />} onSelect={() => zoomAt(1 / ZOOM_STEP)} shortcut="⌘−">
+              {t.zoomOut}
+            </MenuItem>
+            <MenuItem
+              icon={<FitIcon />}
+              onSelect={() => {
+                setManualCamera(null)
+                zoomMenu.setOpen(false)
+              }}
+              shortcut="⇧1"
+            >
+              {t.zoomFit}
+            </MenuItem>
+            {ZOOM_PRESETS.map((preset) => (
+              <MenuItem
+                key={preset}
+                onSelect={() => {
+                  zoomAt(preset / cameraRef.current.zoom)
+                  zoomMenu.setOpen(false)
+                }}
+                shortcut={preset === 1 ? '⇧0' : undefined}
+              >
+                {`${Math.round(preset * 100)}%`}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuLabel>{t.viewport}</MenuLabel>
+            {(['desktop', 'mobile'] as const).map((option) => (
+              <MenuItem
+                checked={viewport === option}
+                icon={option === 'mobile' ? <PhoneIcon /> : <MonitorIcon />}
+                key={option}
+                onSelect={() => {
+                  switchViewport(option)
+                  zoomMenu.setOpen(false)
+                }}
+                shortcut={viewport === option ? '✓' : undefined}
+              >
+                {option === 'mobile' ? t.mobile : t.desktop}
+              </MenuItem>
+            ))}
+          </Popover>
+        </div>
+
+        <div className="c4a-toolbar c4a-tool-bar" role="toolbar" aria-label={t.tools}>
+          <button
+            aria-label={t.selectTool}
+            aria-pressed={editor.tool === 'select' && !editor.spaceHeld}
+            className="c4a-tool"
+            onClick={() => editor.setTool('select')}
+            title={t.selectTool}
+            type="button"
+          >
+            <PointerIcon />
+          </button>
+          <button
+            aria-label={t.handTool}
+            aria-pressed={panMode}
+            className="c4a-tool"
+            onClick={() => editor.setTool('hand')}
+            title={t.handTool}
+            type="button"
+          >
+            <HandIcon />
+          </button>
+          {editable && editor.insertables.length ? (
+            <>
+              <span className="c4a-toolbar-separator" />
+              {editor.insertables.map((insertable) => {
+                const label = insertableLabel(insertable, t)
+                return (
+                  <button
+                    aria-label={label}
+                    aria-pressed={insertMode && editor.insertKind === insertable.kind}
+                    className="c4a-tool"
+                    disabled={!activeArtboardId}
+                    draggable
+                    key={insertable.kind}
+                    onClick={() => editor.toggleInsert(insertable.kind)}
+                    // Dragging the icon onto an artboard: the mode turns on at the start and the
+                    // bridge shows the spot and inserts on drop.
+                    onDragEnd={(event) => {
+                      if (event.dataTransfer.dropEffect === 'none') editor.setTool('select')
+                    }}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData('text/plain', insertable.kind)
+                      event.dataTransfer.effectAllowed = 'copy'
+                      editor.toggleInsert(insertable.kind, true)
+                    }}
+                    title={label}
+                    type="button"
+                  >
+                    {insertable.icon ?? label.slice(0, 1)}
+                  </button>
+                )
+              })}
+            </>
+          ) : null}
+          {editable ? (
+            <>
+              <span className="c4a-toolbar-separator" />
+              <button
+                aria-label={t.undo}
+                className="c4a-tool"
+                disabled={!activeEntry?.undo.length}
+                onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'undo')}
+                title={t.undo}
+                type="button"
+              >
+                <UndoIcon />
+              </button>
+              <button
+                aria-label={t.redo}
+                className="c4a-tool"
+                disabled={!activeEntry?.redo.length}
+                onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'redo')}
+                title={t.redo}
+                type="button"
+              >
+                <RedoIcon />
+              </button>
+            </>
+          ) : null}
+          {toolbarExtras}
+          {editor.commentsAvailable ? (
+            <>
+              <span className="c4a-toolbar-separator" />
+              <CommentToolSlot
+                commenting={editor.tool === 'comment'}
+                copy={t.comments}
+                onShowAll={() => onToggleCommentsPanel?.()}
+                onToggle={editor.toggleCommentMode}
+                onTogglePins={() => editor.setShowPins((current) => !current)}
+                openCount={editor.openComments.length}
+                panelOpen={commentsPanelOpen}
+                showPins={editor.showPins}
+              />
+            </>
+          ) : null}
+        </div>
+        {editor.resizeCursorValue ? (
+          <div
+            aria-hidden
+            className="c4a-drag-layer"
+            style={{ cursor: editor.resizeCursorValue, zIndex: 20 }}
+          />
+        ) : null}
+        {editor.resizeLabel ? (
+          <span
+            className="c4a-resize-label"
+            style={{ left: editor.resizeLabel.x, top: editor.resizeLabel.y }}
+          >
+            {editor.resizeLabel.text}
+          </span>
+        ) : null}
+        {commentDraft ? (
+          <CommentComposer
+            artboardName={artboardName(commentDraft.artboardId)}
+            at={canvasPointOf(commentDraft.artboardId, commentDraft.node.rect)}
+            busy={editor.commentBusy}
+            canSendToAssistant={editor.canSendToAssistant}
+            copy={t.comments}
+            initialToAssistant={commentDraft.toAssistant}
+            key={String(commentDraft.toAssistant)}
+            label={commentDraft.label}
+            onCancel={() => editor.setCommentDraft(undefined)}
+            onSubmit={(input) => void editor.submitComment(input)}
+            text={commentDraft.node.text}
+            typed={editor.composerTyped}
+          />
+        ) : null}
+        {thread && threadComment ? (
+          <CommentThread
+            at={canvasPointOf(threadComment.artboardId, editor.commentRect(threadComment))}
+            busy={editor.commentBusy}
+            canSendToAssistant={editor.canSendToAssistant}
+            canWrite
+            comment={threadComment}
+            copy={t.comments}
+            onClose={() => editor.setThread(undefined)}
+            onDelete={() => editor.removeComment(threadComment.id)}
+            onEdit={(body) => editor.editComment(threadComment.id, body)}
+            onReply={(input) => void editor.replyToThread(input)}
+            onResolve={(resolved) => editor.resolveComment(threadComment.id, resolved)}
+            openRequest={thread}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}

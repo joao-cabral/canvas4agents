@@ -1,0 +1,118 @@
+/**
+ * React components for canvas4agents: a canvas of sandboxed artboards with pan, zoom and sleeping
+ * stills, selection with a bubble, an inspector, layers, comments and a preview mode. Import the
+ * default theme once: `import 'canvas4agents/react/styles.css'`.
+ */
+export {
+  ArtboardCanvas,
+  type ArtboardCanvasProps,
+  type CanvasCamera,
+} from './canvas/artboard-canvas.js'
+export {
+  liveArtboards,
+  nextZoomedOut,
+  type ResidencyInput,
+  type ResidencyItem,
+  ZOOMED_OUT_ENTER,
+  ZOOMED_OUT_LEAVE,
+} from './canvas/residency.js'
+export {
+  type ArtboardStillEntry,
+  type ArtboardStillsOptions,
+  clearStillCache,
+  type StillSource,
+  sameStillSource,
+  useArtboardStills,
+} from './canvas/use-artboard-stills.js'
+export {
+  assistantReplied,
+  CommentComposer,
+  CommentPin,
+  CommentsPanel,
+  CommentThread,
+  CommentToolSlot,
+  type ComposerTyped,
+  initialsOf,
+  type LocalComments,
+  MAX_COMMENT_LENGTH,
+  useLocalComments,
+} from './comments/comments.js'
+export {
+  type CanvasDocumentEntry,
+  type CanvasDocuments,
+  useCanvasDocuments,
+} from './editor/documents.js'
+export {
+  bridgeToolCommand,
+  type CanvasBridgeTool,
+  type CanvasCommentDraft,
+  type CanvasEditor,
+  type CanvasEditorExtensions,
+  type CanvasEditorOptions,
+  type CanvasKeyInput,
+  type CanvasSelection,
+  type CanvasTool,
+  useCanvasEditor,
+} from './editor/use-canvas-editor.js'
+export {
+  type ArtboardCommentPin,
+  type ArtboardDrop,
+  ArtboardFrame,
+  type ArtboardFrameBridge,
+  type ArtboardFrameProps,
+  type ArtboardHandle,
+  type ArtboardOutline,
+  type ArtboardStill,
+} from './frame/artboard-frame.js'
+export { useDismissOnCanvasFocus } from './frame/dismiss-on-canvas-focus.js'
+export {
+  artboardHeight,
+  artboardWidth,
+  DEFAULT_WIDTH,
+  MAX_HEIGHT,
+  MOBILE_WIDTH,
+  viewHeight,
+} from './frame/viewport.js'
+export {
+  type CanvasAssistant,
+  type CanvasFont,
+  type CanvasHost,
+  CanvasHostProvider,
+  DEFAULT_FONTS,
+  useCanvasHost,
+} from './host.js'
+export {
+  type CanvasCopy,
+  type CanvasDictionary,
+  type CanvasLocale,
+  createCanvasCopy,
+} from './i18n/index.js'
+export {
+  type CanvasInsertable,
+  DEFAULT_INSERTABLES,
+  insertableLabel,
+} from './insert/insertables.js'
+export { Inspector, type InspectorProps, type InspectorTab } from './inspector/inspector.js'
+export { PropertiesTab, type PropertiesTabProps } from './inspector/properties-tab.js'
+export { elementLabel, layerName } from './layers/layer-names.js'
+export { LayersPanel, type LayersPanelProps } from './layers/layers-panel.js'
+export { SidePanel, SplitPane } from './panel/side-panel.js'
+export { MenuItem, Popover, type PopoverProps, usePopover } from './popover.js'
+export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
+export {
+  type BubbleKind,
+  bubbleKind,
+  SelectionBubble,
+  type SelectionBubbleProps,
+} from './selection/selection-bubble.js'
+export type {
+  ArtboardCommands,
+  ArtboardStyleOptions,
+  CanvasArtboard,
+  CanvasComment,
+  CanvasCommentReply,
+  CanvasCommentsAdapter,
+  CanvasNewComment,
+  CanvasViewport,
+} from './types.js'
+export { type ArtboardSender, useArtboardChannel } from './use-artboard-channel.js'

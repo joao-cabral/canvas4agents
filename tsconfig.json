@@ -4,6 +4,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,
@@ -11,7 +12,8 @@
     "skipLibCheck": true,
     "types": [],
     "paths": {
-      "canvas4agents": ["./src/index.ts"]
+      "canvas4agents": ["./src/index.ts"],
+      "canvas4agents/react": ["./src/react/index.ts"]
     }
   },
   "include": ["src", "examples", "vitest.config.ts"],

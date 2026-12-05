@@ -1,0 +1,197 @@
+import {
+  ArtboardCanvas,
+  type CanvasArtboard,
+  type CanvasComment,
+  type CanvasFont,
+  CanvasHostProvider,
+  type CanvasLocale,
+  CommentsPanel,
+  createCanvasCopy,
+  Inspector,
+  LayersPanel,
+  PrototypeView,
+  SidePanel,
+  useCanvasEditor,
+  useLocalComments,
+} from 'canvas4agents/react'
+import { useCallback, useMemo, useState } from 'react'
+import { SAMPLE_ARTBOARDS } from './samples.js'
+
+const FONTS: CanvasFont[] = [
+  { family: 'system-ui', fallback: 'sans-serif' },
+  { family: 'Georgia', fallback: 'serif' },
+  { family: 'Helvetica Neue', fallback: 'sans-serif' },
+  {
+    family: 'Inter',
+    fallback: 'sans-serif',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap',
+  },
+  {
+    family: 'Playfair Display',
+    fallback: 'serif',
+    href: 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap',
+  },
+]
+
+const ASSISTANT = { name: 'Agent' }
+
+/** A stand-in for your media library: a random photo. */
+async function pickImage() {
+  return `https://picsum.photos/seed/${Math.random().toString(36).slice(2, 8)}/960/640`
+}
+
+function download(name: string, html: string) {
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${name.toLowerCase().replace(/\s+/g, '-')}.html`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function App() {
+  const [locale, setLocale] = useState<CanvasLocale>('en')
+  const copy = useMemo(() => createCanvasCopy(locale, { assistantName: ASSISTANT.name }), [locale])
+  const [artboards, setArtboards] = useState<CanvasArtboard[]>(SAMPLE_ARTBOARDS)
+  const comments = useLocalComments({ authorName: 'You' })
+  const { replyAsAssistant } = comments
+  // A real app sends the comment to its agent; here the "agent" answers after a moment.
+  const askAssistant = useCallback(
+    (comment: CanvasComment, message: string) => {
+      setTimeout(
+        () => replyAsAssistant(comment.id, `Got it: “${message}”. I will change that element.`),
+        1200,
+      )
+    },
+    [replyAsAssistant],
+  )
+  const onChange = useCallback((artboardId: string, html: string) => {
+    setArtboards((current) =>
+      current.map((artboard) => (artboard.id === artboardId ? { ...artboard, html } : artboard)),
+    )
+  }, [])
+  const editor = useCanvasEditor({
+    artboards,
+    copy,
+    onChange,
+    comments,
+    onAskAssistant: askAssistant,
+    currentUserName: 'You',
+  })
+  const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
+  const [propertiesRequest, setPropertiesRequest] = useState(0)
+  const [preview, setPreview] = useState<string>()
+  const active = editor.activeArtboardId
+  const activeArtboard = artboards.find((artboard) => artboard.id === active)
+  const previewArtboard = artboards.find((artboard) => artboard.id === preview)
+
+  const exportActive = async () => {
+    if (!activeArtboard) return
+    download(activeArtboard.name, await editor.settle(activeArtboard.id))
+  }
+
+  return (
+    <CanvasHostProvider assistant={ASSISTANT} fonts={FONTS} pickImage={pickImage}>
+      <div className="demo">
+        <header className="demo-header">
+          <strong>canvas4agents</strong>
+          <span className="demo-hint">
+            Click to select · double-click to edit text · Space to pan · ⌘/Ctrl + wheel to zoom
+          </span>
+          <span className="demo-spacer" />
+          <select
+            aria-label="Language"
+            onChange={(event) => setLocale(event.target.value as CanvasLocale)}
+            value={locale}
+          >
+            <option value="en">English</option>
+            <option value="pt">Português</option>
+            <option value="es">Español</option>
+          </select>
+          <button disabled={!activeArtboard} onClick={() => void exportActive()} type="button">
+            Export HTML{activeArtboard ? ` · ${activeArtboard.name}` : ''}
+          </button>
+        </header>
+        <main className="demo-main">
+          <ArtboardCanvas
+            canvasId="demo"
+            commentsPanelOpen={panel === 'comments'}
+            editor={editor}
+            onOpenProperties={() => {
+              setPanel('settings')
+              setPropertiesRequest((count) => count + 1)
+            }}
+            onOpenSettings={(artboardId) => {
+              editor.selectArtboard(artboardId)
+              setPanel((current) => (current === 'settings' ? null : 'settings'))
+            }}
+            onPlay={setPreview}
+            onToggleCommentsPanel={() =>
+              setPanel((current) => (current === 'comments' ? null : 'comments'))
+            }
+            settingsOpen={panel === 'settings'}
+          />
+          {panel === 'settings' ? (
+            <SidePanel label={copy.panel}>
+              <Inspector
+                editor={editor}
+                layers={
+                  <LayersPanel
+                    artboardName={activeArtboard?.name}
+                    copy={copy}
+                    editable={editor.editable}
+                    onHighlight={(nodeId) => {
+                      if (active) void editor.run(active, { type: 'highlight', nodeId })
+                    }}
+                    onMove={(nodeId, targetId, position) => {
+                      if (active)
+                        void editor.edit(active, { type: 'move', nodeId, targetId, position })
+                    }}
+                    onSelect={(nodeId) => {
+                      if (active) void editor.selectNode(active, nodeId)
+                    }}
+                    onToggleHidden={(nodeId, hidden) => {
+                      if (active) void editor.edit(active, { type: 'setHidden', nodeId, hidden })
+                    }}
+                    selectedId={
+                      editor.selection?.artboardId === active
+                        ? editor.selection?.node.nodeId
+                        : undefined
+                    }
+                    selectedPath={
+                      editor.selection?.node.ancestors
+                        .map((ancestor) => ancestor.nodeId)
+                        .filter(Boolean) ?? []
+                    }
+                    tree={active ? editor.trees[active] : undefined}
+                  />
+                }
+                onClose={() => setPanel(null)}
+                propertiesRequest={propertiesRequest}
+              />
+            </SidePanel>
+          ) : null}
+          {panel === 'comments' ? (
+            <CommentsPanel
+              comments={comments.comments}
+              copy={copy.comments}
+              onClose={() => setPanel(null)}
+              onDelete={editor.removeComment}
+              onOpen={editor.openCommentThread}
+              onResolve={editor.resolveComment}
+            />
+          ) : null}
+          {previewArtboard ? (
+            <PrototypeView
+              copy={copy}
+              html={editor.htmlOf(previewArtboard.id)}
+              initialViewport={editor.viewport}
+              name={previewArtboard.name}
+              onClose={() => setPreview(undefined)}
+            />
+          ) : null}
+        </main>
+      </div>
+    </CanvasHostProvider>
+  )
+}

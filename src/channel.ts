@@ -25,6 +25,12 @@ export type ArtboardChannelOptions = {
   window?: Window
 }
 
+/**
+ * The artboard iframe, or a function that returns the current one: a host that remounts the
+ * iframe on every reload (React with a `key`) keeps one channel and passes a getter.
+ */
+export type ArtboardFrameSource = HTMLIFrameElement | (() => HTMLIFrameElement | null | undefined)
+
 type Pending = { resolve: (result: ArtboardResult) => void; timer?: ReturnType<typeof setTimeout> }
 
 /**
@@ -44,14 +50,14 @@ type Pending = { resolve: (result: ArtboardResult) => void; timer?: ReturnType<t
  * ```
  */
 export class ArtboardChannel {
-  readonly #frame: HTMLIFrameElement
+  readonly #frame: ArtboardFrameSource
   readonly #window: Window
   readonly #options: ArtboardChannelOptions
   readonly #pending = new Map<string, Pending>()
   readonly #listeners = new Map<string, Set<(event: ArtboardChannelEvent) => void>>()
   #disposed = false
 
-  constructor(frame: HTMLIFrameElement, options: ArtboardChannelOptions = {}) {
+  constructor(frame: ArtboardFrameSource, options: ArtboardChannelOptions = {}) {
     this.#frame = frame
     this.#options = options
     this.#window = options.window ?? window
@@ -65,7 +71,7 @@ export class ArtboardChannel {
    */
   send(command: ArtboardCommand): Promise<ArtboardResult> {
     return new Promise<ArtboardResult>((resolve) => {
-      const target = this.#frame.contentWindow
+      const target = this.#target()
       if (this.#disposed || !target) {
         resolve({ ok: false, error: this.#disposed ? 'detached' : 'not_ready' })
         return
@@ -114,6 +120,11 @@ export class ArtboardChannel {
     this.#listeners.clear()
   }
 
+  #target() {
+    const frame = typeof this.#frame === 'function' ? this.#frame() : this.#frame
+    return frame?.contentWindow ?? null
+  }
+
   #settleAll(error: string) {
     for (const [id, entry] of this.#pending) {
       clearTimeout(entry.timer)
@@ -123,7 +134,7 @@ export class ArtboardChannel {
   }
 
   #handle = (message: MessageEvent) => {
-    const source = this.#frame.contentWindow
+    const source = this.#target()
     if (!source || message.source !== source || message.origin !== 'null') return
     const event = sanitizeArtboardEvent(message.data, {
       maxHtmlBytes: this.#options.maxHtmlBytes ?? DEFAULT_MAX_HTML_BYTES,

@@ -2,6 +2,7 @@ export {
   ArtboardChannel,
   type ArtboardChannelEvent,
   type ArtboardChannelOptions,
+  type ArtboardFrameSource,
 } from './channel.js'
 export {
   createHistory,

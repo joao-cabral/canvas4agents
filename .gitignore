@@ -1,0 +1,6 @@
+# Plano interno (cita o código de origem); não vai para o repositório público
+PLAN.md
+
+node_modules/
+dist/
+.DS_Store

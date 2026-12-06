@@ -3,8 +3,8 @@
 The sandboxed canvas where AI agents and humans edit HTML together.
 
 **Status: alpha.** The framework-free core (bridge, protocol, channel, history, resize helpers)
-and the React components (`canvas4agents/react`) are here. The agent/MCP contract comes next.
-APIs may change before 1.0.
+and the React components (`canvas4agents/react`) are here. So are the agent contract
+(`canvas4agents/agent`) and an MCP server (`canvas4agents-mcp`). APIs may change before 1.0.
 
 - Edit AI-generated HTML safely: every artboard runs in an isolated, sandboxed iframe.
 - Agents edit without wiping your hand edits: selector-based operations with version checks.
@@ -62,12 +62,76 @@ function Editor({ artboards, save }) {
 Put `<Inspector editor={editor} layers={<LayersPanel … />} />` in a `<SidePanel>` next to it, and
 wrap everything in `<CanvasHostProvider>` to plug your media library, link picker and fonts.
 
+## Agents (MCP)
+
+`canvas4agents-mcp` lets any MCP client (Claude Code, Codex, Cursor…) edit HTML documents with
+selector-based operations and version checks, so the agent changes only what it was asked and
+never wipes an edit made by hand.
+
+```sh
+# Documents open in the browser editor (the React example with ?live=1, or your app with useAgentSession)
+claude mcp add canvas4agents -- npx canvas4agents-mcp --live
+
+# Or the .html files in a folder
+claude mcp add canvas4agents -- npx canvas4agents-mcp --dir ./pages
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.canvas4agents]
+command = "npx"
+args = ["canvas4agents-mcp", "--live"]
+```
+
+Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
+
+```json
+{
+  "mcpServers": {
+    "canvas4agents": { "command": "npx", "args": ["canvas4agents-mcp", "--live"] }
+  }
+}
+```
+
+Tools: `list_documents`, `read_document`, `describe_document` (a short outline with element ids),
+`apply_operations` (needs `baseVersion`; all or nothing) and, in live mode, `capture`,
+`list_comments` and `reply_comment`. Then ask: _"Change the coffee shop headline to 'Fresh every
+morning'"_. The agent describes the artboard, sends
+`{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
+the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
+is refused with a `conflict` and the agent reads it again.
+
+In your own app, connect the editor with one hook:
+
+```tsx
+import { useAgentSession } from 'canvas4agents/react'
+
+const agent = useAgentSession({ editor, comments }) // agent.status: 'connecting' | 'connected' …
+```
+
+The same contract works without MCP, in Node, browsers and Workers:
+
+```ts
+import { apply, createMemoryStore, describe, read } from 'canvas4agents/agent'
+
+const store = createMemoryStore([{ id: 'home', html }]) // or your own DocumentStore
+const doc = await read(store, 'home')
+if (!doc.ok) throw new Error(doc.message)
+console.log(describe(doc.html).text) // [1.0.0] h1 "Small batch coffee"
+await apply(store, 'home', [{ op: 'setText', selector: 'h1', content: 'New' }], {
+  baseVersion: doc.version,
+})
+// → { status: 'ok', version } | { status: 'conflict', currentVersion, editedBy } | { status: 'error', … }
+```
+
 ## Example
 
 ```sh
 npm install
 npm run dev # opens examples/basic
-npm run dev:react # opens examples/react
+npm run dev:react # opens examples/react (add ?live=1 to connect an agent)
+npm run build && node examples/agent-client/client.mjs edit --live # a test MCP client
 ```
 
 ## License

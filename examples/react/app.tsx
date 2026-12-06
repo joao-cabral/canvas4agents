@@ -11,6 +11,7 @@ import {
   LayersPanel,
   PrototypeView,
   SidePanel,
+  useAgentSession,
   useCanvasEditor,
   useLocalComments,
 } from 'canvas4agents/react'
@@ -34,6 +35,13 @@ const FONTS: CanvasFont[] = [
 ]
 
 const ASSISTANT = { name: 'Agent' }
+
+const AGENT_LABELS = {
+  off: 'Connect agent',
+  connecting: 'Agent: waiting for server…',
+  connected: 'Agent connected',
+  closed: 'Agent disconnected',
+} as const
 
 /** A stand-in for your media library: a random photo. */
 async function pickImage() {
@@ -78,6 +86,9 @@ export function App() {
     onAskAssistant: askAssistant,
     currentUserName: 'You',
   })
+  // `?live=1` connects to `canvas4agents-mcp --live` on load; the header button toggles it.
+  const [live, setLive] = useState(() => new URLSearchParams(location.search).has('live'))
+  const agent = useAgentSession({ editor, comments, enabled: live })
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
@@ -99,6 +110,16 @@ export function App() {
             Click to select · double-click to edit text · Space to pan · ⌘/Ctrl + wheel to zoom
           </span>
           <span className="demo-spacer" />
+          <button
+            aria-pressed={live}
+            className="demo-agent"
+            data-status={agent.status}
+            onClick={() => setLive((current) => !current)}
+            title="Connects to canvas4agents-mcp --live on ws://localhost:4747"
+            type="button"
+          >
+            {AGENT_LABELS[agent.status]}
+          </button>
           <select
             aria-label="Language"
             onChange={(event) => setLocale(event.target.value as CanvasLocale)}

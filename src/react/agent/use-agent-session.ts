@@ -1,0 +1,223 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  connectLiveSession,
+  type LiveCapture,
+  type LiveComment,
+  type LiveDocument,
+  type LiveRect,
+  type LiveSession,
+  type LiveSource,
+  type LiveStatus,
+  toBase64,
+} from '../../agent/live.js'
+import { contentVersion } from '../../agent/version.js'
+import type { CanvasEditor } from '../editor/use-canvas-editor.js'
+import type { CanvasComment } from '../types.js'
+
+export type AgentSessionOptions = {
+  editor: CanvasEditor
+  /** Agent server (`canvas4agents-mcp --live`). Default `ws://localhost:4747`. */
+  url?: string
+  /** Connect only while `true`. Default `true`. */
+  enabled?: boolean
+  /** Shares the comments with the agent and lets it reply (e.g. `useLocalComments()`). */
+  comments?: {
+    comments: readonly CanvasComment[]
+    replyAsAssistant: (commentId: string, body: string) => void
+  }
+}
+
+export type AgentSession = { status: LiveStatus | 'off' }
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Connects the canvas to a local agent server: publishes the open artboards (HTML and version),
+ * applies the agent's writes as one undo step each (only when the artboard is still at the
+ * version the agent read, so a hand edit is never overwritten) and answers captures with the
+ * bridge's `thumbnail`.
+ *
+ * ```tsx
+ * const editor = useCanvasEditor({ artboards, copy, onChange: save })
+ * const agent = useAgentSession({ editor, enabled: liveMode })
+ * ```
+ */
+export function useAgentSession({
+  editor,
+  url,
+  enabled = true,
+  comments,
+}: AgentSessionOptions): AgentSession {
+  const editorRef = useRef(editor)
+  editorRef.current = editor
+  const commentsRef = useRef(comments)
+  commentsRef.current = comments
+  // HTML the agent wrote last per artboard: the document is "edited by agent" while it matches.
+  const agentHtml = useRef(new Map<string, string>())
+  const versions = useRef(new Map<string, { html: string; version: string }>())
+  const sessionRef = useRef<LiveSession | undefined>(undefined)
+  const [status, setStatus] = useState<LiveStatus | 'off'>('off')
+  const hasComments = Boolean(comments)
+
+  useEffect(() => {
+    if (!enabled) {
+      setStatus('off')
+      return
+    }
+
+    const versionOf = (id: string, html: string) => {
+      const cached = versions.current.get(id)
+      if (cached?.html === html) return cached.version
+      const version = contentVersion(html)
+      versions.current.set(id, { html, version })
+      return version
+    }
+
+    const documentOf = (id: string): LiveDocument | undefined => {
+      const current = editorRef.current
+      const artboard = current.artboards.find((entry) => entry.id === id)
+      if (!artboard) return undefined
+      const html = current.htmlOf(id)
+      return {
+        id,
+        name: artboard.name,
+        html,
+        version: versionOf(id, html),
+        editedBy: agentHtml.current.get(id) === html ? 'agent' : 'human',
+      }
+    }
+
+    /** Sends a bridge command, waking the artboard (and waiting for a reload) when needed. */
+    const sendAwake = async (id: string, command: Parameters<CanvasEditor['send']>[1]) => {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const current = editorRef.current
+        if (!current.handles.current.has(id)) current.selectArtboard(id)
+        const result = await current.send(id, command)
+        if (result?.ok) return result
+        if (result && !['not_ready', 'reloaded', 'busy'].includes(result.error ?? '')) {
+          throw new Error(`The artboard answered ${result.error ?? 'an error'}.`)
+        }
+        await sleep(250)
+      }
+      throw new Error('The artboard did not load in time.')
+    }
+
+    const capture = async (
+      id: string,
+      { rect, width }: { rect?: LiveRect; width?: number },
+    ): Promise<LiveCapture> => {
+      if (!documentOf(id)) throw new Error(`No artboard "${id}".`)
+      const result = await sendAwake(id, {
+        type: 'thumbnail',
+        width: width ?? 1024,
+        maxHeight: 4096,
+      })
+      const thumbnail = result.thumbnail
+      if (!thumbnail) throw new Error('The artboard sent no image.')
+      let blob = thumbnail.blob
+      let size = { width: thumbnail.width, height: thumbnail.height }
+      if (rect) {
+        const scale = thumbnail.width / thumbnail.pageWidth
+        const bitmap = await createImageBitmap(blob)
+        const sx = Math.max(0, Math.round(rect.x * scale))
+        const sy = Math.max(0, Math.round(rect.y * scale))
+        const sw = Math.max(1, Math.min(bitmap.width - sx, Math.round(rect.width * scale)))
+        const sh = Math.max(1, Math.min(bitmap.height - sy, Math.round(rect.height * scale)))
+        if (sx >= bitmap.width || sy >= bitmap.height) {
+          throw new Error('`rect` is outside the captured part of the page.')
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = sw
+        canvas.height = sh
+        canvas.getContext('2d')?.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh)
+        bitmap.close()
+        blob = await new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob(
+            (out) => (out ? resolve(out) : reject(new Error('Crop failed.'))),
+            'image/png',
+          ),
+        )
+        size = { width: sw, height: sh }
+      }
+      return {
+        data: toBase64(new Uint8Array(await blob.arrayBuffer())),
+        mimeType: blob.type || 'image/png',
+        ...size,
+      }
+    }
+
+    const source: LiveSource = {
+      documents: () =>
+        editorRef.current.artboards
+          .map((artboard) => documentOf(artboard.id))
+          .filter((document): document is LiveDocument => Boolean(document)),
+      write: async (id, html, baseVersion) => {
+        if (!documentOf(id)) return { ok: false }
+        // A text edit in progress only reaches the document when it ends: close it first, so the
+        // version check sees it.
+        await editorRef.current.settle(id)
+        const before = documentOf(id)
+        if (!before) return { ok: false }
+        if (before.version !== baseVersion) return { ok: false, current: before }
+        agentHtml.current.set(id, html)
+        if (!editorRef.current.replace(id, html)) {
+          agentHtml.current.delete(id)
+          throw new Error('The editor refused the HTML (read-only, or over the size ceiling).')
+        }
+        // The artboard reloads: its element ids are gone, so is a selection in it.
+        editorRef.current.setSelection((current) =>
+          current?.artboardId === id ? undefined : current,
+        )
+        return { ok: true, version: versionOf(id, html) }
+      },
+      capture,
+      ...(hasComments
+        ? {
+            comments: (): LiveComment[] =>
+              (commentsRef.current?.comments ?? []).map((comment) => ({
+                id: comment.id,
+                documentId: comment.artboardId,
+                nodeId: comment.path,
+                target: { tag: comment.target.tag, text: comment.target.text },
+                body: comment.body,
+                authorName: comment.authorName,
+                createdAt: comment.createdAt,
+                resolved: Boolean(comment.resolvedAt),
+                replies: (comment.replies ?? []).map((reply) => ({
+                  author: reply.author,
+                  authorName: reply.authorName,
+                  body: reply.body,
+                })),
+              })),
+            replyComment: async (commentId: string, body: string) => {
+              const adapter = commentsRef.current
+              if (!adapter?.comments.some((comment) => comment.id === commentId)) return false
+              adapter.replyAsAssistant(commentId, body)
+              return true
+            },
+          }
+        : {}),
+    }
+
+    const session = connectLiveSession({ ...(url ? { url } : {}), source, onStatus: setStatus })
+    sessionRef.current = session
+    setStatus(session.status)
+    return () => {
+      session.close()
+      if (sessionRef.current === session) sessionRef.current = undefined
+    }
+  }, [enabled, url, hasComments])
+
+  // Every edit, undo or new artboard (and comment) goes out to the agent.
+  const revision = editor.revision
+  const artboards = editor.artboards
+  const commentList = comments?.comments
+  useEffect(() => {
+    void revision
+    void artboards
+    void commentList
+    sessionRef.current?.publish()
+  }, [revision, artboards, commentList])
+
+  return { status }
+}

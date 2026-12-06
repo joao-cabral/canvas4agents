@@ -29,6 +29,16 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/agent/**", "src/react/**", "src/*.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "error"
+          }
+        }
+      }
     }
   ]
 }

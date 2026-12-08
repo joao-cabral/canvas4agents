@@ -4,6 +4,11 @@
  * default theme once: `import 'canvas4agents/react/styles.css'`.
  */
 export {
+  type AgentSession,
+  type AgentSessionOptions,
+  useAgentSession,
+} from './agent/use-agent-session.js'
+export {
   ArtboardCanvas,
   type ArtboardCanvasProps,
   type CanvasCamera,

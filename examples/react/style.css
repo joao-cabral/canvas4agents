@@ -51,6 +51,25 @@ body {
   cursor: default;
 }
 
+.demo-agent::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #a1a1aa;
+  vertical-align: 1px;
+}
+
+.demo-agent[data-status="connecting"]::before {
+  background: #f59e0b;
+}
+
+.demo-agent[data-status="connected"]::before {
+  background: #22c55e;
+}
+
 .demo-main {
   position: relative;
   display: flex;

@@ -13,7 +13,9 @@
     "types": [],
     "paths": {
       "canvas4agents": ["./src/index.ts"],
-      "canvas4agents/react": ["./src/react/index.ts"]
+      "canvas4agents/react": ["./src/react/index.ts"],
+      "canvas4agents/agent": ["./src/agent/index.ts"],
+      "canvas4agents/mcp": ["./src/mcp/index.ts"]
     }
   },
   "include": ["src", "examples", "vitest.config.ts"],

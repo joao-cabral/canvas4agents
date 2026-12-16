@@ -4,3 +4,6 @@ PLAN.md
 node_modules/
 dist/
 .DS_Store
+
+# Contexto de sessão (local)
+CONTEXTO-*.md

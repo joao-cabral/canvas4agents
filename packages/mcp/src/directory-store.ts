@@ -8,7 +8,7 @@ import {
   type DocumentStore,
   documentInfo,
   type StoredDocument,
-} from '../agent/index.js'
+} from 'canvas4agents/agent'
 
 export type DirectoryStoreOptions = {
   /** File extensions that count as documents. Default `.html` and `.htm`. */

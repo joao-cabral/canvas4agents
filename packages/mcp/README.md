@@ -1,0 +1,44 @@
+# @canvas4agents/mcp
+
+MCP server for [canvas4agents](https://github.com/joao-cabral/canvas4agents): any MCP client
+(Claude Code, Codex, Cursor…) edits HTML documents with selector-based operations and version
+checks, so the agent changes only what it was asked and never wipes an edit made by hand.
+
+**Status: alpha.** APIs may change before 1.0.
+
+```sh
+# Documents open in the browser editor (canvas4agents/react with useAgentSession)
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
+
+# Or the .html files in a folder
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
+```
+
+Other clients with a JSON config:
+
+```json
+{
+  "mcpServers": {
+    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--live"] }
+  }
+}
+```
+
+Run `npx -y @canvas4agents/mcp --help` for all options (`--port`, `--allow-origin`, `--http`).
+
+Tools: `list_documents`, `read_document`, `describe_document`, `apply_operations` (needs
+`baseVersion`; all or nothing) and, in live mode, `capture`, `list_comments` and `reply_comment`.
+
+## As a library
+
+```ts
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { createCanvasMcpServer, createDirectoryStore } from '@canvas4agents/mcp'
+
+const server = createCanvasMcpServer({ store: createDirectoryStore('./pages') })
+await server.connect(new StdioServerTransport())
+```
+
+## License
+
+MIT

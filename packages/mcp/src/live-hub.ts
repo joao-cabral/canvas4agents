@@ -1,6 +1,5 @@
 /// <reference types="node" />
 import type { IncomingMessage } from 'node:http'
-import { type WebSocket, WebSocketServer } from 'ws'
 import {
   DEFAULT_LIVE_PORT,
   type DocumentStore,
@@ -13,7 +12,8 @@ import {
   type LiveRect,
   type LiveServerMessage,
   type StoredDocument,
-} from '../agent/index.js'
+} from 'canvas4agents/agent'
+import { type WebSocket, WebSocketServer } from 'ws'
 
 export type LiveHubOptions = {
   /** Default 4747. `0` picks a free port (tests). */

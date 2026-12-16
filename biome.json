@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!node_modules", "!**/package-lock.json"]
+    "includes": ["**", "!**/dist", "!node_modules", "!**/package-lock.json"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -31,7 +31,7 @@
       }
     },
     {
-      "includes": ["src/agent/**", "src/react/**", "src/*.ts"],
+      "includes": ["packages/canvas4agents/src/**"],
       "linter": {
         "rules": {
           "correctness": {

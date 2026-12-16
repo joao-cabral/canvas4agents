@@ -1,0 +1,57 @@
+{
+  "name": "@canvas4agents/mcp",
+  "version": "0.1.0-alpha.0",
+  "description": "MCP server for canvas4agents: any agent edits HTML with selector-based operations and version checks.",
+  "license": "MIT",
+  "author": "João Cabral",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joao-cabral/canvas4agents.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/joao-cabral/canvas4agents#agents-mcp",
+  "bugs": {
+    "url": "https://github.com/joao-cabral/canvas4agents/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai",
+    "agents",
+    "html",
+    "editor",
+    "canvas4agents"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "canvas4agents-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "prepack": "cp ../../LICENSE ."
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "canvas4agents": "0.1.0-alpha.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}

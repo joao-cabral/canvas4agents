@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { DEFAULT_LIVE_PORT, type DocumentStore } from '../agent/index.js'
+import { DEFAULT_LIVE_PORT, type DocumentStore } from 'canvas4agents/agent'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { createCanvasMcpServer } from './server.js'
@@ -32,7 +32,7 @@ const log = (message: string) => process.stderr.write(`[canvas4agents] ${message
 
 function packageVersion(): string {
   try {
-    const url = new URL('../../package.json', import.meta.url)
+    const url = new URL('../package.json', import.meta.url)
     return (JSON.parse(readFileSync(url, 'utf8')) as { version?: string }).version ?? '0.0.0'
   } catch {
     return '0.0.0'

@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { z } from 'zod'
 import {
   apply,
   type DocumentStore,
@@ -9,7 +8,8 @@ import {
   OPERATION_TYPES,
   type Operation,
   read,
-} from '../agent/index.js'
+} from 'canvas4agents/agent'
+import { z } from 'zod'
 import { type LiveHub, notConnected } from './live-hub.js'
 
 export type CanvasMcpOptions = {

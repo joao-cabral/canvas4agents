@@ -12,12 +12,12 @@
     "skipLibCheck": true,
     "types": [],
     "paths": {
-      "canvas4agents": ["./src/index.ts"],
-      "canvas4agents/react": ["./src/react/index.ts"],
-      "canvas4agents/agent": ["./src/agent/index.ts"],
-      "canvas4agents/mcp": ["./src/mcp/index.ts"]
+      "canvas4agents": ["./packages/canvas4agents/src/index.ts"],
+      "canvas4agents/react": ["./packages/canvas4agents/src/react/index.ts"],
+      "canvas4agents/agent": ["./packages/canvas4agents/src/agent/index.ts"],
+      "@canvas4agents/mcp": ["./packages/mcp/src/index.ts"]
     }
   },
-  "include": ["src", "examples", "vitest.config.ts"],
+  "include": ["packages/*/src", "examples", "vitest.config.ts"],
   "exclude": ["examples/**/vite.config.ts"]
 }

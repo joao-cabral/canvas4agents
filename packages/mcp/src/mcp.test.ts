@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { afterEach, describe, expect, it } from 'vitest'
-import { WebSocket } from 'ws'
 import {
   apply,
   connectLiveSession,
@@ -15,7 +13,9 @@ import {
   type LiveSession,
   read,
   type WebSocketLike,
-} from '../agent/index.js'
+} from 'canvas4agents/agent'
+import { afterEach, describe, expect, it } from 'vitest'
+import { WebSocket } from 'ws'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { createCanvasMcpServer } from './server.js'

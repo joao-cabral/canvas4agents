@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const src = (path: string) => fileURLToPath(new URL(`../../src/${path}`, import.meta.url))
+const src = (path: string) =>
+  fileURLToPath(new URL(`../../packages/canvas4agents/src/${path}`, import.meta.url))
 
 export default defineConfig({
   plugins: [react()],

@@ -4,7 +4,7 @@ The sandboxed canvas where AI agents and humans edit HTML together.
 
 **Status: alpha.** The framework-free core (bridge, protocol, channel, history, resize helpers)
 and the React components (`canvas4agents/react`) are here. So are the agent contract
-(`canvas4agents/agent`) and an MCP server (`canvas4agents-mcp`). APIs may change before 1.0.
+(`canvas4agents/agent`) and an MCP server (`@canvas4agents/mcp`). APIs may change before 1.0.
 
 - Edit AI-generated HTML safely: every artboard runs in an isolated, sandboxed iframe.
 - Agents edit without wiping your hand edits: selector-based operations with version checks.
@@ -14,6 +14,11 @@ and the React components (`canvas4agents/react`) are here. So are the agent cont
 ```sh
 npm install canvas4agents
 ```
+
+| Package                                   | What it is                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`canvas4agents`](packages/canvas4agents) | Core, React components (`/react`) and the agent contract (`/agent`). No server dependencies. |
+| [`@canvas4agents/mcp`](packages/mcp)      | MCP server and the `canvas4agents-mcp` bin (Node).                                           |
 
 ## Usage
 
@@ -64,16 +69,16 @@ wrap everything in `<CanvasHostProvider>` to plug your media library, link picke
 
 ## Agents (MCP)
 
-`canvas4agents-mcp` lets any MCP client (Claude Code, Codex, Cursor…) edit HTML documents with
+`@canvas4agents/mcp` lets any MCP client (Claude Code, Codex, Cursor…) edit HTML documents with
 selector-based operations and version checks, so the agent changes only what it was asked and
 never wipes an edit made by hand.
 
 ```sh
 # Documents open in the browser editor (the React example with ?live=1, or your app with useAgentSession)
-claude mcp add canvas4agents -- npx canvas4agents-mcp --live
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
 
 # Or the .html files in a folder
-claude mcp add canvas4agents -- npx canvas4agents-mcp --dir ./pages
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
 ```
 
 Codex (`~/.codex/config.toml`):
@@ -81,7 +86,7 @@ Codex (`~/.codex/config.toml`):
 ```toml
 [mcp_servers.canvas4agents]
 command = "npx"
-args = ["canvas4agents-mcp", "--live"]
+args = ["-y", "@canvas4agents/mcp", "--live"]
 ```
 
 Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
@@ -89,7 +94,7 @@ Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
 ```json
 {
   "mcpServers": {
-    "canvas4agents": { "command": "npx", "args": ["canvas4agents-mcp", "--live"] }
+    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--live"] }
   }
 }
 ```
@@ -132,6 +137,7 @@ npm install
 npm run dev # opens examples/basic
 npm run dev:react # opens examples/react (add ?live=1 to connect an agent)
 npm run build && node examples/agent-client/client.mjs edit --live # a test MCP client
+npm run check # typecheck, lint, tests and build, as in CI
 ```
 
 ## License

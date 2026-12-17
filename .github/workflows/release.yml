@@ -1,0 +1,41 @@
+name: Release
+
+# Publishes both packages when a GitHub release is published (tag v<version>).
+# Uses npm trusted publishing (OIDC): no token, provenance is attached automatically.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test && npm run build
+      - name: Tag matches both package versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for pkg in packages/canvas4agents packages/mcp; do
+            version=$(node -p "require('./$pkg/package.json').version")
+            if [ "$version" != "$tag" ]; then
+              echo "$pkg is $version, release tag is $GITHUB_REF_NAME" >&2
+              exit 1
+            fi
+          done
+      - name: Publish
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          dist_tag=latest
+          case "$tag" in *-*) dist_tag="${tag#*-}"; dist_tag="${dist_tag%%.*}" ;; esac
+          npm publish -w canvas4agents -w @canvas4agents/mcp --tag "$dist_tag"

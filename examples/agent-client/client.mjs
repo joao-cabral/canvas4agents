@@ -31,7 +31,7 @@ const serverArgs = values.live
   ? ['--live', ...(values.port ? ['--port', values.port] : [])]
   : ['--dir', values.dir ?? '.']
 
-const cli = new URL('../../dist/mcp/cli.js', import.meta.url).pathname
+const cli = new URL('../../packages/mcp/dist/cli.js', import.meta.url).pathname
 const client = new Client({ name: 'canvas4agents-test-client', version: '0.0.0' })
 await client.connect(
   new StdioClientTransport({

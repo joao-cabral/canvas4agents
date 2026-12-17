@@ -13,6 +13,7 @@
     "build": "npm run build --workspaces",
     "dev": "vite examples/basic",
     "dev:react": "vite examples/react",
+    "build:demo": "vite build examples/react --base ./",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

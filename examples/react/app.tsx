@@ -16,6 +16,7 @@ import {
   useLocalComments,
 } from 'canvas4agents/react'
 import { useCallback, useMemo, useState } from 'react'
+import { PasteDialog } from './paste-dialog.js'
 import { SAMPLE_ARTBOARDS } from './samples.js'
 
 const FONTS: CanvasFont[] = [
@@ -35,6 +36,13 @@ const FONTS: CanvasFont[] = [
 ]
 
 const ASSISTANT = { name: 'Agent' }
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** The command that starts the MCP server for this page (other origins must be allowed). */
+const MCP_COMMAND = `claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live${
+  LOCAL_HOSTS.has(location.hostname) ? '' : ` --allow-origin ${location.origin}`
+}`
 
 const AGENT_LABELS = {
   off: 'Connect agent',
@@ -92,9 +100,24 @@ export function App() {
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
+  const [pasting, setPasting] = useState(false)
+  const [copied, setCopied] = useState(false)
   const active = editor.activeArtboardId
   const activeArtboard = artboards.find((artboard) => artboard.id === active)
   const previewArtboard = artboards.find((artboard) => artboard.id === preview)
+
+  const addArtboard = (name: string, html: string) => {
+    const id = `pasted-${Date.now().toString(36)}`
+    setArtboards((current) => [...current, { id, name, html }])
+    setPasting(false)
+    requestAnimationFrame(() => editor.selectArtboard(id))
+  }
+
+  const copyCommand = async () => {
+    await navigator.clipboard.writeText(MCP_COMMAND)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
 
   const exportActive = async () => {
     if (!activeArtboard) return
@@ -110,12 +133,15 @@ export function App() {
             Click to select · double-click to edit text · Space to pan · ⌘/Ctrl + wheel to zoom
           </span>
           <span className="demo-spacer" />
+          <button className="demo-primary" onClick={() => setPasting(true)} type="button">
+            Paste HTML
+          </button>
           <button
             aria-pressed={live}
             className="demo-agent"
             data-status={agent.status}
             onClick={() => setLive((current) => !current)}
-            title="Connects to canvas4agents-mcp --live on ws://localhost:4747"
+            title="Connects to the canvas4agents MCP server (--live) on ws://localhost:4747"
             type="button"
           >
             {AGENT_LABELS[agent.status]}
@@ -133,6 +159,17 @@ export function App() {
             Export HTML{activeArtboard ? ` · ${activeArtboard.name}` : ''}
           </button>
         </header>
+        {live && agent.status !== 'connected' ? (
+          <div className="demo-banner">
+            <span>
+              Waiting for your agent. Add the MCP server, then ask it to edit an artboard:
+            </span>
+            <code>{MCP_COMMAND}</code>
+            <button onClick={() => void copyCommand()} type="button">
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        ) : null}
         <main className="demo-main">
           <ArtboardCanvas
             canvasId="demo"
@@ -212,6 +249,7 @@ export function App() {
             />
           ) : null}
         </main>
+        <PasteDialog onAdd={addArtboard} onClose={() => setPasting(false)} open={pasting} />
       </div>
     </CanvasHostProvider>
   )

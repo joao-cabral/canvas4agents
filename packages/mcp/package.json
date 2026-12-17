@@ -33,7 +33,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "canvas4agents-mcp": "./dist/cli.js"
+    "canvas4agents-mcp": "dist/cli.js"
   },
   "files": [
     "dist"

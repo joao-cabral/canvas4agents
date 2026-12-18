@@ -36,6 +36,7 @@ export {
   COMMAND_KEY,
   DEFAULT_ATTRIBUTE_PREFIX,
   DEFAULT_MAX_HTML_BYTES,
+  DEFAULT_MAX_INSERT_HTML,
   EVENT_KEY,
   type SanitizeOptions,
   sanitizeArtboardEvent,

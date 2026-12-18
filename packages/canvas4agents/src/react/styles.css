@@ -427,6 +427,19 @@
 }
 .c4a-handle[data-interactive] {
   pointer-events: auto;
+  transition:
+    background-color 80ms ease-out,
+    scale 80ms ease-out;
+}
+/* The hit area is about three times the mark and follows the zoom with it. */
+.c4a-handle[data-interactive]::before {
+  content: "";
+  position: absolute;
+  inset: -150%;
+}
+.c4a-handle[data-interactive]:hover {
+  background: var(--c4a-accent);
+  scale: 1.4;
 }
 .c4a-selection-label {
   padding: 2px 6px;
@@ -470,6 +483,13 @@
   pointer-events: auto;
   font-family: var(--c4a-font);
   font-size: 12px;
+}
+.c4a-bubble-separator {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--c4a-border);
 }
 .c4a-bubble-button {
   display: inline-flex;
@@ -1337,6 +1357,27 @@
 }
 .c4a-message-input textarea::placeholder {
   color: var(--c4a-fg-subtle);
+}
+/* With the @mention, the pill sits on the first line and the text wraps under it. */
+.c4a-message-input[data-mention] {
+  position: relative;
+  display: block;
+}
+.c4a-message-input[data-mention] > .c4a-mention {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.c4a-message-input[data-mention] > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  line-height: 20px;
+  text-indent: var(--c4a-mention-width, 0);
+  scrollbar-width: none;
 }
 .c4a-mention {
   display: inline-flex;

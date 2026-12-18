@@ -1586,6 +1586,26 @@ export const BRIDGE_SOURCE = String.raw`(function () {
   }
 
   /**
+   * The body's own px 'min-height' (vh is pinned to px in canvas mode): a page centered in a
+   * 'min-height: 100vh' body is as tall as the body, not as its content. A percentage follows the
+   * iframe and would never let the artboard shrink, so it is ignored.
+   */
+  function bodyFloor(body, style) {
+    var value = style.minHeight;
+    if (!/px$/.test(value)) return 0;
+    var min = parseFloat(value) || 0;
+    if (!min) return 0;
+    var extra =
+      style.boxSizing === 'border-box'
+        ? 0
+        : (parseFloat(style.paddingTop) || 0) +
+          (parseFloat(style.paddingBottom) || 0) +
+          (parseFloat(style.borderTopWidth) || 0) +
+          (parseFloat(style.borderBottomWidth) || 0);
+    return body.offsetTop + min + extra + (parseFloat(style.marginBottom) || 0);
+  }
+
+  /**
    * Height of the content, not of the document: with html/body at 100% the scrollHeight is never
    * smaller than the iframe, and the artboard would not shrink after a section is removed.
    */
@@ -1604,6 +1624,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     }
     var bodyStyle = window.getComputedStyle(body);
     bottom += (parseFloat(bodyStyle.paddingBottom) || 0) + (parseFloat(bodyStyle.marginBottom) || 0);
+    bottom = Math.max(bottom, bodyFloor(body, bodyStyle));
     return Math.ceil(bottom || body.scrollHeight);
   }
 
@@ -2003,7 +2024,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
    * <body>). The HTML comes from the host.
    */
   function insertElement(id, command) {
-    if (typeof command.html !== 'string' || command.html.length > 4000) {
+    if (typeof command.html !== 'string' || command.html.length > (CONFIG.maxInsertHtml || 4000)) {
       return reply(id, { ok: false, error: 'invalid' });
     }
     var template = document.createElement('template');

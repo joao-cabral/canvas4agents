@@ -114,6 +114,8 @@ export type ArtboardFrameProps = {
   onResizeStart?: (event: ReactPointerEvent<HTMLSpanElement>, handle: ResizeHandle) => void
   /** Double click on a handle: fit to content on its axis. */
   onResizeFit?: (handle: ResizeHandle) => void
+  /** The pointer entered (`true`) or left (`false`) a resize handle. */
+  onHandleHover?: (hovering: boolean) => void
   /** Extra bridge options (kinds, CSP, base CSS, attribute prefix…); keep it stable. */
   bridge?: ArtboardFrameBridge
   /**
@@ -167,6 +169,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   overlay,
   onResizeStart,
   onResizeFit,
+  onHandleHover,
   bridge,
   live = true,
   still,
@@ -354,6 +357,8 @@ export const ArtboardFrame = memo(function ArtboardFrame({
                       data-interactive={onResizeStart ? true : undefined}
                       key={key}
                       onDoubleClick={onResizeFit ? () => onResizeFit(handle) : undefined}
+                      onPointerEnter={onHandleHover ? () => onHandleHover(true) : undefined}
+                      onPointerLeave={onHandleHover ? () => onHandleHover(false) : undefined}
                       onPointerDown={
                         onResizeStart ? (event) => onResizeStart(event, handle) : undefined
                       }

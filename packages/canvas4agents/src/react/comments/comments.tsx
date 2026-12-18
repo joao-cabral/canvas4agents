@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -307,14 +308,23 @@ function MessageField({
   }, [typed])
   const [toAssistant, setToAssistant] = useState(initialToAssistant && canSendToAssistant)
   const input = useRef<HTMLTextAreaElement>(null)
+  const pill = useRef<HTMLSpanElement>(null)
+  const [pillWidth, setPillWidth] = useState(0)
+  // The mention sits at the start of the field's first line: the text's first line is indented by
+  // its width (text-indent moves the caret and the placeholder with it).
+  useLayoutEffect(() => {
+    void copy.mention
+    setPillWidth(toAssistant && pill.current ? Math.ceil(pill.current.offsetWidth) : 0)
+  }, [toAssistant, copy.mention])
   const mention = useMemo(() => mentionPattern(copy.assistantName), [copy.assistantName])
   useLayoutEffect(() => {
     void body
+    void pillWidth
     const element = input.current
     if (!element) return
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, 132)}px`
-  }, [body])
+  }, [body, pillWidth])
   const canSubmit = body.trim().length > 0 && !busy
   const lastSent = useRef<{ body: string; at: number } | null>(null)
   const submit = () => {
@@ -350,8 +360,20 @@ function MessageField({
   return (
     <>
       <div className="c4a-message">
-        <div className="c4a-message-input">
-          {toAssistant ? <span className="c4a-mention">{copy.mention}</span> : null}
+        <div
+          className="c4a-message-input"
+          data-mention={toAssistant || undefined}
+          style={
+            pillWidth
+              ? ({ '--c4a-mention-width': `${pillWidth + 4}px` } as CSSProperties)
+              : undefined
+          }
+        >
+          {toAssistant ? (
+            <span className="c4a-mention" ref={pill}>
+              {copy.mention}
+            </span>
+          ) : null}
           <textarea
             aria-label={placeholder}
             // biome-ignore lint/a11y/noAutofocus: the box opens from a click on the element or the pin; writing is the next step.

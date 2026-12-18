@@ -18,6 +18,11 @@ export type CanvasInsertable = {
   placement?: 'section' | 'element'
   /** What happens right after: `text` opens its text for editing, `image` opens the image picker. */
   after?: 'text' | 'image'
+  /**
+   * Shown in the bottom toolbar. Default `true`; `false` keeps it insertable (`toggleInsert`, a
+   * host's own panel) without a toolbar button.
+   */
+  toolbar?: boolean
 }
 
 function escapeText(value: string) {

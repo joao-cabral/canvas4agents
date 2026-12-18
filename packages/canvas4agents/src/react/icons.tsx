@@ -1,7 +1,7 @@
 import type { ReactNode, SVGProps } from 'react'
 
 /** Small stroke icons on a 24 px grid; they take the text color. */
-type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number }
+export type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number }
 
 function icon(paths: ReactNode) {
   // biome-ignore lint/correctness/noComponentHookFactories: each icon is made once at module load, never during render.

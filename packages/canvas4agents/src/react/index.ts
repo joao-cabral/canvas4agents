@@ -92,6 +92,7 @@ export {
   type CanvasLocale,
   createCanvasCopy,
 } from './i18n/index.js'
+export * from './icons.js'
 export {
   type CanvasInsertable,
   DEFAULT_INSERTABLES,
@@ -102,7 +103,14 @@ export { PropertiesTab, type PropertiesTabProps } from './inspector/properties-t
 export { elementLabel, layerName } from './layers/layer-names.js'
 export { LayersPanel, type LayersPanelProps } from './layers/layers-panel.js'
 export { SidePanel, SplitPane } from './panel/side-panel.js'
-export { MenuItem, Popover, type PopoverProps, usePopover } from './popover.js'
+export {
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  Popover,
+  type PopoverProps,
+  usePopover,
+} from './popover.js'
 export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
 export {
   type BubbleKind,

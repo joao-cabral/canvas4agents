@@ -119,6 +119,12 @@ export type CanvasEditorOptions = {
   onSelectionChange?: (selection: CanvasSelection | undefined) => void
   /** Keys paused (a preview is open on top). */
   keysPaused?: boolean
+  /**
+   * Extra key handlers, for keys typed on the canvas or inside an artboard. They run in order
+   * after undo/redo and before the canvas's own keys (V, H, C, zoom); return `true` to take the
+   * key. Read on every key, so a new array each render is fine.
+   */
+  keyHandlers?: readonly ((input: CanvasKeyInput) => boolean)[]
 }
 
 function isTyping(target: EventTarget | null) {
@@ -159,6 +165,8 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
   const hostRef = useRef(options)
   hostRef.current = options
   const extensions = useRef<CanvasEditorExtensions>({})
+  const keyHandlersRef = useRef(options.keyHandlers)
+  keyHandlersRef.current = options.keyHandlers
   const maxHtml = options.maxHtmlBytes ?? 400 * 1024
   const documents = useCanvasDocuments({
     sources: artboards,
@@ -437,6 +445,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         stepDocument(artboardId, key === 'y' || input.shift ? 'redo' : 'undo')
         return true
       }
+      for (const handler of keyHandlersRef.current ?? []) if (handler(input)) return true
       if (extensions.current.onKey?.(input)) return true
       if (!mod && !input.alt && key === 'h') {
         setTool('hand')

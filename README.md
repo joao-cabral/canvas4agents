@@ -70,6 +70,34 @@ function Editor({ artboards, save }) {
 Put `<Inspector editor={editor} layers={<LayersPanel … />} />` in a `<SidePanel>` next to it, and
 wrap everything in `<CanvasHostProvider>` to plug your media library, link picker and fonts.
 
+Your own controls plug in without touching the canvas's markup:
+
+```tsx
+const editor = useCanvasEditor({
+  artboards,
+  copy,
+  // Runs for keys on the canvas and inside artboards, before V, H, C and zoom.
+  keyHandlers: [(key) => key.key === 'i' && (openInsertPanel(), true)],
+  // `toolbar: false` keeps a kind insertable (editor.toggleInsert) without a toolbar button.
+  insertables: [...DEFAULT_INSERTABLES, { kind: 'pricing', html: () => pricingHtml, toolbar: false }],
+  bridge: { maxInsertHtml: 16_000 }, // one inserted element; default 4000 characters
+})
+
+<ArtboardCanvas
+  editor={editor}
+  toolbarHistory="none" // draw undo/redo yourself with editor.stepFromBar
+  renderBubbleActions={(selection) => (
+    <button className="c4a-bubble-button" onClick={() => sendToChat(selection)} type="button">
+      Chat
+    </button>
+  )}
+  onHandleHover={(hovering) => requestRedraw()} // only hosts that must ask to redraw
+/>
+```
+
+The icons (`PlusIcon`, `CloseIcon`…) and the menu parts (`Popover`, `MenuItem`, `MenuSeparator`,
+`MenuLabel`) are exported, so host menus match the canvas.
+
 ## Agents (MCP)
 
 `@canvas4agents/mcp` lets any MCP client (Claude Code, Codex, Cursor…) edit HTML documents with

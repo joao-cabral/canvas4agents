@@ -86,6 +86,11 @@ export type SelectionBubbleProps = {
   openImage?: boolean
   /** Prefix of the bridge attributes (the lock is `data-<prefix>-locked`). Default `c4a`. */
   attributePrefix?: string
+  /**
+   * Host actions after the bubble's own buttons, before ⋯ (a "Chat" button, for example). Use
+   * `className="c4a-bubble-button"` on buttons to match.
+   */
+  actions?: ReactNode
 }
 
 /**
@@ -106,6 +111,7 @@ export function SelectionBubble({
   onOpenProperties,
   openImage,
   attributePrefix,
+  actions,
 }: SelectionBubbleProps) {
   const t = copy.bubble
   const kind = bubbleKind(node)
@@ -290,6 +296,12 @@ export function SelectionBubble({
         <BubbleButton label={t.comment} onClick={onComment}>
           <CommentIcon />
         </BubbleButton>
+      ) : null}
+      {actions ? (
+        <>
+          <span aria-hidden="true" className="c4a-bubble-separator" />
+          {actions}
+        </>
       ) : null}
       <MoreMenu
         copy={copy}

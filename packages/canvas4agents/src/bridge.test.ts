@@ -499,6 +499,40 @@ function nodeIdOf(target: Element) {
 }
 
 // Clicking a button used to pick the inner <span>: the panel showed "Text" instead of "Button".
+describe('host options of the bridge', () => {
+  test('the height counts the body px min-height, not only its children', async () => {
+    const ready = nextEvent('ready')
+    loadBridge(
+      '<!DOCTYPE html><html><head><style>body{margin:0;min-height:700px}</style></head><body><div>Card</div></body></html>',
+    )
+    const { height } = await ready
+    expect(height).toBeGreaterThanOrEqual(700)
+  })
+
+  test('a percentage min-height does not hold the artboard open', async () => {
+    const ready = nextEvent('ready')
+    loadBridge(
+      '<!DOCTYPE html><html><head><style>body{margin:0;min-height:100%}</style></head><body><div>Card</div></body></html>',
+    )
+    const { height } = await ready
+    expect(height).toBeLessThan(700)
+  })
+
+  // One bridge per test: an earlier bridge on the same window would answer the command too.
+  test('the insert limit is 4000 characters by default', async () => {
+    const big = `<div>${'x'.repeat(5000)}</div>`
+    const result = await loadBridge(PAGE)({ type: 'insert', nodeId: heading(), html: big })
+    expect(result.ok).toBe(false)
+  })
+
+  test('maxInsertHtml raises the insert limit', async () => {
+    const big = `<div>${'x'.repeat(5000)}</div>`
+    const send = loadBridge(PAGE, { maxInsertHtml: 8000 })
+    const result = await send({ type: 'insert', nodeId: heading(), html: big })
+    expect(result.ok).toBe(true)
+  })
+})
+
 describe('a click picks the clickable before the text', () => {
   const CLICKS = `<!DOCTYPE html><html><head></head><body><section>
 <button class="buy"><span class="label">Buy</span></button>

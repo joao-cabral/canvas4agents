@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { ArtboardRect } from '../../protocol.js'
 import { CommentComposer, CommentThread, CommentToolSlot } from '../comments/comments.js'
-import type { CanvasEditor, CanvasKeyInput } from '../editor/use-canvas-editor.js'
+import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
 import { useDismissOnCanvasFocus } from '../frame/dismiss-on-canvas-focus.js'
 import { CANVAS_VIEWPORT_ATTRIBUTE } from '../frame/keep-inside.js'
@@ -110,6 +110,18 @@ export type ArtboardCanvasProps = {
   onToggleCommentsPanel?: () => void
   /** More buttons in the bottom toolbar, after undo/redo. */
   toolbarExtras?: ReactNode
+  /**
+   * Where undo and redo go: `toolbar` (default) in the bottom toolbar, `none` to leave them out
+   * (the host draws its own with `editor.stepFromBar`; the keys keep working).
+   */
+  toolbarHistory?: 'toolbar' | 'none'
+  /**
+   * The pointer entered or left a resize handle (the handle's hover fill changes): for hosts that
+   * must ask their window to redraw.
+   */
+  onHandleHover?: (hovering: boolean) => void
+  /** Host actions in the selected element's bubble (see {@link SelectionBubbleProps.actions}). */
+  renderBubbleActions?: (selection: CanvasSelection) => ReactNode
   /** Header buttons per artboard (after Settings). */
   renderArtboardActions?: (artboardId: string) => ReactNode
   /** A request to open an artboard's properties (from the bubble). */
@@ -134,6 +146,9 @@ export function ArtboardCanvas({
   commentsPanelOpen = false,
   onToggleCommentsPanel,
   toolbarExtras,
+  toolbarHistory = 'toolbar',
+  renderBubbleActions,
+  onHandleHover,
   renderArtboardActions,
   onOpenProperties,
   className,
@@ -540,6 +555,7 @@ export function ArtboardCanvas({
   const activeEntry = activeArtboardId ? documents.read(activeArtboardId) : undefined
   const zoomMenu = usePopover()
   const editable = editor.editable
+  const toolbarInsertables = editor.insertables.filter((insertable) => insertable.toolbar !== false)
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it.
@@ -642,6 +658,7 @@ export function ArtboardCanvas({
                   onPin={(commentId) => {
                     if (commentId !== 'draft') editor.openCommentThread(commentId)
                   }}
+                  onHandleHover={onHandleHover}
                   onResizeFit={
                     selectedHere && editable && !selectedHere.locked
                       ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
@@ -693,6 +710,11 @@ export function ArtboardCanvas({
                         }
                         onOpenProperties={
                           onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
+                        }
+                        actions={
+                          renderBubbleActions && selection?.artboardId === artboard.id
+                            ? renderBubbleActions(selection)
+                            : undefined
                         }
                         openImage={editor.imageRequest === selectedHere.nodeId}
                         revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
@@ -841,10 +863,10 @@ export function ArtboardCanvas({
           >
             <HandIcon />
           </button>
-          {editable && editor.insertables.length ? (
+          {editable && toolbarInsertables.length ? (
             <>
               <span className="c4a-toolbar-separator" />
-              {editor.insertables.map((insertable) => {
+              {toolbarInsertables.map((insertable) => {
                 const label = insertableLabel(insertable, t)
                 return (
                   <button
@@ -874,7 +896,7 @@ export function ArtboardCanvas({
               })}
             </>
           ) : null}
-          {editable ? (
+          {editable && toolbarHistory === 'toolbar' ? (
             <>
               <span className="c4a-toolbar-separator" />
               <button

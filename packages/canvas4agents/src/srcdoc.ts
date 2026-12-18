@@ -4,6 +4,7 @@ import {
   artboardAttributes,
   DEFAULT_ATTRIBUTE_PREFIX,
   DEFAULT_MAX_HTML_BYTES,
+  DEFAULT_MAX_INSERT_HTML,
 } from './protocol.js'
 
 /**
@@ -127,6 +128,8 @@ export type ArtboardBridgeConfig = {
   baseCss?: string
   /** Ceiling for HTML answers and snapshots (characters). Default 400 KB. */
   maxHtmlBytes?: number
+  /** Ceiling for the HTML of one inserted element (characters). Default {@link DEFAULT_MAX_INSERT_HTML}. */
+  maxInsertHtml?: number
   /** Canvas colors. Default {@link DEFAULT_COLORS}. */
   colors?: Partial<Omit<ArtboardColors, 'preview'>> & {
     preview?: Partial<ArtboardColors['preview']>
@@ -262,6 +265,7 @@ export function createArtboardSrcDoc(html: string, config: ArtboardBridgeConfig)
     prefix,
     csp,
     maxHtmlBytes: config.maxHtmlBytes ?? DEFAULT_MAX_HTML_BYTES,
+    maxInsertHtml: config.maxInsertHtml ?? DEFAULT_MAX_INSERT_HTML,
     commentCursor: commentCursor(colors.comment),
     previewTheme: colors.preview,
     iconSheet: icons

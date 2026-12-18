@@ -20,6 +20,8 @@ export const EVENT_KEY = '__c4aEvent'
 
 /** Default ceiling for the HTML of one artboard (characters, roughly bytes): 400 KB. */
 export const DEFAULT_MAX_HTML_BYTES = 400 * 1024
+/** Ceiling for the HTML of one inserted element (characters). */
+export const DEFAULT_MAX_INSERT_HTML = 4000
 
 /** Default prefix of the bridge's attributes: `data-c4a-node`, `data-c4a-locked`… */
 export const DEFAULT_ATTRIBUTE_PREFIX = 'c4a'

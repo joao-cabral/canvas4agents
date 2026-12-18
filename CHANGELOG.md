@@ -3,6 +3,25 @@
 Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
 version.
 
+## 0.1.0-alpha.2
+
+Tooltips and an in-page color picker. No breaking changes.
+
+- Tooltips on the canvas's own controls: text and shortcut ("Undo ⌘Z", spelled "Ctrl+Z" off a
+  Mac), after a short delay, in the top layer. `CanvasHostProvider`: `tooltips={false}` turns
+  them off; `onTooltipChange(shown)` for hosts that must ask their window to redraw.
+  `installTooltips(document, { scope, onChange })` gives the host's own buttons the same tooltips
+  (`data-tooltip` and `data-tooltip-keys`, or `title`, or an icon button's `aria-label`).
+- Color fields open a picker in the page: the page's color variables and literal colors, a palette,
+  a hex field and "More" (the browser's picker). `CanvasHostProvider`: `colorPicker="native"` keeps
+  the browser's picker; `systemColorPicker={false}` hides "More" where the native picker does not
+  open; `colorPalette` replaces the palette.
+- A bare hex typed in a color field ("ff0000") gets its "#".
+- A popover opened from inside another (the picker in the bubble's color popover) no longer closes
+  the outer one.
+- Exports: `installTooltips`, `tooltipContent`, `formatKeys`, `placeTooltip`, `DEFAULT_PALETTE`,
+  `pageColors`, `normalizeColor`, `typedColor`.
+
 ## 0.1.0-alpha.1
 
 Host options for apps that put their own controls around the canvas. No breaking changes.

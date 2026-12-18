@@ -98,6 +98,13 @@ export {
   DEFAULT_INSERTABLES,
   insertableLabel,
 } from './insert/insertables.js'
+export {
+  DEFAULT_PALETTE,
+  normalizeColor,
+  type PageColors,
+  pageColors,
+  typedColor,
+} from './inspector/colors.js'
 export { Inspector, type InspectorProps, type InspectorTab } from './inspector/inspector.js'
 export { PropertiesTab, type PropertiesTabProps } from './inspector/properties-tab.js'
 export { elementLabel, layerName } from './layers/layer-names.js'
@@ -118,6 +125,14 @@ export {
   SelectionBubble,
   type SelectionBubbleProps,
 } from './selection/selection-bubble.js'
+export {
+  formatKeys,
+  placeTooltip,
+  type TooltipContent,
+  type TooltipSource,
+  tooltipContent,
+} from './tooltip/tooltip-text.js'
+export { installTooltips, type TooltipOptions } from './tooltip/tooltips.js'
 export type {
   ArtboardCommands,
   ArtboardStyleOptions,

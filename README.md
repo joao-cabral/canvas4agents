@@ -95,6 +95,19 @@ const editor = useCanvasEditor({
 />
 ```
 
+Tooltips and the color picker are on by default and set on the provider:
+
+```tsx
+<CanvasHostProvider
+  colorPicker="inline" // or "native" for the browser's picker
+  systemColorPicker={false} // hide "More" where the native picker does not open
+  onTooltipChange={() => requestRedraw()}
+>
+```
+
+Call `installTooltips(document)` once to give your own buttons the same tooltips (and pass
+`tooltips={false}` so the canvas's do not show twice).
+
 The icons (`PlusIcon`, `CloseIcon`…) and the menu parts (`Popover`, `MenuItem`, `MenuSeparator`,
 `MenuLabel`) are exported, so host menus match the canvas.
 

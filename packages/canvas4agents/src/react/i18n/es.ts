@@ -318,4 +318,12 @@ export const canvasEs: CanvasDictionary = {
     tweaksHint: 'Cambiar una variable cambia toda la mesa de trabajo, en escritorio y en móvil.',
     tweaksEmpty: 'Esta mesa de trabajo no declara variables en :root.',
   },
+  colorPicker: {
+    label: 'Selector de color',
+    thisPage: 'De esta página',
+    palette: 'Paleta',
+    hex: 'Color en hex',
+    more: 'Más',
+    moreTitle: 'Abrir el selector de color del sistema',
+  },
 }

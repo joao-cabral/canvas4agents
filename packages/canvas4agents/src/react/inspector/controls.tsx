@@ -8,8 +8,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useCanvasHost } from '../host.js'
+import { CANVAS_EN_COLOR_PICKER } from '../i18n/en.js'
 import { BracesIcon } from '../icons.js'
 import { Popover, usePopover } from '../popover.js'
+import { ColorPickerPanel, useColorFieldScope } from './color-picker.js'
+import { typedColor } from './colors.js'
 import { formatNumber, looksLikeColor, normalizeLength, parseLength, toHex } from './css-values.js'
 
 /**
@@ -311,8 +315,10 @@ const COLOR_INPUT =
   /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla|oklch)\([^;{}<]*\)|var\(--[\w-]+\)|transparent|currentcolor|[a-z]{3,20})$/i
 
 /**
- * Color: a swatch with the native picker (preview while dragging, commit on close), typed hex/rgb,
- * and the color variables of `:root` (`var(--brand)`), which keep the link with the Tweaks tab.
+ * Color: a swatch that opens the in-page picker (or the native one, see `CanvasHost.colorPicker`;
+ * the native previews while dragging and commits on close), typed hex/rgb (a bare "ff0000" gets
+ * its "#"), and the color variables of `:root` (`var(--brand)`), which keep the link with the
+ * Tweaks tab.
  */
 export function ColorField({
   title,
@@ -335,6 +341,11 @@ export function ColorField({
   const commitRef = useRef(onCommit)
   commitRef.current = onCommit
   const menu = usePopover()
+  const panel = usePopover()
+  const host = useCanvasHost()
+  const scope = useColorFieldScope()
+  const inline = host.colorPicker !== 'native'
+  const pickerCopy = scope?.copy ?? CANVAS_EN_COLOR_PICKER
   const variable = /^var\((--[\w-]+)\)$/.exec(value.trim())?.[1]
   const resolved = variable ? (variables[variable] ?? '') : value
   const hex = toHex(resolved) ?? '#000000'
@@ -353,21 +364,65 @@ export function ColorField({
 
   return (
     <div className="c4a-color">
-      <label className="c4a-swatch" title={title}>
-        <span style={{ background: resolved || 'transparent' }} />
-        <input
-          aria-label={title}
-          disabled={disabled}
-          onChange={(event) => onPreview?.(event.currentTarget.value)}
-          ref={picker}
-          type="color"
-          value={hex}
-        />
-      </label>
+      {inline ? (
+        <span className="c4a-swatch" data-picker="inline">
+          <span style={{ background: resolved || 'transparent' }} />
+          <input
+            aria-hidden
+            disabled={disabled}
+            onChange={(event) => onPreview?.(event.currentTarget.value)}
+            ref={picker}
+            tabIndex={-1}
+            type="color"
+            value={hex}
+          />
+          <button
+            aria-expanded={panel.open}
+            aria-label={title}
+            disabled={disabled}
+            onClick={() => panel.setOpen(!panel.open)}
+            ref={panel.anchor}
+            title={title}
+            type="button"
+          />
+        </span>
+      ) : (
+        <label className="c4a-swatch" title={title}>
+          <span style={{ background: resolved || 'transparent' }} />
+          <input
+            aria-label={title}
+            disabled={disabled}
+            onChange={(event) => onPreview?.(event.currentTarget.value)}
+            ref={picker}
+            type="color"
+            value={hex}
+          />
+        </label>
+      )}
+      {inline ? (
+        <Popover
+          anchor={panel.anchor}
+          label={pickerCopy.label}
+          onOpenChange={panel.setOpen}
+          open={panel.open}
+        >
+          <ColorPickerPanel
+            copy={pickerCopy}
+            isColor={(next) => COLOR_INPUT.test(next)}
+            native={host.systemColorPicker === false ? undefined : picker}
+            onCommit={onCommit}
+            pageHtml={scope?.pageHtml?.()}
+            palette={host.colorPalette}
+            value={value}
+            variables={variables}
+          />
+        </Popover>
+      ) : null}
       <TextField
         disabled={disabled}
         onCommit={(next) => {
-          if (COLOR_INPUT.test(next.trim())) onCommit(next.trim())
+          const color = typedColor(next)
+          if (COLOR_INPUT.test(color)) onCommit(color)
         }}
         title={title}
         // An opaque rgb() (the computed value) shows as hex, as people type it.

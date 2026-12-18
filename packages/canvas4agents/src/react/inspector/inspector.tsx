@@ -6,7 +6,9 @@ import type { CanvasCopy } from '../i18n/index.js'
 import { CloseIcon, PhoneIcon, PinIcon } from '../icons.js'
 import { layerName } from '../layers/layer-names.js'
 import { SplitPane } from '../panel/side-panel.js'
+import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { ArtboardCommands } from '../types.js'
+import { ColorFieldContext } from './color-picker.js'
 import { ColorField, Hint, IconToggle, Row, Section, TextField, ValueField } from './controls.js'
 import {
   declaredValue,
@@ -117,69 +119,81 @@ export function Inspector({
       <p className="c4a-muted c4a-pad">{copy.layersEmpty}</p>
     )
 
+  useCanvasTooltips()
+  const { htmlOf } = editor
+  const colorScope = useMemo(
+    () => ({
+      copy: copy.colorPicker,
+      pageHtml: () => (artboardId ? htmlOf(artboardId) : ''),
+    }),
+    [copy.colorPicker, artboardId, htmlOf],
+  )
+
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only stops keys from reaching the canvas.
-    <div
-      className="c4a-inspector"
-      onKeyDown={(event) => {
-        // Enter/Delete on a panel button or select must not reach canvas shortcuts (edit text,
-        // delete the selected element).
-        if (/^(Enter|Delete|Backspace| )$/.test(event.key)) event.stopPropagation()
-      }}
-    >
-      <div className="c4a-tabs">
-        <div aria-label={copy.panel} className="c4a-tab-list" role="tablist">
-          {TABS.map((value) => (
-            <button
-              aria-selected={tab === value}
-              key={value}
-              onClick={() => setTab(value)}
-              role="tab"
-              type="button"
-            >
-              {value === 'properties'
-                ? t.tabProperties
-                : value === 'code'
-                  ? t.tabCode
-                  : t.tabTweaks}
-            </button>
-          ))}
+    <ColorFieldContext.Provider value={colorScope}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only stops keys from reaching the canvas. */}
+      <div
+        className="c4a-inspector"
+        onKeyDown={(event) => {
+          // Enter/Delete on a panel button or select must not reach canvas shortcuts (edit text,
+          // delete the selected element).
+          if (/^(Enter|Delete|Backspace| )$/.test(event.key)) event.stopPropagation()
+        }}
+      >
+        <div className="c4a-tabs">
+          <div aria-label={copy.panel} className="c4a-tab-list" role="tablist">
+            {TABS.map((value) => (
+              <button
+                aria-selected={tab === value}
+                key={value}
+                onClick={() => setTab(value)}
+                role="tab"
+                type="button"
+              >
+                {value === 'properties'
+                  ? t.tabProperties
+                  : value === 'code'
+                    ? t.tabCode
+                    : t.tabTweaks}
+              </button>
+            ))}
+          </div>
+          {onClose ? (
+            <IconToggle label={copy.closePanel} onClick={onClose}>
+              <CloseIcon size={14} />
+            </IconToggle>
+          ) : null}
         </div>
-        {onClose ? (
-          <IconToggle label={copy.closePanel} onClick={onClose}>
-            <CloseIcon size={14} />
-          </IconToggle>
+        {tab === 'properties' ? (
+          <div className="c4a-tab-panel c4a-tab-panel-split" role="tabpanel">
+            {layers ? (
+              <SplitPane bottom={properties} label={copy.resizeLayers} top={layers} />
+            ) : (
+              <div className="c4a-scroll">{properties}</div>
+            )}
+          </div>
+        ) : null}
+        {tab === 'code' ? (
+          <div className="c4a-tab-panel c4a-scroll" role="tabpanel">
+            <fieldset className="c4a-fieldset" disabled={!editor.editable}>
+              {mobileNotice}
+              {node && commands ? (
+                <CodeTab commands={commands} copy={copy} node={node} scope={scope} />
+              ) : (
+                <p className="c4a-muted c4a-pad">{t.codeEmpty}</p>
+              )}
+            </fieldset>
+          </div>
+        ) : null}
+        {tab === 'tweaks' ? (
+          <div className="c4a-tab-panel c4a-scroll" role="tabpanel">
+            <fieldset className="c4a-fieldset" disabled={!editor.editable}>
+              {commands ? <TweaksTab commands={commands} copy={t} variables={variables} /> : null}
+            </fieldset>
+          </div>
         ) : null}
       </div>
-      {tab === 'properties' ? (
-        <div className="c4a-tab-panel c4a-tab-panel-split" role="tabpanel">
-          {layers ? (
-            <SplitPane bottom={properties} label={copy.resizeLayers} top={layers} />
-          ) : (
-            <div className="c4a-scroll">{properties}</div>
-          )}
-        </div>
-      ) : null}
-      {tab === 'code' ? (
-        <div className="c4a-tab-panel c4a-scroll" role="tabpanel">
-          <fieldset className="c4a-fieldset" disabled={!editor.editable}>
-            {mobileNotice}
-            {node && commands ? (
-              <CodeTab commands={commands} copy={copy} node={node} scope={scope} />
-            ) : (
-              <p className="c4a-muted c4a-pad">{t.codeEmpty}</p>
-            )}
-          </fieldset>
-        </div>
-      ) : null}
-      {tab === 'tweaks' ? (
-        <div className="c4a-tab-panel c4a-scroll" role="tabpanel">
-          <fieldset className="c4a-fieldset" disabled={!editor.editable}>
-            {commands ? <TweaksTab commands={commands} copy={t} variables={variables} /> : null}
-          </fieldset>
-        </div>
-      ) : null}
-    </div>
+    </ColorFieldContext.Provider>
   )
 }
 

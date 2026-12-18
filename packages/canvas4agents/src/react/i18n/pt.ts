@@ -316,4 +316,12 @@ export const canvasPt: CanvasDictionary = {
     tweaksHint: 'Mudar uma variável muda a prancheta inteira, no computador e no celular.',
     tweaksEmpty: 'Esta prancheta não declara variáveis no :root.',
   },
+  colorPicker: {
+    label: 'Seletor de cor',
+    thisPage: 'Desta página',
+    palette: 'Paleta',
+    hex: 'Cor em hex',
+    more: 'Mais',
+    moreTitle: 'Abrir o seletor de cor do sistema',
+  },
 }

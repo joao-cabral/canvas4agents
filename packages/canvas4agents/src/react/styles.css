@@ -725,6 +725,88 @@
   opacity: 0;
   cursor: pointer;
 }
+/* The inline picker: a button over the swatch; the native input stays for "More". */
+.c4a-swatch[data-picker="inline"] input {
+  pointer-events: none;
+}
+.c4a-swatch button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.c4a-swatch button:disabled {
+  cursor: default;
+}
+.c4a-picker {
+  width: 232px;
+  padding: 10px;
+}
+.c4a-picker-heading {
+  margin: 0 0 6px;
+  color: var(--c4a-fg-muted);
+  font-size: 11px;
+}
+.c4a-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 20px);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.c4a-picker-swatch,
+.c4a-picker-preview {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--c4a-border);
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--c4a-swatch), var(--c4a-swatch)),
+    repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+}
+.c4a-picker-swatch {
+  cursor: pointer;
+  transition: scale 80ms ease-out;
+}
+.c4a-picker-swatch:hover {
+  scale: 1.12;
+}
+.c4a-picker-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.c4a-picker-preview {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+}
+.c4a-picker-row .c4a-input {
+  flex: 1;
+  min-width: 0;
+}
+.c4a-picker-more {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.c4a-picker-more:hover {
+  background: var(--c4a-hover);
+}
+
 .c4a-variable-list {
   display: flex;
   flex-direction: column;
@@ -1629,4 +1711,39 @@
   .c4a-hide-narrow {
     display: none;
   }
+}
+
+/* Tooltips (installTooltips): in the top layer, outside any .c4a-root, so the colors are fixed. */
+.c4a-tooltip {
+  position: fixed;
+  inset: auto;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  max-width: 280px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: visible;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 6px;
+  background: #0b0c0d;
+  color: #ececed;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  font:
+    500 12px / 16px ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  pointer-events: none;
+}
+.c4a-tooltip:not([data-open]) {
+  display: none;
+}
+.c4a-tooltip kbd {
+  margin-left: 8px;
+  color: #9a9ca1;
+  font: inherit;
+  font-weight: 400;
+  white-space: nowrap;
 }

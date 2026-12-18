@@ -317,7 +317,18 @@ export const canvasEn = {
     tweaksHint: 'Changing a variable changes the whole artboard, on desktop and mobile.',
     tweaksEmpty: 'This artboard declares no variables on :root.',
   },
+  colorPicker: {
+    label: 'Color picker',
+    thisPage: 'This page',
+    palette: 'Palette',
+    hex: 'Hex color',
+    more: 'More',
+    moreTitle: 'Open the system color picker',
+  },
 }
+
+/** The color picker's English copy, for a color field outside a canvas or inspector. */
+export const CANVAS_EN_COLOR_PICKER = canvasEn.colorPicker
 
 /** Shape of every locale's copy. */
 export type CanvasDictionary = typeof canvasEn

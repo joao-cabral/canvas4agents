@@ -1,0 +1,50 @@
+{
+  "name": "@canvas4agents/workspace",
+  "version": "0.2.0-alpha.1",
+  "description": "The project folder of canvas4agents on disk: canvas files, artboards, comments, migration, trash and an index, as stores the agent contract works on.",
+  "license": "MIT",
+  "author": "Jo\u00e3o Cabral",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joao-cabral/canvas4agents.git",
+    "directory": "packages/workspace"
+  },
+  "homepage": "https://github.com/joao-cabral/canvas4agents#workspace",
+  "bugs": {
+    "url": "https://github.com/joao-cabral/canvas4agents/issues"
+  },
+  "keywords": [
+    "canvas4agents",
+    "ai",
+    "agents",
+    "html",
+    "design",
+    "workspace"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "cp ../../LICENSE ."
+  },
+  "dependencies": {
+    "canvas4agents": "0.2.0-alpha.1"
+  }
+}

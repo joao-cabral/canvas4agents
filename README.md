@@ -18,10 +18,11 @@ edit it by hand, or click _Connect agent_ to let Claude Code, Codex or Cursor ed
 npm install canvas4agents
 ```
 
-| Package                                   | What it is                                                                                   |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`canvas4agents`](packages/canvas4agents) | Core, React components (`/react`) and the agent contract (`/agent`). No server dependencies. |
-| [`@canvas4agents/mcp`](packages/mcp)      | MCP server and the `canvas4agents-mcp` bin (Node).                                           |
+| Package                                          | What it is                                                                                   |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| [`canvas4agents`](packages/canvas4agents)        | Core, React components (`/react`) and the agent contract (`/agent`). No server dependencies. |
+| [`@canvas4agents/workspace`](packages/workspace) | A project's canvas files on disk: artboards, comments, trash, index (Node).                  |
+| [`@canvas4agents/mcp`](packages/mcp)             | MCP server and the `canvas4agents-mcp` bin (Node).                                           |
 
 ## Usage
 
@@ -221,6 +222,32 @@ It also has what a host needs around the agent:
 - `PartialJsonReader` and `draftInput`: read a create tool's input while it streams, to show the
   artboards before the call ends.
 - `AgentEvent`, `Draft`, `editLabel`, `callLabel`: what an agent is doing, in a few words.
+- `toLiveComments(saved)`: comments as an editor saved them, in the shape an agent reads.
+
+## Workspace
+
+`@canvas4agents/workspace` keeps a project's canvas on disk, in `.canvas4agents/` by default:
+canvas files ("Main", "Landing", "Components"…) with their artboards as HTML files, names, groups
+and widths, and the comments. A project is a `CollectionStore` and each file a `DocumentStore`, so
+the agent contract works on them directly.
+
+```ts
+import { openProject, projectIndex } from '@canvas4agents/workspace'
+
+const project = await openProject(process.cwd()) // or { folder: 'design' }
+const landing = await project.createFile('Landing')
+await landing.create(
+  [
+    { name: 'A', html },
+    { name: 'B', html },
+  ],
+  'Hero',
+) // two proposals
+const kept = await landing.keep('hero-a') // removes B, keeps it in .trash/
+if (kept.ok) await landing.restore(kept.trash) // Undo, also after a restart
+const store = await project.collection('landing') // read / apply from canvas4agents/agent
+const index = await projectIndex(project) // files, artboards and components for a picker
+```
 
 ## Example
 

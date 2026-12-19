@@ -1,0 +1,49 @@
+/**
+ * The project folder of canvas4agents on disk (Node): canvas files with their artboards,
+ * manifest and comments, the migration of an old single canvas, a trash for undoable removals
+ * ("Keep this") and an index for pickers. A {@link Project} is a `CollectionStore` and each file a
+ * `DocumentStore`, so the agent contract of `canvas4agents/agent` works on them directly.
+ */
+export {
+  type Artboard,
+  type ArtboardInput,
+  type ArtboardState,
+  atomicWrite,
+  CanvasFile,
+  COMMENTS,
+  canvasKey,
+  fileKey,
+  isArtboardId,
+  type KeepResult,
+  label,
+  legacyGroupName,
+  MANIFEST,
+  parseManifest,
+  slug,
+  validWidth,
+} from './canvas-file.js'
+export {
+  COMPONENTS_FILE,
+  DEFAULT_FOLDER,
+  FILES_FOLDER,
+  FILES_INDEX,
+  type FileEntry,
+  isFileSlug,
+  MAIN_FILE,
+  openProject,
+  Project,
+  parseFilesIndex,
+  STAGING,
+  TRASH_FOLDER,
+  titleOf,
+  Workspace,
+} from './project.js'
+export {
+  INDEX_ARTBOARDS,
+  INDEX_COMPONENTS,
+  indexChanges,
+  type ProjectIndex,
+  type ProjectIndexOptions,
+  projectIndex,
+} from './project-index.js'
+export { TRASH_LIMIT, Trash, type TrashEntry, type TrashItem } from './trash.js'

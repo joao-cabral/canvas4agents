@@ -1,0 +1,52 @@
+# @canvas4agents/workspace
+
+A project's canvas for [canvas4agents](https://github.com/joao-cabral/canvas4agents), on disk
+(Node): canvas files with their artboards, comments, an undoable "Keep this" and an index for
+pickers. The agent contract of `canvas4agents/agent` works on it directly.
+
+**Status: alpha.** APIs may change before 1.0.
+
+```sh
+npm install @canvas4agents/workspace canvas4agents
+```
+
+```ts
+import { apply, read } from 'canvas4agents/agent'
+import { openProject } from '@canvas4agents/workspace'
+
+const project = await openProject(process.cwd())
+const file = await project.createFile('Landing')
+await file.create([{ name: 'Home', html: '<h1>Hi</h1>' }])
+
+const store = await project.collection('landing')
+const doc = await read(store!, 'home')
+if (doc.ok)
+  await apply(store!, 'home', [{ op: 'setText', selector: 'h1', content: 'Hello' }], {
+    baseVersion: doc.version,
+  })
+```
+
+## Layout
+
+Inside the canvas folder (`.canvas4agents/` by default, `openProject(dir, { folder })` to change):
+
+```
+files.json            names and order of the files, the one the editor shows
+files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, widths), comments.json
+.trash/               what "Keep this" removed, for Undo (the latest 20)
+```
+
+A canvas folder that holds one canvas directly (artboards next to `files.json`'s place) is moved
+into the file "Main" on the first read, by renames only; a run cut short resumes.
+
+## API
+
+- `openProject(directory, { folder })`, `Project` (`files()`, `file(ref)`, `createFile`,
+  `renameFile`, `deleteFile`, `setOpen`, `defaultSlug`, `recent`, and `collections()`,
+  `collection(ref)`, `create()` as a `CollectionStore`), `Workspace` (one project per folder).
+- `CanvasFile`: `list`, `read`, `create(inputs, group, now, { after })`, `write` (compare-and-set),
+  `rename`, `remove`, `keep(id)` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
+  `store()` (a `DocumentStore`).
+- `Trash`, `projectIndex(project, { shown, busy, components, limits })`, `indexChanges(message)`.
+
+See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

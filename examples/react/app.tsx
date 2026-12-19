@@ -1,4 +1,5 @@
 import {
+  AgentPresenceLayer,
   ArtboardCanvas,
   type CanvasArtboard,
   type CanvasComment,
@@ -200,6 +201,7 @@ export function App() {
             settingsOpen={panel === 'settings'}
           />
           <InsertPanel editor={editor} state={insertPanel} />
+          {live ? <AgentPresenceLayer activity={agent.activity} editor={editor} /> : null}
           {panel === 'settings' ? (
             <SidePanel label={copy.panel}>
               <Inspector

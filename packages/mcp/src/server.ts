@@ -6,6 +6,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import {
+  type ActivityHub,
   type CanvasTool,
   type CanvasToolsDeps,
   type CanvasToolsOptions,
@@ -30,7 +31,14 @@ export type CanvasMcpOptions = {
   live?: LiveHub
   /** Tool texts and limits (proposals, the editor's name, the insert limit…). */
   tools?: CanvasToolsOptions
-  /** More hooks for the tools (activity, open the editor, a design check). */
+  /**
+   * Where each call's start and end events go (an editor shows the agent's cursor from them).
+   * Default: the live hub's (`live.activity`), so editors connected to it show them.
+   */
+  activity?: ActivityHub
+  /** The project's key in activity events. Default "canvas4agents". */
+  projectKey?: string
+  /** More hooks for the tools (open the editor, a design check…); `onActivity` replaces `activity`. */
   hooks?: Omit<CanvasToolsDeps, 'project' | 'live' | 'options'>
   name?: string
   version?: string
@@ -76,7 +84,12 @@ export function projectOf(
  * canvas_reply_comment. Connect it to any transport.
  */
 export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
+  const activity = options.activity ?? options.live?.activity
+  const projectKey = options.projectKey ?? 'canvas4agents'
   const tools = createCanvasTools({
+    ...(activity
+      ? { onActivity: (event) => void activity.publish({ ...event, project: projectKey }) }
+      : {}),
     ...options.hooks,
     project: projectOf(options),
     ...(options.live ? { live: options.live } : {}),

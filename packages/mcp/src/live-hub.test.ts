@@ -1,6 +1,7 @@
 // @vitest-environment node
 /// <reference types="node" />
 import {
+  type ActivityMessage,
   apply,
   connectLiveSession,
   contentVersion,
@@ -234,5 +235,41 @@ describe('live hub with several editors', () => {
     expect(errors).toEqual(['Update both.'])
     expect(attempts).toBe(1)
     expect(session.status).toBe('closed')
+  })
+})
+
+describe('activity over the live session', () => {
+  // The editor shows the agent's cursor, status and drafts from these messages; an editor that
+  // opens in the middle of a turn must still see that the agent is working.
+  it('forwards what the agent does to every editor, and the running state to a late one', async () => {
+    const live = await hub()
+    const seen: ActivityMessage[] = []
+    const first = connectLiveSession({
+      url: `ws://127.0.0.1:${live.port}`,
+      reconnectMs: 0,
+      WebSocket: WebSocket as unknown as new (url: string) => WebSocketLike,
+      onActivity: (message) => seen.push(message),
+      source: { documents: () => [doc('home', 'Hello')], write: async () => ({ ok: false }) },
+    })
+    cleanups.push(() => first.close())
+    await waitFor(() => live.editors === 1)
+
+    live.activity.publish({ project: 'p', action: 'read', label: 'Reading Home', phase: 'start' })
+    live.activity.touch('p', 's1')
+    live.activity.execution('s1', true)
+    await waitFor(() => seen.length === 2)
+    expect(seen.map((message) => message.type)).toEqual(['agent', 'status'])
+
+    const late: ActivityMessage[] = []
+    const second = connectLiveSession({
+      url: `ws://127.0.0.1:${live.port}`,
+      reconnectMs: 0,
+      WebSocket: WebSocket as unknown as new (url: string) => WebSocketLike,
+      onActivity: (message) => late.push(message),
+      source: { documents: () => [], write: async () => ({ ok: false }) },
+    })
+    cleanups.push(() => second.close())
+    await waitFor(() => late.length === 1)
+    expect(late[0]).toEqual({ type: 'status', status: { busy: true, canStop: false } })
   })
 })

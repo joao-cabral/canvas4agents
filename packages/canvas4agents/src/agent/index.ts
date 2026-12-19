@@ -3,8 +3,12 @@
  * outline with ids, and apply selector-based operations with a version check, so an agent never
  * wipes an edit made by hand. Portable: runs in Node 20+, browsers and Workers (no Node APIs).
  */
+
 export {
+  ACTIVITY_DRAFTS,
+  ACTIVITY_EVENTS,
   type ActivityMessage,
+  type ActivityState,
   type AgentAction,
   type AgentEvent,
   type AgentEventInput,
@@ -15,9 +19,13 @@ export {
   type Draft,
   type DraftEndReason,
   type DraftState,
+  EMPTY_ACTIVITY,
   editLabel,
+  parseActivityMessage,
+  reduceActivity,
   thingOf,
 } from './activity.js'
+export { ActivityHub, BUSY_STALE_MS, EVENT_LIMIT, REPLAY_MS, sse } from './activity-hub.js'
 export {
   type CollectionInfo,
   type CollectionStore,
@@ -60,6 +68,17 @@ export {
   type ReadResult,
   read,
 } from './document.js'
+export {
+  CREATE_TOOL,
+  DRAFT_HTML_LIMIT,
+  DRAFT_IDLE_MS,
+  DRAFT_INPUT_LIMIT,
+  DRAFT_LIMIT,
+  DRAFT_PUSH_MS,
+  type DraftStart,
+  DraftTracker,
+  type FileResolver,
+} from './draft-tracker.js'
 export { ELEMENT_HTML_LIMIT, elementAt } from './element.js'
 export {
   connectLiveSession,
@@ -72,6 +91,7 @@ export {
   type LiveComment,
   type LiveDocument,
   type LiveRect,
+  type LiveServerActivity,
   type LiveServerError,
   type LiveServerMessage,
   type LiveSession,

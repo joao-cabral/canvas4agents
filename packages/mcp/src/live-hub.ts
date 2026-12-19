@@ -1,11 +1,15 @@
 /// <reference types="node" />
 import type { IncomingMessage } from 'node:http'
 import {
+  ActivityHub,
+  type ActivityMessage,
+  type ActivityState,
   type CollectionInfo,
   type CollectionStore,
   DEFAULT_LIVE_PORT,
   type DocumentStore,
   documentInfo,
+  EMPTY_ACTIVITY,
   findCollection,
   LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
@@ -15,9 +19,11 @@ import {
   type LiveComment,
   type LiveDocument,
   type LiveRect,
+  type LiveServerActivity,
   type LiveServerError,
   type LiveServerMessage,
   qualifyId,
+  reduceActivity,
   type StoredDocument,
 } from 'canvas4agents/agent'
 import { type WebSocket, WebSocketServer } from 'ws'
@@ -35,6 +41,11 @@ export type LiveHubOptions = {
   /** How long to wait for the editor to answer a write or capture. Default 15 s. */
   timeoutMs?: number
   log?: (message: string) => void
+  /**
+   * Where the agent's activity comes from (tool events, turn status, drafts); the hub forwards
+   * every message to the editors. Default: a new hub (`hub.activity`).
+   */
+  activity?: ActivityHub
 }
 
 /**
@@ -60,6 +71,8 @@ export type LiveHub = DocumentStore &
     readonly port: number
     /** What any connected editor can do. */
     readonly capabilities: { capture: boolean; comments: boolean }
+    /** Publish here what the agent does: editors get it as `activity` messages. */
+    readonly activity: ActivityHub
     capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
     /** Comments of every editor; `documentId` is qualified like the documents' ids. */
     comments(): LiveComment[]
@@ -116,6 +129,18 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
   const allowed = options.allowedOrigins
 
   const editors = new Map<WebSocket, Editor>()
+  const activity = options.activity ?? new ActivityHub()
+  // The turn status and current drafts, for an editor that connects in the middle of a turn.
+  let current: ActivityState = EMPTY_ACTIVITY
+  const forward = (message: ActivityMessage) => {
+    current = reduceActivity(current, message)
+    const data = JSON.stringify({
+      type: 'activity',
+      activity: message,
+    } satisfies LiveServerActivity)
+    for (const editor of editors.values()) editor.socket.send(data)
+  }
+  const unsubscribe = activity.subscribeAll(forward)
   let nextRequest = 1
   let clock = 0
   const pending = new Map<number, Pending>()
@@ -188,6 +213,15 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         }
         touch(next)
         editors.set(socket, next)
+        const send = (message: ActivityMessage) =>
+          socket.send(
+            JSON.stringify({ type: 'activity', activity: message } satisfies LiveServerActivity),
+          )
+        if (current.status.busy) send({ type: 'status', status: current.status })
+        for (const draft of current.drafts) {
+          if (draft.state === 'writing' || draft.state === 'creating')
+            send({ type: 'draft', draft })
+        }
         log(`Editor connected with ${next.documents.size} document(s) (${editors.size} editor(s)).`)
         return
       }
@@ -327,6 +361,7 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       const address = server.address()
       return typeof address === 'object' && address ? address.port : (options.port ?? 0)
     },
+    activity,
     get capabilities() {
       const all = [...editors.values()]
       return {
@@ -383,6 +418,7 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       return reply.ok
     },
     close: async () => {
+      unsubscribe()
       for (const client of server.clients) client.terminate()
       await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()))
     },

@@ -68,6 +68,72 @@ export interface Draft {
   readonly at: number
 }
 
+/** What an editor keeps of an activity stream to show it (`reduceActivity`). */
+export interface ActivityState {
+  /** The latest events, oldest first (at most {@link ACTIVITY_EVENTS}). */
+  readonly events: readonly AgentEvent[]
+  readonly status: AgentStatus
+  /** The latest drafts by call, oldest first, finished ones included (at most {@link ACTIVITY_DRAFTS}). */
+  readonly drafts: readonly Draft[]
+}
+
+/** Events an {@link ActivityState} keeps. */
+export const ACTIVITY_EVENTS = 6
+/** Drafts an {@link ActivityState} keeps. */
+export const ACTIVITY_DRAFTS = 8
+
+export const EMPTY_ACTIVITY: ActivityState = {
+  events: [],
+  status: { busy: false, canStop: false },
+  drafts: [],
+}
+
+/**
+ * An activity message applied to the state: events are queued (an event already seen, by id, is
+ * skipped, so a replay after a reconnect does nothing twice), the status replaced, a draft
+ * replaces the previous message of its call. Pure, for `useReducer` or any store.
+ */
+export function reduceActivity(state: ActivityState, message: ActivityMessage): ActivityState {
+  if (message.type === 'status') return { ...state, status: message.status }
+  if (message.type === 'agent') {
+    const { event } = message
+    if (state.events.some((entry) => entry.id === event.id)) return state
+    return { ...state, events: [...state.events, event].slice(-ACTIVITY_EVENTS) }
+  }
+  const { draft } = message
+  const others = state.drafts.filter((entry) => entry.call !== draft.call)
+  return { ...state, drafts: [...others, draft].slice(-ACTIVITY_DRAFTS) }
+}
+
+/** An activity message from JSON (a server-sent event's data, a WebSocket message), or `undefined`. */
+export function parseActivityMessage(type: string, data: unknown): ActivityMessage | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  const value = data as Record<string, unknown>
+  if (type === 'status') {
+    return typeof value.busy === 'boolean'
+      ? { type, status: { busy: value.busy, canStop: value.canStop === true } }
+      : undefined
+  }
+  if (type === 'agent') {
+    const ok =
+      typeof value.id === 'number' &&
+      typeof value.action === 'string' &&
+      typeof value.label === 'string' &&
+      (value.phase === 'start' || value.phase === 'end')
+    return ok
+      ? { type, event: { at: 0, project: '', ...value } as unknown as AgentEvent }
+      : undefined
+  }
+  if (type === 'draft') {
+    const ok =
+      typeof value.call === 'string' &&
+      Array.isArray(value.artboards) &&
+      typeof value.state === 'string'
+    return ok ? { type, draft: { at: 0, project: '', ...value } as unknown as Draft } : undefined
+  }
+  return undefined
+}
+
 const TAG_WORDS: Record<string, string> = {
   a: 'link',
   article: 'article',

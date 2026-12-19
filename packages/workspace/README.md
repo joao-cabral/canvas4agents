@@ -48,5 +48,9 @@ into the file "Main" on the first read, by renames only; a run cut short resumes
   `rename`, `remove`, `keep(id)` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
   `store()` (a `DocumentStore`).
 - `Trash`, `projectIndex(project, { shown, busy, components, limits })`, `indexChanges(message)`.
+- `toolProject(project, { liveCollection })`: the project for `createCanvasTools`.
+- `serveActivity(hub, project, request, response, { drafts })`: what the agent does, as server-sent
+  events for `useActivityStream` (the status and drafts at once, the events a reconnecting page
+  missed, then every new message).
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

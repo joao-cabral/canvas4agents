@@ -122,12 +122,16 @@ describe('MCP server', () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
     expect(tools).toEqual([
       'canvas_apply',
+      'canvas_capture',
       'canvas_comments',
       'canvas_components',
       'canvas_describe',
       'canvas_list',
       'canvas_read',
+      'canvas_reply_comment',
     ])
+    const capture = await call('canvas_capture', { id: 'a.html' })
+    expect(capture.isError).toBe(true)
 
     const { files } = await callJson('canvas_list')
     const documents = files[0].artboards

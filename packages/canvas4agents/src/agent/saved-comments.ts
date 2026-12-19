@@ -50,3 +50,39 @@ export function toLiveComments(
     ]
   })
 }
+
+/**
+ * Saved comments (`CanvasComment[]`) with the assistant's reply added to one, as the editor adds
+ * it; `undefined` when none has that id.
+ */
+export function replySavedComment(
+  saved: readonly unknown[],
+  commentId: string,
+  body: string,
+  now: Date = new Date(),
+): unknown[] | undefined {
+  let found = false
+  const next = saved.map((item) => {
+    const comment = item as (SavedComment & Record<string, unknown>) | null
+    if (found || !comment || comment.id !== commentId) return item
+    found = true
+    const replies = Array.isArray(comment.replies) ? comment.replies : []
+    return {
+      ...comment,
+      replies: [
+        ...replies,
+        {
+          id: replyId(),
+          author: 'assistant',
+          authorName: null,
+          body,
+          createdAt: now.toISOString(),
+        },
+      ],
+    }
+  })
+  return found ? next : undefined
+}
+
+const replyId = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36)}`

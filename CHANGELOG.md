@@ -3,6 +3,50 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.9
+
+Hosts with several projects, design-check findings in the core, and the tools that needed a live
+editor always there.
+
+- Projects in the live protocol (still `canvas4agents-live/2`; the new field is optional, so older
+  editors and servers keep working and match a collection by slug as before):
+  `LiveDocument.project` and `LiveComment.project` (a project key), `project` next to `shown` in
+  `hello` and `documents`, and back on `write` and `capture`. `LiveSource.project()`;
+  `useAgentSession({ project })`; the Studio's live session sends its project's key.
+  `@canvas4agents/mcp`: the hub keeps the editors' documents per project, and
+  `hub.forProject(key)` (`LiveEditorsView`) only sees what editors show of that project.
+  `ToolProject.key` (set by `toolProject` in `@canvas4agents/workspace`): `createCanvasTools`
+  then uses `live.forProject(key)`, so one hub serves several projects and another folder's
+  "main" is never taken for this one's. A host can drop its own record of which project the
+  Studio shows and its wrapper that turned a file's `liveCollection` off for other projects.
+- Design findings: `DesignFinding` (`file`, `artboard`, `rule`, `severity`, `message`, and the
+  element as `nodeId`, `selector` or `line`), `locateFindings` (selector or line to `nodeId`),
+  `findingLines` and the `DesignFindings` store in `canvas4agents/agent`. `CanvasToolsDeps`:
+  `designCheck(written)` (the host's linter; canvas4agents ships none) and `designFindings` (the
+  store); create and apply list the findings and keep the latest per artboard. `check(written)`
+  still works and adds its lines after them; `CheckedArtboard` is what both get.
+  `@canvas4agents/studio`: `StudioProject.findings` (the shown file's, by artboard), the server's
+  `designFindings` option, `memoryStudioApi` artboards with `findings`, and on each artboard
+  header a findings badge (count, list, a finding selects its element, "Ask the agent to fix
+  them") and, with a host, a Design menu (`designCommands`, `DESIGN_COMMANDS`); both send a
+  `design` message (`StudioOutMessage`) to the host. `DesignFindingsButton`, `DesignMenu`. A
+  host can drop its own findings route, badge, menu and report formatting, keeping only its
+  linter. `canvas4agents/react`: `editor.selectNode(artboard, id, 'path')` selects by the
+  agent's element id.
+- `canvas_capture` and `canvas_reply_comment` are always listed; without a live editor capture
+  answers that the editor is not connected, with the address from `editorUrl` when the host
+  gives one. A host can drop its stand-ins for them.
+- `canvas_reply_comment` replies in the file's saved comments when no live editor shows the
+  comment's file (`ToolFile.replyComment`; `CanvasFile.replyComment` and `replySavedComment` on
+  disk), instead of failing with "No comment"; the live editor still answers for the file it
+  shows.
+- `canvas_list`: its description now names `defaultFile`, `editor` (`open on the file "…"`,
+  `open on another project` or `closed`) and `editorUrl`. The key is `editor` (a host that called
+  it `studio` before moving to the core should say `editor` in its own texts).
+- `@canvas4agents/studio`: `GET /api/state` answers the projects as `projects` (was `canvases`)
+  and takes `?project=<key>` (`?canvas=` still accepted); `httpStudioApi` sends and reads the new
+  names, so update the server and the page together. The page's own address keeps `?canvas=`.
+
 ## 0.3.0-alpha.8
 
 The Studio shows up by itself for any MCP client.

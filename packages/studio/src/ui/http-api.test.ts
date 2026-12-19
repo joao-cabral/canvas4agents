@@ -36,13 +36,13 @@ const PROJECT = {
 }
 
 describe('httpStudioApi', () => {
-  test('reads the state with the project and file asked for, canvases as projects', async () => {
+  test('reads the state with the project and file asked for', async () => {
     const { calls, fetch } = stub(() =>
-      json({ hubPort: 4747, hubError: null, canvases: [PROJECT] }),
+      json({ hubPort: 4747, hubError: null, projects: [PROJECT] }),
     )
     const api = httpStudioApi({ base: 'http://127.0.0.1:9/', fetch })
     const state = await api.state('abc123', 'main')
-    expect(calls[0]?.url).toBe('http://127.0.0.1:9/api/state?canvas=abc123&file=main')
+    expect(calls[0]?.url).toBe('http://127.0.0.1:9/api/state?project=abc123&file=main')
     expect(state).toEqual({
       hubPort: 4747,
       hubError: null,

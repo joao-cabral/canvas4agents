@@ -20,6 +20,12 @@ export {
   type StudioSaveResult,
   type StudioState,
 } from './api.js'
+export {
+  DESIGN_COMMANDS,
+  DesignFindingsButton,
+  DesignMenu,
+  type StudioDesignCommand,
+} from './ui/design.js'
 export { type HttpStudioOptions, httpStudioApi } from './ui/http-api.js'
 export {
   type MemoryArtboardInput,

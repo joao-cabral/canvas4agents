@@ -71,6 +71,14 @@ export {
   summarizeBrief,
 } from './design-brief.js'
 export {
+  type DesignFinding,
+  DesignFindings,
+  type DesignSeverity,
+  FINDINGS_PER_ARTBOARD,
+  findingLines,
+  locateFindings,
+} from './design-findings.js'
+export {
   type ApplyOptions,
   type ApplyResult,
   apply,
@@ -130,7 +138,7 @@ export {
   PartialJsonReader,
   type PartialNode,
 } from './partial-json.js'
-export { toLiveComments } from './saved-comments.js'
+export { replySavedComment, toLiveComments } from './saved-comments.js'
 export {
   createMemoryStore,
   type DocumentInfo,
@@ -145,6 +153,7 @@ export {
   type CanvasTool,
   type CanvasToolsDeps,
   type CanvasToolsOptions,
+  type CheckedArtboard,
   createCanvasTools,
   parseCreateInput,
   type ToolActivity,

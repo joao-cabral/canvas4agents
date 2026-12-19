@@ -152,5 +152,85 @@ describe('StudioApp', () => {
     await until(() => shown().length === 2)
     expect(button('Chat')).toBeUndefined()
     expect(button('Delete')).toBeDefined()
+    expect(button('Design')).toBeUndefined()
+  })
+
+  test('shows the design-check findings and sends a fix or a design pass to the host', async () => {
+    const api = memoryStudioApi({
+      projects: [
+        {
+          key: 'demo',
+          name: 'Demo',
+          files: [
+            {
+              name: 'Main',
+              artboards: [
+                {
+                  id: 'home',
+                  name: 'Home',
+                  html: '<h1>Home</h1><p>Small</p>',
+                  findings: [
+                    {
+                      rule: 'tiny-text',
+                      severity: 'error',
+                      message: 'Text under 12px',
+                      nodeId: '1',
+                    },
+                  ],
+                },
+                { id: 'about', name: 'About', html: '<h1>About</h1>' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const posted: StudioOutMessage[] = []
+    const host: StudioHostAdapter = {
+      post: (message) => {
+        posted.push(message)
+        return true
+      },
+    }
+    await act(async () => root.render(<StudioApp api={api} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const badge = () =>
+      document.querySelector<HTMLButtonElement>(
+        '.c4a-artboard[data-artboard-id="home"] .c4a-studio-findings',
+      )
+    await until(() => Boolean(badge()))
+    expect(badge()?.textContent).toBe('1')
+    expect(badge()?.dataset.severity).toBe('error')
+    expect(
+      document.querySelector('.c4a-artboard[data-artboard-id="about"] .c4a-studio-findings'),
+    ).toBeNull()
+
+    await act(async () => badge()?.click())
+    const list = document.querySelector<HTMLElement>('.c4a-studio-findings-list')
+    expect(list?.textContent).toContain('Text under 12px')
+    expect(list?.textContent).toContain('error · tiny-text')
+    await act(async () => button('Ask the agent to fix them', list ?? document)?.click())
+    expect(posted.find((message) => message.type === 'design')).toMatchObject({
+      type: 'design',
+      command: 'fix',
+      project: 'demo',
+      artboard: 'main:home',
+      name: 'Home',
+      findings: [expect.objectContaining({ rule: 'tiny-text', file: 'main', artboard: 'home' })],
+    })
+
+    const design = document.querySelector<HTMLButtonElement>(
+      '.c4a-artboard[data-artboard-id="about"] [aria-haspopup="menu"]',
+    )
+    expect(design?.textContent).toBe('Design')
+    await act(async () => design?.click())
+    const polish = [...document.querySelectorAll<HTMLElement>('.c4a-menu-item')].find((element) =>
+      element.textContent?.includes('Polish'),
+    )
+    await act(async () => polish?.click())
+    expect(posted.filter((message) => message.type === 'design').at(-1)).toMatchObject({
+      command: 'polish',
+      artboard: 'main:about',
+    })
   })
 })

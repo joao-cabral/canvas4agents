@@ -1306,10 +1306,16 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     setSelection((current) => (current && current.artboardId !== artboardId ? undefined : current))
   }, [])
 
-  /** Selects an element from outside the artboard (layers) and brings it into view. */
+  /**
+   * Selects an element from outside the artboard (layers) and brings it into view. `by: 'path'`
+   * takes the agent's element id (a path such as `1.0.2`, as canvas_describe gives it).
+   */
   const selectNode = useCallback(
-    async (artboardId: string, nodeId: string) => {
-      const result = await send(artboardId, { type: 'select', nodeId })
+    async (artboardId: string, nodeId: string, by: 'nodeId' | 'path' = 'nodeId') => {
+      const result = await send(
+        artboardId,
+        by === 'path' ? { type: 'select', path: nodeId } : { type: 'select', nodeId },
+      )
       if (!result?.ok) return
       applyResult(artboardId, result)
       setActiveArtboardId(artboardId)

@@ -48,6 +48,21 @@ export type LiveHubOptions = {
   activity?: ActivityHub
 }
 
+/** The live editors as the tools see them: all of them, or those of one project. */
+export type LiveEditorsView = DocumentStore &
+  CollectionStore & {
+    /** Some editor is connected. */
+    readonly connected: boolean
+    /** Collection the editor used last shows, if it has collections. */
+    readonly shown: string | undefined
+    /** What any connected editor can do. */
+    readonly capabilities: { capture: boolean; comments: boolean }
+    capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+    /** Comments of every editor; `documentId` is qualified like the documents' ids. */
+    comments(): LiveComment[]
+    replyComment(commentId: string, body: string): Promise<boolean>
+  }
+
 /**
  * The documents open in browser editors, seen as a {@link DocumentStore}: reads come from what the
  * editors published, writes are sent to the editor, which applies them only when the document is
@@ -58,27 +73,19 @@ export type LiveHubOptions = {
  * document at the same version, so open tabs stay alike.
  *
  * A document in a collection has the qualified id `<collection>:<id>` here; `collection(ref)` gives
- * one collection's documents with their own ids.
+ * one collection's documents with their own ids. Editors that show projects (`LiveDocument.project`)
+ * are told apart with `forProject(key)`: the same view, limited to that project.
  */
-export type LiveHub = DocumentStore &
-  CollectionStore & {
-    /** Some editor is connected. */
-    readonly connected: boolean
-    /** Number of editors connected. */
-    readonly editors: number
-    /** Collection the editor used last shows, if it has collections. */
-    readonly shown: string | undefined
-    readonly port: number
-    /** What any connected editor can do. */
-    readonly capabilities: { capture: boolean; comments: boolean }
-    /** Publish here what the agent does: editors get it as `activity` messages. */
-    readonly activity: ActivityHub
-    capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
-    /** Comments of every editor; `documentId` is qualified like the documents' ids. */
-    comments(): LiveComment[]
-    replyComment(commentId: string, body: string): Promise<boolean>
-    close(): Promise<void>
-  }
+export type LiveHub = LiveEditorsView & {
+  /** Number of editors connected. */
+  readonly editors: number
+  readonly port: number
+  /** Publish here what the agent does: editors get it as `activity` messages. */
+  readonly activity: ActivityHub
+  /** The editors seen from one project: others' documents, comments and `shown` are left out. */
+  forProject(project: string): LiveEditorsView
+  close(): Promise<void>
+}
 
 /** A server message before it gets its `requestId`. */
 type Outgoing = LiveServerMessage extends infer M
@@ -99,11 +106,12 @@ type Pending = {
 /** One connected editor (a tab), after its `hello`. */
 type Editor = {
   socket: WebSocket
-  /** By qualified id. */
-  documents: Map<string, LiveDocument>
+  documents: LiveDocument[]
   comments: LiveComment[]
   capabilities: { capture: boolean; comments: boolean }
   shown: string | undefined
+  /** Project of `shown`. */
+  project: string | undefined
   /** When a person last used it (hello, focus, an edit): requests go to the latest first. */
   usedAt: number
 }
@@ -119,8 +127,15 @@ function localOrigin(origin: string | undefined): boolean {
   }
 }
 
-const byQualifiedId = (documents: readonly LiveDocument[]) =>
-  new Map(documents.map((document) => [qualifyId(document.collection, document.id), document]))
+/** Documents and comments take the editor's project when they name none. */
+const withProject = <T extends { project?: string }>(items: readonly T[], project?: string) =>
+  project ? items.map((item) => (item.project ? item : { ...item, project })) : [...items]
+
+/** Whether something of `project` belongs to the view of `scope` (no scope: every project). */
+const inScope = (project: string | undefined, scope: string | undefined) =>
+  scope === undefined || project === undefined || project === scope
+
+const refOf = (document: LiveDocument) => qualifyId(document.collection, document.id)
 
 export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHub> {
   const host = options.host ?? '127.0.0.1'
@@ -150,7 +165,18 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
   const touch = (editor: Editor) => {
     editor.usedAt = ++clock
   }
-  const holders = (ref: string) => ordered().filter((editor) => editor.documents.has(ref))
+  /** An editor's document by qualified id, in the scope. */
+  const documentIn = (editor: Editor, ref: string, scope: string | undefined) =>
+    editor.documents.find((document) => refOf(document) === ref && inScope(document.project, scope))
+  const holders = (ref: string, scope: string | undefined) =>
+    ordered().filter((editor) => documentIn(editor, ref, scope))
+  /** Puts `next` in place of `previous` in the editor's documents (or drops it). */
+  const replace = (editor: Editor, previous: LiveDocument, next?: LiveDocument) => {
+    const index = editor.documents.indexOf(previous)
+    if (index < 0) return
+    if (next) editor.documents[index] = next
+    else editor.documents.splice(index, 1)
+  }
 
   const server = new WebSocketServer({
     host,
@@ -205,10 +231,11 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         }
         const next: Editor = {
           socket,
-          documents: byQualifiedId(message.documents),
+          documents: withProject(message.documents, message.project),
           comments: [],
           capabilities: message.capabilities,
           shown: message.shown,
+          project: message.project,
           usedAt: 0,
         }
         touch(next)
@@ -222,7 +249,9 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
           if (draft.state === 'writing' || draft.state === 'creating')
             send({ type: 'draft', draft })
         }
-        log(`Editor connected with ${next.documents.size} document(s) (${editors.size} editor(s)).`)
+        log(
+          `Editor connected with ${next.documents.length} document(s) (${editors.size} editor(s)).`,
+        )
         return
       }
       if (message.type === 'reply') {
@@ -235,11 +264,12 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       }
       if (!editor) return
       if (message.type === 'documents') {
-        editor.documents = byQualifiedId(message.documents)
+        editor.documents = withProject(message.documents, message.project)
         editor.shown = message.shown
+        editor.project = message.project
         touch(editor)
       } else if (message.type === 'comments') {
-        editor.comments = message.comments
+        editor.comments = withProject(message.comments, editor.project)
       } else if (message.type === 'focus') {
         touch(editor)
       }
@@ -261,143 +291,108 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
 
   /** As a store gives it: the qualified id, the document's own fields. */
   const stored = (ref: string, document: LiveDocument): StoredDocument => {
-    const { collection: _collection, ...rest } = document
+    const { collection: _collection, project: _project, ...rest } = document
     return { ...rest, id: ref }
   }
 
-  const list = () => {
-    const seen = new Map<string, LiveDocument>()
-    for (const editor of ordered()) {
-      for (const [ref, document] of editor.documents) if (!seen.has(ref)) seen.set(ref, document)
-    }
-    return seen
-  }
-
-  const get = async (ref: string) => {
-    const document = holders(ref)[0]?.documents.get(ref)
-    return document ? stored(ref, document) : undefined
-  }
-
-  const put: DocumentStore['put'] = async (ref, html, { baseVersion }) => {
-    if (!editors.size) throw new Error(notConnected)
-    const [first, ...others] = holders(ref)
-    const document = first?.documents.get(ref)
-    if (!first || !document) return { ok: false }
-    const target = {
-      id: document.id,
-      ...(document.collection ? { collection: document.collection } : {}),
-    }
-    const reply = await request(first, { type: 'write', ...target, html, baseVersion })
-    if (reply.ok && reply.version) {
-      first.documents.set(ref, { ...document, html, version: reply.version, editedBy: 'agent' })
-      // The other tabs with the same document at the same version take the write too.
-      for (const other of others) {
-        const copy = other.documents.get(ref)
-        if (copy?.version !== baseVersion) continue
-        request(other, { type: 'write', ...target, html, baseVersion }).then(
-          (answer) => {
-            if (answer.ok && answer.version) {
-              other.documents.set(ref, {
-                ...copy,
-                html,
-                version: answer.version,
-                editedBy: 'agent',
-              })
-            }
-          },
-          () => undefined,
-        )
-      }
-      return { ok: true, version: reply.version }
-    }
-    if (reply.current) first.documents.set(ref, reply.current)
-    else if (reply.error === 'not_found') first.documents.delete(ref)
-    else throw new Error(reply.error ?? 'The editor refused the write.')
-    return { ok: false, ...(reply.current ? { current: stored(ref, reply.current) } : {}) }
-  }
-
-  /** One collection's documents, with their own ids. */
-  const scoped = (slug: string): DocumentStore => ({
-    list: async () =>
-      [...list()]
-        .filter(([, document]) => document.collection === slug)
-        .map(([ref, document]) => ({ ...documentInfo(stored(ref, document)), id: document.id })),
-    get: async (id) => {
-      const document = await get(qualifyId(slug, id))
-      return document ? { ...document, id } : undefined
-    },
-    put: async (id, html, putOptions) => {
-      const result = await put(qualifyId(slug, id), html, putOptions)
-      return !result.ok && result.current
-        ? { ok: false, current: { ...result.current, id } }
-        : result
-    },
+  /** Where a request about a document goes: its id, collection and project. */
+  const targetOf = (document: LiveDocument) => ({
+    id: document.id,
+    ...(document.collection ? { collection: document.collection } : {}),
+    ...(document.project ? { project: document.project } : {}),
   })
 
-  const collections = (): CollectionInfo[] => {
-    const counts = new Map<string, number>()
-    for (const document of list().values()) {
-      if (document.collection) {
-        counts.set(document.collection, (counts.get(document.collection) ?? 0) + 1)
+  const view = (scope: string | undefined): LiveEditorsView => {
+    const list = () => {
+      const seen = new Map<string, LiveDocument>()
+      for (const editor of ordered()) {
+        for (const document of editor.documents) {
+          const ref = refOf(document)
+          if (!seen.has(ref) && inScope(document.project, scope)) seen.set(ref, document)
+        }
       }
+      return seen
     }
-    for (const editor of editors.values()) {
-      if (editor.shown && !counts.has(editor.shown)) counts.set(editor.shown, 0)
-    }
-    return [...counts].map(([slug, count]) => ({ slug, name: slug, count }))
-  }
 
-  return {
-    get connected() {
-      return editors.size > 0
-    },
-    get editors() {
-      return editors.size
-    },
-    get shown() {
-      return ordered()[0]?.shown
-    },
-    get port() {
-      const address = server.address()
-      return typeof address === 'object' && address ? address.port : (options.port ?? 0)
-    },
-    activity,
-    get capabilities() {
-      const all = [...editors.values()]
-      return {
-        capture: all.some((editor) => editor.capabilities.capture),
-        comments: all.some((editor) => editor.capabilities.comments),
+    const get = async (ref: string) => {
+      const editor = holders(ref, scope)[0]
+      const document = editor && documentIn(editor, ref, scope)
+      return document ? stored(ref, document) : undefined
+    }
+
+    const put: DocumentStore['put'] = async (ref, html, { baseVersion }) => {
+      if (!editors.size) throw new Error(notConnected)
+      const [first, ...others] = holders(ref, scope)
+      const document = first && documentIn(first, ref, scope)
+      if (!first || !document) return { ok: false }
+      const target = targetOf(document)
+      const reply = await request(first, { type: 'write', ...target, html, baseVersion })
+      if (reply.ok && reply.version) {
+        replace(first, document, { ...document, html, version: reply.version, editedBy: 'agent' })
+        // The other tabs with the same document at the same version take the write too.
+        for (const other of others) {
+          const copy = documentIn(other, ref, document.project ?? scope)
+          if (copy?.version !== baseVersion) continue
+          request(other, { type: 'write', ...targetOf(copy), html, baseVersion }).then(
+            (answer) => {
+              if (answer.ok && answer.version) {
+                replace(other, copy, { ...copy, html, version: answer.version, editedBy: 'agent' })
+              }
+            },
+            () => undefined,
+          )
+        }
+        return { ok: true, version: reply.version }
       }
-    },
-    list: async () => [...list()].map(([ref, document]) => documentInfo(stored(ref, document))),
-    get,
-    put,
-    collections: async () => collections(),
-    collection: async (ref) => {
-      const found = findCollection(collections(), ref)
-      return found ? scoped(found.slug) : undefined
-    },
-    capture: async (ref, captureOptions = {}) => {
-      const editor = holders(ref).find((entry) => entry.capabilities.capture)
-      const document = editor?.documents.get(ref)
-      if (!editor || !document) {
-        if (!editors.size) throw new Error(notConnected)
-        throw new Error(`No document "${ref}" in an editor that can capture.`)
+      if (reply.current) {
+        replace(first, document, {
+          ...reply.current,
+          ...(document.project && !reply.current.project ? { project: document.project } : {}),
+        })
+      } else if (reply.error === 'not_found') replace(first, document)
+      else throw new Error(reply.error ?? 'The editor refused the write.')
+      return { ok: false, ...(reply.current ? { current: stored(ref, reply.current) } : {}) }
+    }
+
+    /** One collection's documents, with their own ids. */
+    const scoped = (slug: string): DocumentStore => ({
+      list: async () =>
+        [...list()]
+          .filter(([, document]) => document.collection === slug)
+          .map(([ref, document]) => ({ ...documentInfo(stored(ref, document)), id: document.id })),
+      get: async (id) => {
+        const document = await get(qualifyId(slug, id))
+        return document ? { ...document, id } : undefined
+      },
+      put: async (id, html, putOptions) => {
+        const result = await put(qualifyId(slug, id), html, putOptions)
+        return !result.ok && result.current
+          ? { ok: false, current: { ...result.current, id } }
+          : result
+      },
+    })
+
+    /** Editors of the scope, the one used last first. */
+    const showing = () => ordered().filter((editor) => inScope(editor.project, scope))
+
+    const collections = (): CollectionInfo[] => {
+      const counts = new Map<string, number>()
+      for (const document of list().values()) {
+        if (document.collection) {
+          counts.set(document.collection, (counts.get(document.collection) ?? 0) + 1)
+        }
       }
-      const reply = await request(editor, {
-        type: 'capture',
-        id: document.id,
-        ...(document.collection ? { collection: document.collection } : {}),
-        ...captureOptions,
-      })
-      if (!reply.ok || !reply.capture) throw new Error(reply.error ?? 'Capture failed.')
-      return reply.capture
-    },
-    comments: () => {
+      for (const editor of showing()) {
+        if (editor.shown && !counts.has(editor.shown)) counts.set(editor.shown, 0)
+      }
+      return [...counts].map(([slug, count]) => ({ slug, name: slug, count }))
+    }
+
+    const comments = () => {
       const seen = new Map<string, LiveComment>()
       for (const editor of ordered()) {
         for (const comment of editor.comments) {
-          if (seen.has(comment.id)) continue
+          if (seen.has(comment.id) || !inScope(comment.project, scope)) continue
           seen.set(comment.id, {
             ...comment,
             documentId: qualifyId(comment.collection, comment.documentId),
@@ -405,24 +400,82 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         }
       }
       return [...seen.values()]
+    }
+
+    return {
+      get connected() {
+        return editors.size > 0
+      },
+      get shown() {
+        return showing()[0]?.shown
+      },
+      get capabilities() {
+        const all = showing()
+        return {
+          capture: all.some((editor) => editor.capabilities.capture),
+          comments: all.some((editor) => editor.capabilities.comments),
+        }
+      },
+      list: async () => [...list()].map(([ref, document]) => documentInfo(stored(ref, document))),
+      get,
+      put,
+      collections: async () => collections(),
+      collection: async (ref) => {
+        const found = findCollection(collections(), ref)
+        return found ? scoped(found.slug) : undefined
+      },
+      capture: async (ref, captureOptions = {}) => {
+        const editor = holders(ref, scope).find((entry) => entry.capabilities.capture)
+        const document = editor && documentIn(editor, ref, scope)
+        if (!editor || !document) {
+          if (!editors.size) throw new Error(notConnected)
+          throw new Error(`No document "${ref}" in an editor that can capture.`)
+        }
+        const reply = await request(editor, {
+          type: 'capture',
+          ...targetOf(document),
+          ...captureOptions,
+        })
+        if (!reply.ok || !reply.capture) throw new Error(reply.error ?? 'Capture failed.')
+        return reply.capture
+      },
+      comments,
+      replyComment: async (commentId, body) => {
+        const editor = ordered().find((entry) =>
+          entry.comments.some(
+            (comment) => comment.id === commentId && inScope(comment.project, scope),
+          ),
+        )
+        if (!editor) {
+          if (!editors.size) throw new Error(notConnected)
+          return false
+        }
+        const reply = await request(editor, { type: 'replyComment', commentId, body })
+        return reply.ok
+      },
+    }
+  }
+
+  const hub = view(undefined) as LiveHub
+  Object.defineProperties(hub, {
+    editors: { get: () => editors.size, enumerable: true },
+    port: {
+      get: () => {
+        const address = server.address()
+        return typeof address === 'object' && address ? address.port : (options.port ?? 0)
+      },
+      enumerable: true,
     },
-    replyComment: async (commentId, body) => {
-      const editor = ordered().find((entry) =>
-        entry.comments.some((comment) => comment.id === commentId),
-      )
-      if (!editor) {
-        if (!editors.size) throw new Error(notConnected)
-        return false
-      }
-      const reply = await request(editor, { type: 'replyComment', commentId, body })
-      return reply.ok
-    },
+  })
+  return Object.assign(hub, {
+    activity,
+    forProject: (project: string) => view(project),
     close: async () => {
       unsubscribe()
       for (const client of server.clients) client.terminate()
       await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()))
     },
-  }
+  })
 }
 
 export const notConnected =

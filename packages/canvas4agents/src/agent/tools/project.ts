@@ -41,10 +41,21 @@ export interface ToolFile {
   save?(id: string, html: string): Promise<void>
   /** The comments saved with the file (used when no live editor shows it). */
   comments?(): Promise<LiveComment[]>
+  /**
+   * Adds the assistant's reply to a saved comment (used when no live editor shows the file);
+   * `false` when the file has no such comment.
+   */
+  replyComment?(commentId: string, body: string): Promise<boolean>
 }
 
 /** The canvas files the tools work on. */
 export interface ToolProject {
+  /**
+   * The project's key, when live editors may show several projects: the tools then take a file
+   * as shown only when the editor reports this project (`LiveDocument.project`) and the file's
+   * collection. Without it, the collection's slug alone decides.
+   */
+  readonly key?: string
   files(): Promise<readonly ToolFile[]>
   /** By slug or name (any case). */
   file(ref: string): Promise<ToolFile | undefined>
@@ -76,6 +87,11 @@ export interface LiveEditors extends DocumentStore, CollectionStore {
   capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
   comments(): LiveComment[]
   replyComment(commentId: string, body: string): Promise<boolean>
+  /**
+   * The same editors seen from one project: documents, comments and `shown` of editors that
+   * report another project are left out (those that report none stay).
+   */
+  forProject?(project: string): LiveEditors
 }
 
 /**

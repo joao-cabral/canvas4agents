@@ -27,6 +27,11 @@ export type AgentSessionOptions = {
    * it shows. Default: none.
    */
   collection?: string
+  /**
+   * Key of the project the collection belongs to, when the app has several (folders whose files
+   * may share a slug): the agent then tells this project's "main" from another's. Default: none.
+   */
+  project?: string
   /** Shares the comments with the agent and lets it reply (e.g. `useLocalComments()`). */
   comments?: {
     comments: readonly CanvasComment[]
@@ -63,6 +68,7 @@ export function useAgentSession({
   url,
   enabled = true,
   collection,
+  project,
   comments,
 }: AgentSessionOptions): AgentSession {
   const editorRef = useRef(editor)
@@ -84,8 +90,9 @@ export function useAgentSession({
       setStatus('off')
       return
     }
-    const inCollection = (options?: { collection?: string }) =>
-      (options?.collection ?? undefined) === (collection || undefined)
+    const inCollection = (options?: { collection?: string; project?: string }) =>
+      (options?.collection ?? undefined) === (collection || undefined) &&
+      (!options?.project || !project || options.project === project)
 
     const versionOf = (id: string, html: string) => {
       const cached = versions.current.get(id)
@@ -103,6 +110,7 @@ export function useAgentSession({
       return {
         id,
         ...(collection ? { collection } : {}),
+        ...(project ? { project } : {}),
         name: artboard.name,
         html,
         version: versionOf(id, html),
@@ -127,7 +135,11 @@ export function useAgentSession({
 
     const capture = async (
       id: string,
-      { rect, width, ...target }: { rect?: LiveRect; width?: number; collection?: string },
+      {
+        rect,
+        width,
+        ...target
+      }: { rect?: LiveRect; width?: number; collection?: string; project?: string },
     ): Promise<LiveCapture> => {
       if (!inCollection(target) || !documentOf(id)) throw new Error(`No artboard "${id}".`)
       const result = await sendAwake(id, {
@@ -171,6 +183,7 @@ export function useAgentSession({
 
     const source: LiveSource = {
       ...(collection ? { shown: () => collection } : {}),
+      ...(project ? { project: () => project } : {}),
       documents: () =>
         editorRef.current.artboards
           .map((artboard) => documentOf(artboard.id))
@@ -202,6 +215,7 @@ export function useAgentSession({
                 id: comment.id,
                 documentId: comment.artboardId,
                 ...(collection ? { collection } : {}),
+                ...(project ? { project } : {}),
                 nodeId: comment.path,
                 target: { tag: comment.target.tag, text: comment.target.text },
                 body: comment.body,
@@ -248,7 +262,7 @@ export function useAgentSession({
       session.close()
       if (sessionRef.current === session) sessionRef.current = undefined
     }
-  }, [enabled, url, hasComments, collection])
+  }, [enabled, url, hasComments, collection, project])
 
   // Every edit, undo or new artboard (and comment) goes out to the agent.
   const revision = editor.revision

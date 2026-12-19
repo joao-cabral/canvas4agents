@@ -16,6 +16,11 @@ import type { EditedBy } from './store.js'
  * Version 2 adds collections: a document may belong to one (`collection`, such as a canvas file),
  * and an editor says which one it shows (`shown`). A server on version 2 accepts version 1
  * editors (their documents have no collection).
+ *
+ * An editor with several projects (folders of canvas files, whose collections may share a slug)
+ * also says which project each document and comment belongs to (`project`, a key) and which one
+ * it shows (`project` next to `shown`); the server sends it back in `write` and `capture`. The
+ * field is optional: without it a collection is matched by its slug alone, as before.
  */
 export const LIVE_PROTOCOL = 'canvas4agents-live/2'
 
@@ -32,6 +37,8 @@ export type LiveDocument = {
   id: string
   /** Slug of the collection it belongs to (`[a-z0-9-]`), if the editor has collections. */
   collection?: string
+  /** Key of the project the collection belongs to, if the editor has several. */
+  project?: string
   name?: string
   html: string
   version: string
@@ -43,6 +50,8 @@ export type LiveComment = {
   documentId: string
   /** Collection of the document. */
   collection?: string
+  /** Project of the collection. */
+  project?: string
   /** Element path (`nodeId`) the comment is pinned to. */
   nodeId: string
   target: { tag: string; text: string }
@@ -74,8 +83,10 @@ export type LiveClientMessage =
       capabilities: { capture: boolean; comments: boolean }
       /** Collection the editor shows now. */
       shown?: string
+      /** Project of `shown` (and default project of the documents). */
+      project?: string
     }
-  | { type: 'documents'; documents: LiveDocument[]; shown?: string }
+  | { type: 'documents'; documents: LiveDocument[]; shown?: string; project?: string }
   | { type: 'comments'; comments: LiveComment[] }
   /** A person is using this editor now: it becomes the one requests go to first. */
   | { type: 'focus' }
@@ -95,6 +106,7 @@ export type LiveServerMessage =
       requestId: number
       id: string
       collection?: string
+      project?: string
       html: string
       baseVersion: string
     }
@@ -103,6 +115,7 @@ export type LiveServerMessage =
       requestId: number
       id: string
       collection?: string
+      project?: string
       rect?: LiveRect
       width?: number
     }
@@ -120,20 +133,22 @@ export type LiveSource = {
   documents: () => LiveDocument[]
   /** Collection the editor shows now, if it has collections. */
   shown?: () => string | undefined
+  /** Project (key) the editor shows now, if it has several. */
+  project?: () => string | undefined
   /**
    * Compare-and-set write by the agent: only when the document is still at `baseVersion`.
-   * `collection` is the document's, when it has one.
+   * `collection` and `project` are the document's, when it has them.
    */
   write: (
     id: string,
     html: string,
     baseVersion: string,
-    options?: { collection?: string },
+    options?: { collection?: string; project?: string },
   ) => Promise<LiveWriteResult>
   /** Image of a document, or of a part of it. */
   capture?: (
     id: string,
-    options: { rect?: LiveRect; width?: number; collection?: string },
+    options: { rect?: LiveRect; width?: number; collection?: string; project?: string },
   ) => Promise<LiveCapture>
   comments?: () => LiveComment[]
   replyComment?: (commentId: string, body: string) => Promise<boolean>
@@ -220,10 +235,16 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     if (status !== 'connected') return
     const documents = source.documents()
     const shown = source.shown?.()
-    const serialized = JSON.stringify([documents, shown])
+    const project = source.project?.()
+    const serialized = JSON.stringify([documents, shown, project])
     if (serialized !== lastDocuments) {
       lastDocuments = serialized
-      send({ type: 'documents', documents, ...(shown ? { shown } : {}) })
+      send({
+        type: 'documents',
+        documents,
+        ...(shown ? { shown } : {}),
+        ...(project ? { project } : {}),
+      })
     }
     if (source.comments) {
       const comments = source.comments()
@@ -235,6 +256,11 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     }
   }
 
+  const target = (message: { collection?: string; project?: string }) => ({
+    ...(message.collection ? { collection: message.collection } : {}),
+    ...(message.project ? { project: message.project } : {}),
+  })
+
   const handle = async (message: LiveServerMessage) => {
     const reply = (
       fields: Omit<Extract<LiveClientMessage, { type: 'reply' }>, 'type' | 'requestId'>,
@@ -245,7 +271,7 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
           message.id,
           message.html,
           message.baseVersion,
-          message.collection ? { collection: message.collection } : {},
+          target(message),
         )
         reply(
           result.ok
@@ -260,7 +286,7 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
         const capture = await source.capture(message.id, {
           ...(message.rect ? { rect: message.rect } : {}),
           ...(message.width ? { width: message.width } : {}),
-          ...(message.collection ? { collection: message.collection } : {}),
+          ...target(message),
         })
         reply({ ok: true, capture })
       } else if (message.type === 'replyComment') {
@@ -284,13 +310,15 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
       lastComments = ''
       const documents = source.documents()
       const shown = source.shown?.()
-      lastDocuments = JSON.stringify([documents, shown])
+      const project = source.project?.()
+      lastDocuments = JSON.stringify([documents, shown, project])
       send({
         type: 'hello',
         protocol: LIVE_PROTOCOL,
         documents,
         capabilities: { capture: Boolean(source.capture), comments: Boolean(source.comments) },
         ...(shown ? { shown } : {}),
+        ...(project ? { project } : {}),
       })
       if (socket !== current) return
       setStatus('connected')

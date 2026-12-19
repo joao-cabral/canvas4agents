@@ -10,6 +10,12 @@ import {
 } from '../components.js'
 import { describe } from '../describe.js'
 import { type BriefSummary, briefLine } from '../design-brief.js'
+import {
+  type DesignFinding,
+  type DesignFindings,
+  findingLines,
+  locateFindings,
+} from '../design-findings.js'
 import { apply, read } from '../document.js'
 import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
 import { applyOperations, type Operation } from '../operations.js'
@@ -64,9 +70,15 @@ export type CanvasToolsOptions = ToolTextOptions & {
   openTimeoutMs?: number
 }
 
+/** An artboard just written, for a design check. `label` is its id as the tools give it. */
+export type CheckedArtboard = { file: ToolFile; id: string; label: string; html: string }
+
 export type CanvasToolsDeps = {
   project: ToolProject
-  /** Live editors: they are the source of truth for the files they show; capture and replies need one. */
+  /**
+   * Live editors: they are the source of truth for the files they show; capture needs one. With
+   * `project.key`, only what they show of that project counts (`LiveEditors.forProject`).
+   */
   live?: LiveEditors
   /**
    * Asks the host to open its editor on a file (after canvas_create, with the new artboards, or
@@ -84,12 +96,21 @@ export type CanvasToolsDeps = {
   onCreated?: (call: ToolCall, file: ToolFile, artboards: readonly ToolArtboard[]) => void
   onCreateFailed?: (call: ToolCall) => void
   /**
-   * Lines added to a create or apply result about the HTML just written (a design check). A
-   * failing check never fails the tool.
+   * A design check of the HTML just written (create, apply): the host runs its linter and returns
+   * what it found on each artboard (`file` and `artboard` set from the input), or `undefined`
+   * when it did not run. The tools place findings given by selector or line (`nodeId`), list them
+   * in the result and keep them in `designFindings`. A failing check never fails the tool.
    */
-  check?: (
-    written: readonly { file: ToolFile; id: string; label: string; html: string }[],
-  ) => Promise<string[]>
+  designCheck?: (
+    written: readonly CheckedArtboard[],
+  ) => Promise<readonly DesignFinding[] | undefined>
+  /** Where the latest findings per artboard go, for an editor to show (the Studio's own option). */
+  designFindings?: DesignFindings
+  /**
+   * Lines added to a create or apply result about the HTML just written: the older, plain-text
+   * form of `designCheck`, still added after its lines.
+   */
+  check?: (written: readonly CheckedArtboard[]) => Promise<string[]>
   /** Lines added to a create result (such as how to set up a design brief). */
   createNotes?: (file: ToolFile) => Promise<string[]>
   options?: CanvasToolsOptions
@@ -167,7 +188,11 @@ const labelOf = (artboard: Pick<ToolArtboard, 'name' | 'group'>) =>
  * ```
  */
 export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
-  const { project, live } = deps
+  const { project } = deps
+  const live =
+    deps.live && project.key !== undefined && deps.live.forProject
+      ? deps.live.forProject(project.key)
+      : deps.live
   const options = deps.options ?? {}
   const texts = toolDescriptions({
     ...options,
@@ -213,15 +238,17 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   const fileList = async () =>
     (await project.files()).map((file) => `${file.name} (${file.slug})`).join(', ')
 
-  /** The file a live editor shows, else the project's default. */
-  const defaultFile = async (): Promise<ToolFile> => {
-    if (live?.connected && live.shown) {
-      for (const file of await project.files()) {
-        if (liveRef(file) === live.shown || (file.liveOnly && file.slug === live.shown)) return file
-      }
+  /** The file a live editor shows, if it is one of this project's. */
+  const shownFile = async (): Promise<ToolFile | undefined> => {
+    if (!live?.connected || !live.shown) return undefined
+    for (const file of await project.files()) {
+      if (liveRef(file) === live.shown || (file.liveOnly && file.slug === live.shown)) return file
     }
-    return project.defaultFile()
+    return undefined
   }
+
+  /** The file a live editor shows, else the project's default. */
+  const defaultFile = async (): Promise<ToolFile> => (await shownFile()) ?? project.defaultFile()
 
   const fileFor = async (ref: string | undefined, create = false): Promise<ToolFile> => {
     if (!ref?.trim()) return defaultFile()
@@ -267,27 +294,64 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     return reuseWarnings(html, library.list, { collection: componentsFile })
   }
 
+  /** The design check's lines (and kept findings) for artboards just written. */
   const check = async (file: ToolFile, written: readonly { id: string; html: string }[]) => {
-    if (!deps.check) return []
-    try {
-      return await deps.check(
-        written.map((entry) => ({ file, ...entry, label: qualified(file, entry.id) })),
-      )
-    } catch {
-      return []
+    const entries = written.map((entry) => ({ file, ...entry, label: qualified(file, entry.id) }))
+    const lines: string[] = []
+    if (deps.designCheck) {
+      try {
+        const found = await deps.designCheck(entries)
+        if (found) {
+          const findings = entries.flatMap((entry) =>
+            locateFindings(
+              entry.html,
+              found.filter(
+                (finding) => finding.file === file.slug && finding.artboard === entry.id,
+              ),
+            ),
+          )
+          deps.designFindings?.set(
+            project.key ?? '',
+            file.slug,
+            entries.map((entry) => entry.id),
+            findings,
+          )
+          lines.push(
+            ...findingLines(findings, (finding) =>
+              entries.length > 1 ? qualified(file, finding.artboard) : '',
+            ),
+          )
+        }
+      } catch {}
     }
+    if (deps.check) {
+      try {
+        lines.push(...(await deps.check(entries)))
+      } catch {}
+    }
+    return lines
   }
 
   /** ` at <url>` when the host gives the editor's address and no live editor shows `file`. */
   const editorLink = (file: ToolFile): string => {
     const url = deps.editorUrl?.(file)
-    if (!url || (live?.connected && live.shown === file.slug)) return ''
+    if (!url || (live?.connected && live.shown === liveRef(file))) return ''
     return ` at ${url} (share this link with the user if they have not opened it)`
+  }
+
+  /** Why the editor cannot do it now, with the address where the user opens it when known. */
+  const notOpen = (file: ToolFile) => {
+    const url = deps.editorUrl?.(file)
+    return new Error(
+      live?.connected
+        ? `${capitalize(editorName)} does not show the file "${file.name}". Ask the user to open it${url ? ` (${url})` : ''} and try again.`
+        : `${capitalize(editorName)} is not connected. Ask the user to open it${url ? ` (${url})` : ' with its live session on'} and try again.`,
+    )
   }
 
   /** The live editors once one shows this file, opening the editor on it when it can. */
   const liveOn = async (file: ToolFile): Promise<LiveEditors> => {
-    if (!live) throw new Error(`This needs ${editorName} open with its live session.`)
+    if (!live) throw notOpen(file)
     if (await liveStore(file)) return live
     if (deps.openEditor) {
       await project.setOpen?.(file.slug)
@@ -298,12 +362,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         if (await liveStore(file)) return live
       }
     }
-    const url = deps.editorUrl?.(file)
-    throw new Error(
-      live.connected
-        ? `${capitalize(editorName)} does not show the file "${file.name}". Ask the user to open it${url ? ` (${url})` : ''} and try again.`
-        : `${capitalize(editorName)} is not connected. Ask the user to open it${url ? ` (${url})` : ' with its live session on'} and try again.`,
-    )
+    throw notOpen(file)
   }
 
   /** Runs a call between its start and end activity events. */
@@ -457,10 +516,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         const files = ref ? [await fileFor(ref)] : await project.files()
         const fallback = await defaultFile()
         const listed = []
-        let shown: ToolFile | undefined
+        const shown = await shownFile()
         for (const file of files) {
           const store = await source(file)
-          if (!shown && live?.connected && (await liveStore(file))) shown = file
           const documents = new Map((await store.list()).map((document) => [document.id, document]))
           const order = await file.artboards()
           const known = new Set(order.map((artboard) => artboard.id))
@@ -485,7 +543,15 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         }
         const url = deps.editorUrl?.(shown ?? fallback)
         return json({
-          ...(live ? { editor: shown ? `open on the file "${shown.name}"` : 'closed' } : {}),
+          ...(live
+            ? {
+                editor: shown
+                  ? `open on the file "${shown.name}"`
+                  : live.connected
+                    ? 'open on another project'
+                    : 'closed',
+              }
+            : {}),
           ...(url ? { editorUrl: url } : {}),
           defaultFile: fallback.slug,
           files: listed,
@@ -590,45 +656,43 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     )
   })
 
-  if (live) {
-    add(
-      'canvas_capture',
-      async (input, call = {}) => {
-        const { rect, width } = input as { rect?: LiveRect; width?: number }
-        const { file, id } = await target(input as { id: string; file?: string })
-        if (!(await has(file, id))) {
-          throw new Error(
-            `No artboard "${id}" in the file "${file.name}". List them with canvas_list.`,
-          )
-        }
-        return track(
-          call,
-          file,
-          { ...callLabel('capture', await nameOf(file, id)), artboard: id },
-          async () => {
-            const editors = await liveOn(file)
-            if (!editors.capabilities.capture) {
-              throw new Error(`${capitalize(editorName)} cannot capture images.`)
-            }
-            const ref = file.liveOnly
-              ? file.qualified === false
-                ? id
-                : qualifyId(file.slug, id)
-              : qualifyId(liveRef(file), id)
-            const image = await editors.capture(ref, {
-              ...(rect ? { rect } : {}),
-              ...(width ? { width } : {}),
-            })
-            return {
-              text: `${qualified(file, id)}: ${image.width}x${image.height} px`,
-              image,
-            }
-          },
+  add(
+    'canvas_capture',
+    async (input, call = {}) => {
+      const { rect, width } = input as { rect?: LiveRect; width?: number }
+      const { file, id } = await target(input as { id: string; file?: string })
+      if (!(await has(file, id))) {
+        throw new Error(
+          `No artboard "${id}" in the file "${file.name}". List them with canvas_list.`,
         )
-      },
-      { readOnly: true },
-    )
-  }
+      }
+      return track(
+        call,
+        file,
+        { ...callLabel('capture', await nameOf(file, id)), artboard: id },
+        async () => {
+          const editors = await liveOn(file)
+          if (!editors.capabilities.capture) {
+            throw new Error(`${capitalize(editorName)} cannot capture images.`)
+          }
+          const ref = file.liveOnly
+            ? file.qualified === false
+              ? id
+              : qualifyId(file.slug, id)
+            : qualifyId(liveRef(file), id)
+          const image = await editors.capture(ref, {
+            ...(rect ? { rect } : {}),
+            ...(width ? { width } : {}),
+          })
+          return {
+            text: `${qualified(file, id)}: ${image.width}x${image.height} px`,
+            image,
+          }
+        },
+      )
+    },
+    { readOnly: true },
+  )
 
   add(
     'canvas_comments',
@@ -672,45 +736,54 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     { readOnly: true },
   )
 
-  if (live) {
-    add('canvas_reply_comment', async (input, call = {}) => {
-      const {
-        commentId,
-        body,
-        file: ref,
-      } = input as {
-        commentId: string
-        body: string
-        file?: string
-      }
-      let file = ref ? await fileFor(ref) : undefined
-      if (!file) {
-        for (const candidate of await project.files()) {
-          if ((await commentsOf(candidate)).some((comment) => comment.id === commentId)) {
-            file = candidate
-          }
+  add('canvas_reply_comment', async (input, call = {}) => {
+    const {
+      commentId,
+      body,
+      file: ref,
+    } = input as {
+      commentId: string
+      body: string
+      file?: string
+    }
+    let file = ref ? await fileFor(ref) : undefined
+    if (!file) {
+      for (const candidate of await project.files()) {
+        if ((await commentsOf(candidate)).some((comment) => comment.id === commentId)) {
+          file = candidate
         }
       }
-      file ??= await defaultFile()
-      const editors = await liveOn(file)
+    }
+    file ??= await defaultFile()
+    const target = file
+    // The live editor answers for the file it shows; the saved comments for any other.
+    const shown = Boolean(live?.capabilities.comments && (await liveStore(target)))
+    // The cursor goes to the commented element.
+    const comment = (await commentsOf(target)).find((entry) => entry.id === commentId)
+    const event = {
+      ...callLabel('reply'),
+      ...(comment ? { artboard: comment.documentId } : {}),
+      ...(comment?.nodeId ? { target: { nodeId: comment.nodeId } } : {}),
+    }
+    const missing = () =>
+      new Error(
+        `No comment "${commentId}" in the file "${target.name}". List them with canvas_comments.`,
+      )
+    return track(call, target, event, async () => {
+      if (shown && live && (await live.replyComment(commentId, body))) return json('Replied.')
+      if (target.replyComment) {
+        if (await target.replyComment(commentId, body)) return json('Replied.')
+        throw missing()
+      }
+      if (shown) throw missing()
+      const editors = await liveOn(target)
       if (!editors.capabilities.comments) {
         throw new Error(`${capitalize(editorName)} does not share comments.`)
       }
-      // The cursor goes to the commented element.
-      const comment = (await commentsOf(file)).find((entry) => entry.id === commentId)
-      const event = {
-        ...callLabel('reply'),
-        ...(comment ? { artboard: comment.documentId } : {}),
-        ...(comment?.nodeId ? { target: { nodeId: comment.nodeId } } : {}),
-      }
-      return track(call, file, event, async () => {
-        if (!(await editors.replyComment(commentId, body))) {
-          throw new Error(`No comment "${commentId}".`)
-        }
-        return json('Replied.')
-      })
+      if (!(await editors.replyComment(commentId, body))) throw missing()
+      return json('Replied.')
     })
-  }
+  })
 
   add(
     'canvas_components',

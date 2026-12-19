@@ -188,8 +188,9 @@ Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
 
 Tools: `canvas_list`, `canvas_read`, `canvas_describe` (a short outline with element ids),
 `canvas_apply` (needs `baseVersion`; all or nothing), `canvas_create` (new artboards, 2 to 4
-variations with a `group`), `canvas_comments`, `canvas_components` and, with the live editor,
-`canvas_capture` and `canvas_reply_comment`; with `--project`, `canvas_design_context` (the
+variations with a `group`), `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
+`canvas_capture` (it needs the live editor open, and says where to open it otherwise); with
+`--project`, `canvas_design_context` (the
 project's DESIGN.md and PRODUCT.md, summarized). Then ask: _"Change the coffee shop headline to 'Fresh every
 morning'"_. The agent describes the artboard, sends
 `{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
@@ -217,6 +218,14 @@ in collections (canvas files, page sets) and shows one at a time, pass the one i
 `useAgentSession({ editor, collection: 'landing' })`: the agent then sees its artboards as
 `landing:<id>`. Collections are also a store interface (`CollectionStore`, with
 `qualifyId`, `splitId` and `createMemoryCollections` in `canvas4agents/agent`).
+
+An app with several projects (folders whose files may share a slug, such as every project's
+"main") also passes the one it shows: `useAgentSession({ editor, collection: 'main', project:
+key })`. The live protocol (`canvas4agents-live/2`) carries it as an optional `project` on the
+documents, the comments, `hello` and `documents` (the project of `shown`), and back on `write`
+and `capture`; one hub then serves them all, and `hub.forProject(key)` (or the tools, given a
+`ToolProject` with a `key`, such as `toolProject(project)`) only takes what an editor shows of
+that project. Editors and servers without it match collections by slug, as before.
 
 To show what the agent is doing (its cursor on the element a tool works on, a status pill with
 Stop while its turn runs, placeholders for the artboards it is still writing), put the presence
@@ -247,8 +256,19 @@ gives their names, descriptions, JSON schemas and handlers, to register in any a
 tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`
 give them something to work on. Two hooks shape the design: a project with `designContext()` (on
 disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agent to its brief and
-adds `canvas_design_context`, and `check(written)` adds lines about the HTML just written (a design
-linter of your choice) to create and apply results, never failing the call.
+adds `canvas_design_context`, and `designCheck(written)` runs a design linter of your choice on
+the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
+`rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`). The tools
+place each finding on its element, list them in the create and apply results (never failing the
+call) and keep the latest per artboard in a `DesignFindings` store; give the same store to the
+Studio (`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text
+form, still adds its lines.
+
+`canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
+the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives
+`editorUrl(file)`. `canvas_reply_comment` replies through the live editor when it shows the
+comment's file, else in the file's saved comments (`ToolFile.replyComment`, on disk with
+`toolProject`).
 
 The same contract works without MCP, in Node, browsers and Workers:
 
@@ -327,7 +347,15 @@ mountStudio(element, { api: memoryStudioApi({ projects: [{ name: 'Demo', files }
 ```
 
 An app that embeds it (an agent's window, an IDE panel) passes a `host` adapter: the Studio sends
-it what the person picks (an element, an artboard, a kept proposal) as notes for the agent.
+it what the person picks (an element, an artboard, a kept proposal) as notes for the agent, and a
+`design` message from each artboard's Design menu (a design pass such as "polish") and from the
+findings badge ("Ask the agent to fix them"). The badge shows the design-check findings the state
+gives (`StudioProject.findings`); a finding selects its element.
+
+Over HTTP the Studio server answers `GET /api/state?project=<key>&file=<slug>` with `{ hubPort,
+hubError, projects }` (each project with its files, the shown file's artboards and `findings`),
+and the rest under `/api/canvases/<project or file key>/…`. Its live session reports the project
+it shows, so one live hub can serve every project of the workspace.
 
 ## Example
 

@@ -38,6 +38,7 @@ const projectOf = (wire: WireProject): StudioProject => ({
   file: wire.file,
   files: wire.files ?? [],
   artboards: wire.artboards ?? [],
+  ...(wire.findings ? { findings: wire.findings } : {}),
 })
 
 /**
@@ -68,7 +69,7 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
   return {
     async state(project, file) {
       const params = new URLSearchParams()
-      if (project) params.set('canvas', project)
+      if (project) params.set('project', project)
       if (project && file) params.set('file', file)
       const query = params.toString()
       const res = await request(query ? `/api/state?${query}` : '/api/state')
@@ -76,13 +77,12 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       const wire = (await res.json()) as {
         hubPort?: number | null
         hubError?: string | null
-        canvases?: WireProject[]
         projects?: WireProject[]
       }
       const state: StudioState = {
         hubPort: wire.hubPort ?? null,
         hubError: wire.hubError ?? null,
-        projects: (wire.canvases ?? wire.projects ?? []).map(projectOf),
+        projects: (wire.projects ?? []).map(projectOf),
       }
       return state
     },

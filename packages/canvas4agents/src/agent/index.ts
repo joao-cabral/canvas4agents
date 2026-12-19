@@ -4,6 +4,40 @@
  * wipes an edit made by hand. Portable: runs in Node 20+, browsers and Workers (no Node APIs).
  */
 export {
+  type ActivityMessage,
+  type AgentAction,
+  type AgentEvent,
+  type AgentEventInput,
+  type AgentStatus,
+  type AgentTarget,
+  callLabel,
+  createLabel,
+  type Draft,
+  type DraftEndReason,
+  type DraftState,
+  editLabel,
+  thingOf,
+} from './activity.js'
+export {
+  addedHtml,
+  COMPONENT_NAME,
+  type ComponentVariant,
+  componentName,
+  DEFAULT_COMPONENTS_COLLECTION,
+  DEFAULT_VARIANT,
+  extractComponents,
+  type ProjectComponent,
+  readComponents,
+  reuseWarnings,
+} from './components.js'
+export {
+  type ContextItem,
+  type ContextNote,
+  type ContextTools,
+  contextNote,
+  DEFAULT_CONTEXT_TOOLS,
+} from './context.js'
+export {
   type DescribedNode,
   type DescribeOptions,
   type DocumentDescription,
@@ -16,6 +50,7 @@ export {
   type ReadResult,
   read,
 } from './document.js'
+export { ELEMENT_HTML_LIMIT, elementAt } from './element.js'
 export {
   connectLiveSession,
   DEFAULT_LIVE_PORT,
@@ -46,6 +81,13 @@ export {
   type OperationsResult,
   type OperationType,
 } from './operations.js'
+export {
+  type DraftArtboard,
+  type DraftInput,
+  draftInput,
+  PartialJsonReader,
+  type PartialNode,
+} from './partial-json.js'
 export {
   createMemoryStore,
   type DocumentInfo,

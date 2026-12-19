@@ -15,6 +15,12 @@ import {
   useCanvasEditor,
   useLocalComments,
 } from 'canvas4agents/react'
+import {
+  InsertButton,
+  InsertPanel,
+  LIBRARY_INSERTABLES,
+  useInsertPanel,
+} from 'canvas4agents/react/library'
 import { useCallback, useMemo, useState } from 'react'
 import { ConnectDialog } from './connect-dialog.js'
 import { PasteDialog } from './paste-dialog.js'
@@ -85,9 +91,13 @@ export function App() {
       current.map((artboard) => (artboard.id === artboardId ? { ...artboard, html } : artboard)),
     )
   }, [])
+  // The Insert panel (I, or the toolbar's Components button) with the 45-component library.
+  const insertPanel = useInsertPanel()
   const editor = useCanvasEditor({
     artboards,
     copy,
+    insertables: LIBRARY_INSERTABLES,
+    keyHandlers: [insertPanel.keyHandler],
     onChange,
     comments,
     onAskAssistant: askAssistant,
@@ -183,11 +193,13 @@ export function App() {
               setPanel((current) => (current === 'settings' ? null : 'settings'))
             }}
             onPlay={setPreview}
+            toolbarExtras={<InsertButton editor={editor} state={insertPanel} />}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }
             settingsOpen={panel === 'settings'}
           />
+          <InsertPanel editor={editor} state={insertPanel} />
           {panel === 'settings' ? (
             <SidePanel label={copy.panel}>
               <Inspector

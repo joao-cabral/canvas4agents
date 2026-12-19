@@ -3,6 +3,24 @@
 Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
 version.
 
+## 0.1.0-alpha.5
+
+The Insert panel and a wireframe library, in a new entry `canvas4agents/react/library`. No
+breaking changes.
+
+- `LIBRARY_INSERTABLES`: 45 small components (structure, text, form, content, page blocks,
+  shapes) with inline styles that take the page's colors; the toolbar keeps text, button, image
+  and section.
+- `InsertPanel`, `InsertButton` and `useInsertPanel()`: search, sections, click then place, or drag
+  onto an artboard. The I key opens it (pass `state.keyHandler` in the editor's `keyHandlers`);
+  while it is open, typing searches and Escape closes it.
+- `projectInsertables(components, { limit, group, tooLarge })`: the project's components
+  (`extractComponents`) as panel items, one per variant; past the insert limit they show as
+  unavailable with the reason.
+- `CanvasInsertable`: `group`, `keywords`, `preview: { width, sandbox }` and `disabled`.
+- i18n: `library` copy in en/pt/es. The library's own item labels are English for now.
+- The online demo has the panel.
+
 ## 0.1.0-alpha.4
 
 Host helpers in `canvas4agents/agent`. No breaking changes; all portable (no DOM, no Node APIs).

@@ -23,6 +23,18 @@ export type CanvasInsertable = {
    * host's own panel) without a toolbar button.
    */
   toolbar?: boolean
+  /** Section of the Insert panel (`canvas4agents/react/library`). */
+  group?: string
+  /** More words the Insert panel's search matches, separated by spaces. */
+  keywords?: string
+  /**
+   * The Insert panel's preview tile. `width`: px the HTML renders at before it is scaled into the
+   * tile (default 480). `sandbox` (default `true`): render it in a sandboxed frame; `false` renders
+   * it in a shadow root, cheaper, for HTML you wrote yourself.
+   */
+  preview?: { width?: number; sandbox?: boolean }
+  /** Shown but cannot be inserted; the text says why (in the panel's status). */
+  disabled?: string
 }
 
 function escapeText(value: string) {

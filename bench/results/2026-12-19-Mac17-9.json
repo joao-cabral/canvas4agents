@@ -1,0 +1,2625 @@
+{
+  "date": "2026-12-19T04:21:53.281Z",
+  "machine": {
+    "platform": "darwin",
+    "cpu": "Apple M5 Pro",
+    "model": "Mac17,9",
+    "os": "ProductName: macOS ProductVersion: 26.6.2 BuildVersion: 25G83",
+    "memoryGb": 24,
+    "node": "v24.22.1"
+  },
+  "browser": "chromium 159.0.8154.110",
+  "launch": "channel chrome (bundled Chromium not installed)",
+  "headless": true,
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "settleMs": 5000,
+  "gcWaitMs": 2000,
+  "runs": 2,
+  "durationS": 965,
+  "summary": [
+    {
+      "view": "overview",
+      "n": 12,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 325.97838592529297,
+      "min": 319.2439651489258,
+      "max": 332.71280670166016,
+      "renderer": 139.1457633972168,
+      "gpu": 105.10272979736328,
+      "heap": 4.025182723999023,
+      "iframes": 12,
+      "stills": 0,
+      "zoom": 0.09561752988047809
+    },
+    {
+      "view": "overview",
+      "n": 12,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 184.5862274169922,
+      "min": 184.22689819335938,
+      "max": 184.945556640625,
+      "renderer": 68.98025894165039,
+      "gpu": 43.17300796508789,
+      "heap": 4.025850296020508,
+      "iframes": 0,
+      "stills": 12,
+      "zoom": 0.09561752988047809
+    },
+    {
+      "view": "overview",
+      "n": 24,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 455.22063064575195,
+      "min": 448.65037536621094,
+      "max": 461.79088592529297,
+      "renderer": 173.2238655090332,
+      "gpu": 187.43094635009766,
+      "heap": 4.334981918334961,
+      "iframes": 24,
+      "stills": 0,
+      "zoom": 0.05
+    },
+    {
+      "view": "overview",
+      "n": 24,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 190.7502670288086,
+      "min": 190.3674774169922,
+      "max": 191.133056640625,
+      "renderer": 72.30057144165039,
+      "gpu": 42.9854850769043,
+      "heap": 4.294710159301758,
+      "iframes": 0,
+      "stills": 24,
+      "zoom": 0.05
+    },
+    {
+      "view": "overview",
+      "n": 48,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 554.7130126953125,
+      "min": 549.1503067016602,
+      "max": 560.2757186889648,
+      "renderer": 227.74741744995117,
+      "gpu": 206.45434951782227,
+      "heap": 4.871421813964844,
+      "iframes": 48,
+      "stills": 0,
+      "zoom": 0.05
+    },
+    {
+      "view": "overview",
+      "n": 48,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 186.79717636108398,
+      "min": 184.0080795288086,
+      "max": 189.58627319335938,
+      "renderer": 71.82404327392578,
+      "gpu": 45.68083190917969,
+      "heap": 4.721012115478516,
+      "iframes": 0,
+      "stills": 48,
+      "zoom": 0.05
+    },
+    {
+      "view": "work",
+      "n": 12,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 334.2830047607422,
+      "min": 334.05657958984375,
+      "max": 334.5094299316406,
+      "renderer": 138.03631973266602,
+      "gpu": 113.54804229736328,
+      "heap": 4.044153213500977,
+      "iframes": 12,
+      "stills": 0,
+      "zoom": 1
+    },
+    {
+      "view": "work",
+      "n": 12,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 242.00156021118164,
+      "min": 240.19674682617188,
+      "max": 243.8063735961914,
+      "renderer": 102.23935317993164,
+      "gpu": 64.94650268554688,
+      "heap": 4.066337585449219,
+      "iframes": 2,
+      "stills": 10,
+      "zoom": 1
+    },
+    {
+      "view": "work",
+      "n": 24,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 470.95508575439453,
+      "min": 458.9785461425781,
+      "max": 482.93162536621094,
+      "renderer": 175.1301498413086,
+      "gpu": 199.07149124145508,
+      "heap": 4.33900260925293,
+      "iframes": 24,
+      "stills": 0,
+      "zoom": 1
+    },
+    {
+      "view": "work",
+      "n": 24,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 249.50184631347656,
+      "min": 249.2126693725586,
+      "max": 249.79102325439453,
+      "renderer": 107.559814453125,
+      "gpu": 64.47779846191406,
+      "heap": 4.344945907592773,
+      "iframes": 2,
+      "stills": 22,
+      "zoom": 1
+    },
+    {
+      "view": "work",
+      "n": 48,
+      "mode": "live",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 551.9004783630371,
+      "min": 544.5878753662109,
+      "max": 559.2130813598633,
+      "renderer": 226.07563400268555,
+      "gpu": 208.18873596191406,
+      "heap": 4.8702392578125,
+      "iframes": 48,
+      "stills": 0,
+      "zoom": 1
+    },
+    {
+      "view": "work",
+      "n": 48,
+      "mode": "stills",
+      "runs": 2,
+      "metric": "phys_footprint",
+      "total": 245.95468521118164,
+      "min": 238.68119049072266,
+      "max": 253.22817993164062,
+      "renderer": 106.70032501220703,
+      "gpu": 69.2511215209961,
+      "heap": 4.750724792480469,
+      "iframes": 2,
+      "stills": 46,
+      "zoom": 1
+    }
+  ],
+  "failures": [],
+  "results": [
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 7516,
+      "counts": {
+        "iframes": 12,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.09561752988047809
+      },
+      "thumbnails": 12,
+      "frames": 12,
+      "oopifs": 12,
+      "jsHeapUsed": 4202772,
+      "jsHeapTotal": 4833280,
+      "network": {
+        "images": 12,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 334751560,
+        "totalRss": 949747712,
+        "footprintSummary": 329475912,
+        "processes": 8,
+        "byType": {
+          "browser": 65373816,
+          "gpu-process": 104563888,
+          "utility:network.mojom.NetworkService": 13337488,
+          "utility:storage.mojom.StorageService": 6226784,
+          "renderer": 145249584
+        },
+        "rows": [
+          {
+            "pid": 79817,
+            "rss": 218513408,
+            "type": "browser",
+            "footprint": 65373816,
+            "value": 65373816
+          },
+          {
+            "pid": 79821,
+            "rss": 120242176,
+            "type": "gpu-process",
+            "footprint": 104563888,
+            "value": 104563888
+          },
+          {
+            "pid": 79822,
+            "rss": 64176128,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 13337488,
+            "value": 13337488
+          },
+          {
+            "pid": 79823,
+            "rss": 40992768,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6226784,
+            "value": 6226784
+          },
+          {
+            "pid": 79825,
+            "rss": 115539968,
+            "type": "renderer",
+            "footprint": 29836656,
+            "value": 29836656
+          },
+          {
+            "pid": 79826,
+            "rss": 186564608,
+            "type": "renderer",
+            "footprint": 67864016,
+            "value": 67864016
+          },
+          {
+            "pid": 79827,
+            "rss": 141246464,
+            "type": "renderer",
+            "footprint": 35439984,
+            "value": 35439984
+          },
+          {
+            "pid": 79828,
+            "rss": 62472192,
+            "type": "renderer",
+            "footprint": 12108928,
+            "value": 12108928
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 23605,
+      "counts": {
+        "iframes": 0,
+        "stills": 12,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.09561752988047809
+      },
+      "thumbnails": 12,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4221432,
+      "jsHeapTotal": 5357568,
+      "network": {
+        "images": 22,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 193175904,
+        "totalRss": 756547584,
+        "footprintSummary": 191029600,
+        "processes": 7,
+        "byType": {
+          "browser": 58639992,
+          "gpu-process": 45384856,
+          "utility:network.mojom.NetworkService": 10945424,
+          "utility:storage.mojom.StorageService": 6259552,
+          "renderer": 71946080
+        },
+        "rows": [
+          {
+            "pid": 79975,
+            "rss": 209780736,
+            "type": "browser",
+            "footprint": 58639992,
+            "value": 58639992
+          },
+          {
+            "pid": 79979,
+            "rss": 117882880,
+            "type": "gpu-process",
+            "footprint": 45384856,
+            "value": 45384856
+          },
+          {
+            "pid": 79980,
+            "rss": 64176128,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 10945424,
+            "value": 10945424
+          },
+          {
+            "pid": 79981,
+            "rss": 40992768,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6259552,
+            "value": 6259552
+          },
+          {
+            "pid": 79983,
+            "rss": 117686272,
+            "type": "renderer",
+            "footprint": 25822624,
+            "value": 25822624
+          },
+          {
+            "pid": 79985,
+            "rss": 143736832,
+            "type": "renderer",
+            "footprint": 34063728,
+            "value": 34063728
+          },
+          {
+            "pid": 80094,
+            "rss": 62291968,
+            "type": "renderer",
+            "footprint": 12059728,
+            "value": 12059728
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 7781,
+      "counts": {
+        "iframes": 24,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 24,
+      "frames": 24,
+      "oopifs": 24,
+      "jsHeapUsed": 4544948,
+      "jsHeapTotal": 6406144,
+      "network": {
+        "images": 13,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 484222840,
+        "totalRss": 1024442368,
+        "footprintSummary": 478275448,
+        "processes": 8,
+        "byType": {
+          "browser": 76433040,
+          "gpu-process": 204227880,
+          "utility:network.mojom.NetworkService": 16270176,
+          "utility:storage.mojom.StorageService": 6259552,
+          "renderer": 181032192
+        },
+        "rows": [
+          {
+            "pid": 80282,
+            "rss": 229670912,
+            "type": "browser",
+            "footprint": 76433040,
+            "value": 76433040
+          },
+          {
+            "pid": 80288,
+            "rss": 136265728,
+            "type": "gpu-process",
+            "footprint": 204227880,
+            "value": 204227880
+          },
+          {
+            "pid": 80289,
+            "rss": 67125248,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 16270176,
+            "value": 16270176
+          },
+          {
+            "pid": 80290,
+            "rss": 40976384,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6259552,
+            "value": 6259552
+          },
+          {
+            "pid": 80292,
+            "rss": 115703808,
+            "type": "renderer",
+            "footprint": 29984112,
+            "value": 29984112
+          },
+          {
+            "pid": 80293,
+            "rss": 224395264,
+            "type": "renderer",
+            "footprint": 98256312,
+            "value": 98256312
+          },
+          {
+            "pid": 80294,
+            "rss": 147750912,
+            "type": "renderer",
+            "footprint": 40666528,
+            "value": 40666528
+          },
+          {
+            "pid": 80295,
+            "rss": 62554112,
+            "type": "renderer",
+            "footprint": 12125240,
+            "value": 12125240
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 42257,
+      "counts": {
+        "iframes": 0,
+        "stills": 24,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 24,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4516008,
+      "jsHeapTotal": 5095424,
+      "network": {
+        "images": 42,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 199614768,
+        "totalRss": 719028224,
+        "footprintSummary": 197468464,
+        "processes": 7,
+        "byType": {
+          "browser": 61605472,
+          "gpu-process": 44500144,
+          "utility:network.mojom.NetworkService": 11174800,
+          "utility:storage.mojom.StorageService": 6243192,
+          "renderer": 76091160
+        },
+        "rows": [
+          {
+            "pid": 80347,
+            "rss": 199114752,
+            "type": "browser",
+            "footprint": 61605472,
+            "value": 61605472
+          },
+          {
+            "pid": 80351,
+            "rss": 111067136,
+            "type": "gpu-process",
+            "footprint": 44500144,
+            "value": 44500144
+          },
+          {
+            "pid": 80352,
+            "rss": 60981248,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11174800,
+            "value": 11174800
+          },
+          {
+            "pid": 80353,
+            "rss": 39059456,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6243192,
+            "value": 6243192
+          },
+          {
+            "pid": 80355,
+            "rss": 106446848,
+            "type": "renderer",
+            "footprint": 25511256,
+            "value": 25511256
+          },
+          {
+            "pid": 80357,
+            "rss": 140017664,
+            "type": "renderer",
+            "footprint": 38471024,
+            "value": 38471024
+          },
+          {
+            "pid": 80894,
+            "rss": 62341120,
+            "type": "renderer",
+            "footprint": 12108880,
+            "value": 12108880
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 9347,
+      "counts": {
+        "iframes": 48,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 48,
+      "frames": 48,
+      "oopifs": 48,
+      "jsHeapUsed": 5108780,
+      "jsHeapTotal": 6668288,
+      "network": {
+        "images": 18,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 575825832,
+        "totalRss": 949272576,
+        "footprintSummary": 568715176,
+        "processes": 8,
+        "byType": {
+          "browser": 95061648,
+          "gpu-process": 216319248,
+          "utility:network.mojom.NetworkService": 22053776,
+          "utility:storage.mojom.StorageService": 6210352,
+          "renderer": 236180808
+        },
+        "rows": [
+          {
+            "pid": 81290,
+            "rss": 213532672,
+            "type": "browser",
+            "footprint": 95061648,
+            "value": 95061648
+          },
+          {
+            "pid": 81296,
+            "rss": 116752384,
+            "type": "gpu-process",
+            "footprint": 216319248,
+            "value": 216319248
+          },
+          {
+            "pid": 81297,
+            "rss": 65699840,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 22053776,
+            "value": 22053776
+          },
+          {
+            "pid": 81298,
+            "rss": 37666816,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6210352,
+            "value": 6210352
+          },
+          {
+            "pid": 81300,
+            "rss": 89849856,
+            "type": "renderer",
+            "footprint": 29902120,
+            "value": 29902120
+          },
+          {
+            "pid": 81301,
+            "rss": 233062400,
+            "type": "renderer",
+            "footprint": 146212424,
+            "value": 146212424
+          },
+          {
+            "pid": 81302,
+            "rss": 138608640,
+            "type": "renderer",
+            "footprint": 47973768,
+            "value": 47973768
+          },
+          {
+            "pid": 81303,
+            "rss": 54099968,
+            "type": "renderer",
+            "footprint": 12092496,
+            "value": 12092496
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 89117,
+      "counts": {
+        "iframes": 0,
+        "stills": 48,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 48,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4950216,
+      "jsHeapTotal": 5619712,
+      "network": {
+        "images": 72,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 198795616,
+        "totalRss": 659456000,
+        "footprintSummary": 196698464,
+        "processes": 7,
+        "byType": {
+          "browser": 56018552,
+          "gpu-process": 50054344,
+          "utility:network.mojom.NetworkService": 10486648,
+          "utility:storage.mojom.StorageService": 6046560,
+          "renderer": 76189512
+        },
+        "rows": [
+          {
+            "pid": 81373,
+            "rss": 180830208,
+            "type": "browser",
+            "footprint": 56018552,
+            "value": 56018552
+          },
+          {
+            "pid": 81377,
+            "rss": 95682560,
+            "type": "gpu-process",
+            "footprint": 50054344,
+            "value": 50054344
+          },
+          {
+            "pid": 81378,
+            "rss": 58933248,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 10486648,
+            "value": 10486648
+          },
+          {
+            "pid": 81379,
+            "rss": 37715968,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6046560,
+            "value": 6046560
+          },
+          {
+            "pid": 81381,
+            "rss": 98238464,
+            "type": "renderer",
+            "footprint": 26068336,
+            "value": 26068336
+          },
+          {
+            "pid": 81383,
+            "rss": 137117696,
+            "type": "renderer",
+            "footprint": 37979528,
+            "value": 37979528
+          },
+          {
+            "pid": 82431,
+            "rss": 50937856,
+            "type": "renderer",
+            "footprint": 12141648,
+            "value": 12141648
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 12330,
+      "counts": {
+        "iframes": 12,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 12,
+      "frames": 12,
+      "oopifs": 12,
+      "jsHeapUsed": 4237748,
+      "jsHeapTotal": 4833280,
+      "network": {
+        "images": 10,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 350283712,
+        "totalRss": 949895168,
+        "footprintSummary": 345057216,
+        "processes": 8,
+        "byType": {
+          "browser": 67749640,
+          "gpu-process": 119227616,
+          "utility:network.mojom.NetworkService": 13386616,
+          "utility:storage.mojom.StorageService": 6210400,
+          "renderer": 143709440
+        },
+        "rows": [
+          {
+            "pid": 82732,
+            "rss": 219136000,
+            "type": "browser",
+            "footprint": 67749640,
+            "value": 67749640
+          },
+          {
+            "pid": 82738,
+            "rss": 124174336,
+            "type": "gpu-process",
+            "footprint": 119227616,
+            "value": 119227616
+          },
+          {
+            "pid": 82739,
+            "rss": 64159744,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 13386616,
+            "value": 13386616
+          },
+          {
+            "pid": 82740,
+            "rss": 40960000,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6210400,
+            "value": 6210400
+          },
+          {
+            "pid": 82742,
+            "rss": 115687424,
+            "type": "renderer",
+            "footprint": 30000496,
+            "value": 30000496
+          },
+          {
+            "pid": 82743,
+            "rss": 181223424,
+            "type": "renderer",
+            "footprint": 65881528,
+            "value": 65881528
+          },
+          {
+            "pid": 82744,
+            "rss": 142032896,
+            "type": "renderer",
+            "footprint": 35702104,
+            "value": 35702104
+          },
+          {
+            "pid": 82745,
+            "rss": 62521344,
+            "type": "renderer",
+            "footprint": 12125312,
+            "value": 12125312
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 30156,
+      "counts": {
+        "iframes": 2,
+        "stills": 10,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 13,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4264808,
+      "jsHeapTotal": 4571136,
+      "network": {
+        "images": 26,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 251864544,
+        "totalRss": 891944960,
+        "footprintSummary": 248538592,
+        "processes": 8,
+        "byType": {
+          "browser": 61195848,
+          "gpu-process": 66831512,
+          "utility:network.mojom.NetworkService": 11240288,
+          "utility:storage.mojom.StorageService": 6210376,
+          "renderer": 106386520
+        },
+        "rows": [
+          {
+            "pid": 82844,
+            "rss": 210583552,
+            "type": "browser",
+            "footprint": 61195848,
+            "value": 61195848
+          },
+          {
+            "pid": 82848,
+            "rss": 119947264,
+            "type": "gpu-process",
+            "footprint": 66831512,
+            "value": 66831512
+          },
+          {
+            "pid": 82849,
+            "rss": 64552960,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11240288,
+            "value": 11240288
+          },
+          {
+            "pid": 82850,
+            "rss": 40960000,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6210376,
+            "value": 6210376
+          },
+          {
+            "pid": 82852,
+            "rss": 116965376,
+            "type": "renderer",
+            "footprint": 25036096,
+            "value": 25036096
+          },
+          {
+            "pid": 82854,
+            "rss": 146685952,
+            "type": "renderer",
+            "footprint": 35538288,
+            "value": 35538288
+          },
+          {
+            "pid": 82881,
+            "rss": 129875968,
+            "type": "renderer",
+            "footprint": 33670488,
+            "value": 33670488
+          },
+          {
+            "pid": 82883,
+            "rss": 62373888,
+            "type": "renderer",
+            "footprint": 12141648,
+            "value": 12141648
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 12562,
+      "counts": {
+        "iframes": 24,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 24,
+      "frames": 24,
+      "oopifs": 24,
+      "jsHeapUsed": 4552272,
+      "jsHeapTotal": 6144000,
+      "network": {
+        "images": 11,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 506390512,
+        "totalRss": 1020149760,
+        "footprintSummary": 500508656,
+        "processes": 8,
+        "byType": {
+          "browser": 77875024,
+          "gpu-process": 225772720,
+          "utility:network.mojom.NetworkService": 16417680,
+          "utility:storage.mojom.StorageService": 6226784,
+          "renderer": 180098304
+        },
+        "rows": [
+          {
+            "pid": 82913,
+            "rss": 231538688,
+            "type": "browser",
+            "footprint": 77875024,
+            "value": 77875024
+          },
+          {
+            "pid": 82919,
+            "rss": 125894656,
+            "type": "gpu-process",
+            "footprint": 225772720,
+            "value": 225772720
+          },
+          {
+            "pid": 82920,
+            "rss": 67518464,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 16417680,
+            "value": 16417680
+          },
+          {
+            "pid": 82921,
+            "rss": 41533440,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6226784,
+            "value": 6226784
+          },
+          {
+            "pid": 82923,
+            "rss": 116178944,
+            "type": "renderer",
+            "footprint": 30115160,
+            "value": 30115160
+          },
+          {
+            "pid": 82925,
+            "rss": 226410496,
+            "type": "renderer",
+            "footprint": 97158608,
+            "value": 97158608
+          },
+          {
+            "pid": 82926,
+            "rss": 148193280,
+            "type": "renderer",
+            "footprint": 40748424,
+            "value": 40748424
+          },
+          {
+            "pid": 82927,
+            "rss": 62881792,
+            "type": "renderer",
+            "footprint": 12076112,
+            "value": 12076112
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 49042,
+      "counts": {
+        "iframes": 2,
+        "stills": 22,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 25,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4555020,
+      "jsHeapTotal": 5357568,
+      "network": {
+        "images": 44,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 261318424,
+        "totalRss": 900923392,
+        "footprintSummary": 257992472,
+        "processes": 8,
+        "byType": {
+          "browser": 63178336,
+          "gpu-process": 66553032,
+          "utility:network.mojom.NetworkService": 11141984,
+          "utility:storage.mojom.StorageService": 6243168,
+          "renderer": 114201904
+        },
+        "rows": [
+          {
+            "pid": 82966,
+            "rss": 211419136,
+            "type": "browser",
+            "footprint": 63178336,
+            "value": 63178336
+          },
+          {
+            "pid": 82971,
+            "rss": 121356288,
+            "type": "gpu-process",
+            "footprint": 66553032,
+            "value": 66553032
+          },
+          {
+            "pid": 82972,
+            "rss": 64454656,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11141984,
+            "value": 11141984
+          },
+          {
+            "pid": 82973,
+            "rss": 40976384,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6243168,
+            "value": 6243168
+          },
+          {
+            "pid": 82975,
+            "rss": 117424128,
+            "type": "renderer",
+            "footprint": 25560384,
+            "value": 25560384
+          },
+          {
+            "pid": 82977,
+            "rss": 150978560,
+            "type": "renderer",
+            "footprint": 40699272,
+            "value": 40699272
+          },
+          {
+            "pid": 83009,
+            "rss": 130023424,
+            "type": "renderer",
+            "footprint": 33867120,
+            "value": 33867120
+          },
+          {
+            "pid": 83012,
+            "rss": 64290816,
+            "type": "renderer",
+            "footprint": 14075128,
+            "value": 14075128
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 13129,
+      "counts": {
+        "iframes": 48,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 48,
+      "frames": 48,
+      "oopifs": 48,
+      "jsHeapUsed": 5110136,
+      "jsHeapTotal": 6406144,
+      "network": {
+        "images": 18,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 586377416,
+        "totalRss": 1124696064,
+        "footprintSummary": 579430600,
+        "processes": 8,
+        "byType": {
+          "browser": 95274640,
+          "gpu-process": 227460440,
+          "utility:network.mojom.NetworkService": 22004624,
+          "utility:storage.mojom.StorageService": 6243168,
+          "renderer": 235394544
+        },
+        "rows": [
+          {
+            "pid": 83051,
+            "rss": 252919808,
+            "type": "browser",
+            "footprint": 95274640,
+            "value": 95274640
+          },
+          {
+            "pid": 83057,
+            "rss": 141180928,
+            "type": "gpu-process",
+            "footprint": 227460440,
+            "value": 227460440
+          },
+          {
+            "pid": 83058,
+            "rss": 72826880,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 22004624,
+            "value": 22004624
+          },
+          {
+            "pid": 83059,
+            "rss": 41058304,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6243168,
+            "value": 6243168
+          },
+          {
+            "pid": 83061,
+            "rss": 116031488,
+            "type": "renderer",
+            "footprint": 30311792,
+            "value": 30311792
+          },
+          {
+            "pid": 83062,
+            "rss": 281329664,
+            "type": "renderer",
+            "footprint": 145999480,
+            "value": 145999480
+          },
+          {
+            "pid": 83063,
+            "rss": 156860416,
+            "type": "renderer",
+            "footprint": 47007160,
+            "value": 47007160
+          },
+          {
+            "pid": 83064,
+            "rss": 62488576,
+            "type": "renderer",
+            "footprint": 12076112,
+            "value": 12076112
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 95446,
+      "counts": {
+        "iframes": 2,
+        "stills": 46,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 49,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4983160,
+      "jsHeapTotal": 5619712,
+      "network": {
+        "images": 76,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 250275368,
+        "totalRss": 908771328,
+        "footprintSummary": 246949416,
+        "processes": 8,
+        "byType": {
+          "browser": 56804960,
+          "gpu-process": 66340016,
+          "utility:network.mojom.NetworkService": 10683256,
+          "utility:storage.mojom.StorageService": 6046560,
+          "renderer": 110400576
+        },
+        "rows": [
+          {
+            "pid": 83098,
+            "rss": 212762624,
+            "type": "browser",
+            "footprint": 56804960,
+            "value": 56804960
+          },
+          {
+            "pid": 83104,
+            "rss": 123404288,
+            "type": "gpu-process",
+            "footprint": 66340016,
+            "value": 66340016
+          },
+          {
+            "pid": 83105,
+            "rss": 64651264,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 10683256,
+            "value": 10683256
+          },
+          {
+            "pid": 83106,
+            "rss": 41287680,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6046560,
+            "value": 6046560
+          },
+          {
+            "pid": 83108,
+            "rss": 117211136,
+            "type": "renderer",
+            "footprint": 24331560,
+            "value": 24331560
+          },
+          {
+            "pid": 83110,
+            "rss": 157138944,
+            "type": "renderer",
+            "footprint": 40191344,
+            "value": 40191344
+          },
+          {
+            "pid": 83194,
+            "rss": 129990656,
+            "type": "renderer",
+            "footprint": 33801584,
+            "value": 33801584
+          },
+          {
+            "pid": 83198,
+            "rss": 62324736,
+            "type": "renderer",
+            "footprint": 12076088,
+            "value": 12076088
+          }
+        ]
+      },
+      "run": 1
+    },
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 7508,
+      "counts": {
+        "iframes": 12,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.09561752988047809
+      },
+      "thumbnails": 12,
+      "frames": 12,
+      "oopifs": 12,
+      "jsHeapUsed": 4238648,
+      "jsHeapTotal": 5619712,
+      "network": {
+        "images": 10,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 348874664,
+        "totalRss": 951615488,
+        "footprintSummary": 343664552,
+        "processes": 8,
+        "byType": {
+          "browser": 66914080,
+          "gpu-process": 115852512,
+          "utility:network.mojom.NetworkService": 13321080,
+          "utility:storage.mojom.StorageService": 6226760,
+          "renderer": 146560232
+        },
+        "rows": [
+          {
+            "pid": 83244,
+            "rss": 219906048,
+            "type": "browser",
+            "footprint": 66914080,
+            "value": 66914080
+          },
+          {
+            "pid": 83250,
+            "rss": 121946112,
+            "type": "gpu-process",
+            "footprint": 115852512,
+            "value": 115852512
+          },
+          {
+            "pid": 83251,
+            "rss": 64176128,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 13321080,
+            "value": 13321080
+          },
+          {
+            "pid": 83252,
+            "rss": 41009152,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6226760,
+            "value": 6226760
+          },
+          {
+            "pid": 83254,
+            "rss": 115425280,
+            "type": "renderer",
+            "footprint": 29738328,
+            "value": 29738328
+          },
+          {
+            "pid": 83255,
+            "rss": 184270848,
+            "type": "renderer",
+            "footprint": 69371320,
+            "value": 69371320
+          },
+          {
+            "pid": 83256,
+            "rss": 142409728,
+            "type": "renderer",
+            "footprint": 35358064,
+            "value": 35358064
+          },
+          {
+            "pid": 83257,
+            "rss": 62472192,
+            "type": "renderer",
+            "footprint": 12092520,
+            "value": 12092520
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 23618,
+      "counts": {
+        "iframes": 0,
+        "stills": 12,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.09561752988047809
+      },
+      "thumbnails": 12,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4221388,
+      "jsHeapTotal": 4571136,
+      "network": {
+        "images": 22,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 193929472,
+        "totalRss": 638320640,
+        "footprintSummary": 191815936,
+        "processes": 7,
+        "byType": {
+          "browser": 58721912,
+          "gpu-process": 45155504,
+          "utility:network.mojom.NetworkService": 11060088,
+          "utility:storage.mojom.StorageService": 6275960,
+          "renderer": 72716008
+        },
+        "rows": [
+          {
+            "pid": 83288,
+            "rss": 179863552,
+            "type": "browser",
+            "footprint": 58721912,
+            "value": 58721912
+          },
+          {
+            "pid": 83292,
+            "rss": 89063424,
+            "type": "gpu-process",
+            "footprint": 45155504,
+            "value": 45155504
+          },
+          {
+            "pid": 83293,
+            "rss": 56868864,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11060088,
+            "value": 11060088
+          },
+          {
+            "pid": 83294,
+            "rss": 36388864,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6275960,
+            "value": 6275960
+          },
+          {
+            "pid": 83296,
+            "rss": 100188160,
+            "type": "renderer",
+            "footprint": 26461504,
+            "value": 26461504
+          },
+          {
+            "pid": 83298,
+            "rss": 124846080,
+            "type": "renderer",
+            "footprint": 34194776,
+            "value": 34194776
+          },
+          {
+            "pid": 83314,
+            "rss": 51101696,
+            "type": "renderer",
+            "footprint": 12059728,
+            "value": 12059728
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 7838,
+      "counts": {
+        "iframes": 24,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 24,
+      "frames": 24,
+      "oopifs": 24,
+      "jsHeapUsed": 4546168,
+      "jsHeapTotal": 6668288,
+      "network": {
+        "images": 15,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 470444016,
+        "totalRss": 971718656,
+        "footprintSummary": 464578544,
+        "processes": 8,
+        "byType": {
+          "browser": 76908296,
+          "gpu-process": 188843304,
+          "utility:network.mojom.NetworkService": 16204664,
+          "utility:storage.mojom.StorageService": 6243168,
+          "renderer": 182244584
+        },
+        "rows": [
+          {
+            "pid": 83881,
+            "rss": 218710016,
+            "type": "browser",
+            "footprint": 76908296,
+            "value": 76908296
+          },
+          {
+            "pid": 83887,
+            "rss": 122060800,
+            "type": "gpu-process",
+            "footprint": 188843304,
+            "value": 188843304
+          },
+          {
+            "pid": 83888,
+            "rss": 62799872,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 16204664,
+            "value": 16204664
+          },
+          {
+            "pid": 83889,
+            "rss": 37306368,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6243168,
+            "value": 6243168
+          },
+          {
+            "pid": 83891,
+            "rss": 97943552,
+            "type": "renderer",
+            "footprint": 29820248,
+            "value": 29820248
+          },
+          {
+            "pid": 83892,
+            "rss": 224296960,
+            "type": "renderer",
+            "footprint": 99648976,
+            "value": 99648976
+          },
+          {
+            "pid": 83893,
+            "rss": 146063360,
+            "type": "renderer",
+            "footprint": 40650120,
+            "value": 40650120
+          },
+          {
+            "pid": 83894,
+            "rss": 62537728,
+            "type": "renderer",
+            "footprint": 12125240,
+            "value": 12125240
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 42500,
+      "counts": {
+        "iframes": 0,
+        "stills": 24,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 24,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4490652,
+      "jsHeapTotal": 5095424,
+      "network": {
+        "images": 41,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 200417536,
+        "totalRss": 762707968,
+        "footprintSummary": 198271232,
+        "processes": 7,
+        "byType": {
+          "browser": 61867664,
+          "gpu-process": 45646952,
+          "utility:network.mojom.NetworkService": 11158392,
+          "utility:storage.mojom.StorageService": 6210400,
+          "renderer": 75534128
+        },
+        "rows": [
+          {
+            "pid": 83927,
+            "rss": 210763776,
+            "type": "browser",
+            "footprint": 61867664,
+            "value": 61867664
+          },
+          {
+            "pid": 83931,
+            "rss": 120061952,
+            "type": "gpu-process",
+            "footprint": 45646952,
+            "value": 45646952
+          },
+          {
+            "pid": 83932,
+            "rss": 63995904,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11158392,
+            "value": 11158392
+          },
+          {
+            "pid": 83933,
+            "rss": 40386560,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6210400,
+            "value": 6210400
+          },
+          {
+            "pid": 83935,
+            "rss": 116129792,
+            "type": "renderer",
+            "footprint": 25036144,
+            "value": 25036144
+          },
+          {
+            "pid": 83937,
+            "rss": 149028864,
+            "type": "renderer",
+            "footprint": 38389080,
+            "value": 38389080
+          },
+          {
+            "pid": 83977,
+            "rss": 62341120,
+            "type": "renderer",
+            "footprint": 12108904,
+            "value": 12108904
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "live",
+      "view": "overview",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 8116,
+      "counts": {
+        "iframes": 48,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 48,
+      "frames": 48,
+      "oopifs": 48,
+      "jsHeapUsed": 5107332,
+      "jsHeapTotal": 7716864,
+      "network": {
+        "images": 18,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 587491672,
+        "totalRss": 1125777408,
+        "footprintSummary": 580430168,
+        "processes": 8,
+        "byType": {
+          "browser": 99223400,
+          "gpu-process": 216646904,
+          "utility:network.mojom.NetworkService": 21922656,
+          "utility:storage.mojom.StorageService": 8258568,
+          "renderer": 241440144
+        },
+        "rows": [
+          {
+            "pid": 84007,
+            "rss": 255508480,
+            "type": "browser",
+            "footprint": 99223400,
+            "value": 99223400
+          },
+          {
+            "pid": 84013,
+            "rss": 133742592,
+            "type": "gpu-process",
+            "footprint": 216646904,
+            "value": 216646904
+          },
+          {
+            "pid": 84014,
+            "rss": 72679424,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 21922656,
+            "value": 21922656
+          },
+          {
+            "pid": 84015,
+            "rss": 43040768,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 8258568,
+            "value": 8258568
+          },
+          {
+            "pid": 84017,
+            "rss": 115539968,
+            "type": "renderer",
+            "footprint": 29885784,
+            "value": 29885784
+          },
+          {
+            "pid": 84018,
+            "rss": 286179328,
+            "type": "renderer",
+            "footprint": 150013512,
+            "value": 150013512
+          },
+          {
+            "pid": 84019,
+            "rss": 156516352,
+            "type": "renderer",
+            "footprint": 49382816,
+            "value": 49382816
+          },
+          {
+            "pid": 84020,
+            "rss": 62570496,
+            "type": "renderer",
+            "footprint": 12158032,
+            "value": 12158032
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "overview",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 89137,
+      "counts": {
+        "iframes": 0,
+        "stills": 48,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 0.05
+      },
+      "thumbnails": 48,
+      "frames": 0,
+      "oopifs": 0,
+      "jsHeapUsed": 4950464,
+      "jsHeapTotal": 5619712,
+      "network": {
+        "images": 73,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 192946456,
+        "totalRss": 772194304,
+        "footprintSummary": 190767384,
+        "processes": 7,
+        "byType": {
+          "browser": 56247904,
+          "gpu-process": 45745304,
+          "utility:network.mojom.NetworkService": 10437496,
+          "utility:storage.mojom.StorageService": 6079328,
+          "renderer": 74436424
+        },
+        "rows": [
+          {
+            "pid": 84063,
+            "rss": 212189184,
+            "type": "browser",
+            "footprint": 56247904,
+            "value": 56247904
+          },
+          {
+            "pid": 84067,
+            "rss": 119996416,
+            "type": "gpu-process",
+            "footprint": 45745304,
+            "value": 45745304
+          },
+          {
+            "pid": 84068,
+            "rss": 64471040,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 10437496,
+            "value": 10437496
+          },
+          {
+            "pid": 84069,
+            "rss": 41385984,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6079328,
+            "value": 6079328
+          },
+          {
+            "pid": 84071,
+            "rss": 116801536,
+            "type": "renderer",
+            "footprint": 24839536,
+            "value": 24839536
+          },
+          {
+            "pid": 84073,
+            "rss": 155025408,
+            "type": "renderer",
+            "footprint": 37504392,
+            "value": 37504392
+          },
+          {
+            "pid": 84232,
+            "rss": 62324736,
+            "type": "renderer",
+            "footprint": 12092496,
+            "value": 12092496
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 12288,
+      "counts": {
+        "iframes": 12,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 12,
+      "frames": 12,
+      "oopifs": 12,
+      "jsHeapUsed": 4243456,
+      "jsHeapTotal": 5357568,
+      "network": {
+        "images": 10,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 350758560,
+        "totalRss": 948174848,
+        "footprintSummary": 345482912,
+        "processes": 8,
+        "byType": {
+          "browser": 66569872,
+          "gpu-process": 118899888,
+          "utility:network.mojom.NetworkService": 13304696,
+          "utility:storage.mojom.StorageService": 6210400,
+          "renderer": 145773704
+        },
+        "rows": [
+          {
+            "pid": 84269,
+            "rss": 218071040,
+            "type": "browser",
+            "footprint": 66569872,
+            "value": 66569872
+          },
+          {
+            "pid": 84275,
+            "rss": 121569280,
+            "type": "gpu-process",
+            "footprint": 118899888,
+            "value": 118899888
+          },
+          {
+            "pid": 84276,
+            "rss": 64192512,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 13304696,
+            "value": 13304696
+          },
+          {
+            "pid": 84277,
+            "rss": 40960000,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6210400,
+            "value": 6210400
+          },
+          {
+            "pid": 84279,
+            "rss": 115343360,
+            "type": "renderer",
+            "footprint": 29590848,
+            "value": 29590848
+          },
+          {
+            "pid": 84280,
+            "rss": 183861248,
+            "type": "renderer",
+            "footprint": 69010824,
+            "value": 69010824
+          },
+          {
+            "pid": 84281,
+            "rss": 141656064,
+            "type": "renderer",
+            "footprint": 35030360,
+            "value": 35030360
+          },
+          {
+            "pid": 84282,
+            "rss": 62521344,
+            "type": "renderer",
+            "footprint": 12141672,
+            "value": 12141672
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 12,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 29660,
+      "counts": {
+        "iframes": 2,
+        "stills": 10,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 13,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4262920,
+      "jsHeapTotal": 4833280,
+      "network": {
+        "images": 26,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 255649512,
+        "totalRss": 896122880,
+        "footprintSummary": 252323560,
+        "processes": 8,
+        "byType": {
+          "browser": 60950160,
+          "gpu-process": 69371176,
+          "utility:network.mojom.NetworkService": 11076448,
+          "utility:storage.mojom.StorageService": 6226784,
+          "renderer": 108024944
+        },
+        "rows": [
+          {
+            "pid": 84407,
+            "rss": 211058688,
+            "type": "browser",
+            "footprint": 60950160,
+            "value": 60950160
+          },
+          {
+            "pid": 84411,
+            "rss": 122912768,
+            "type": "gpu-process",
+            "footprint": 69371176,
+            "value": 69371176
+          },
+          {
+            "pid": 84412,
+            "rss": 64405504,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11076448,
+            "value": 11076448
+          },
+          {
+            "pid": 84413,
+            "rss": 40976384,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6226784,
+            "value": 6226784
+          },
+          {
+            "pid": 84415,
+            "rss": 117194752,
+            "type": "renderer",
+            "footprint": 25347416,
+            "value": 25347416
+          },
+          {
+            "pid": 84417,
+            "rss": 146292736,
+            "type": "renderer",
+            "footprint": 35816816,
+            "value": 35816816
+          },
+          {
+            "pid": 84434,
+            "rss": 130908160,
+            "type": "renderer",
+            "footprint": 34751880,
+            "value": 34751880
+          },
+          {
+            "pid": 84437,
+            "rss": 62373888,
+            "type": "renderer",
+            "footprint": 12108832,
+            "value": 12108832
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 12309,
+      "counts": {
+        "iframes": 24,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 24,
+      "frames": 24,
+      "oopifs": 24,
+      "jsHeapUsed": 4547276,
+      "jsHeapTotal": 6144000,
+      "network": {
+        "images": 13,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 481273888,
+        "totalRss": 1027932160,
+        "footprintSummary": 475326496,
+        "processes": 8,
+        "byType": {
+          "browser": 79873824,
+          "gpu-process": 191710456,
+          "utility:network.mojom.NetworkService": 16270200,
+          "utility:storage.mojom.StorageService": 6243168,
+          "renderer": 187176240
+        },
+        "rows": [
+          {
+            "pid": 84465,
+            "rss": 232570880,
+            "type": "browser",
+            "footprint": 79873824,
+            "value": 79873824
+          },
+          {
+            "pid": 84471,
+            "rss": 131235840,
+            "type": "gpu-process",
+            "footprint": 191710456,
+            "value": 191710456
+          },
+          {
+            "pid": 84472,
+            "rss": 67092480,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 16270200,
+            "value": 16270200
+          },
+          {
+            "pid": 84473,
+            "rss": 40992768,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6243168,
+            "value": 6243168
+          },
+          {
+            "pid": 84475,
+            "rss": 115392512,
+            "type": "renderer",
+            "footprint": 29754712,
+            "value": 29754712
+          },
+          {
+            "pid": 84476,
+            "rss": 230293504,
+            "type": "renderer",
+            "footprint": 104449488,
+            "value": 104449488
+          },
+          {
+            "pid": 84477,
+            "rss": 147849216,
+            "type": "renderer",
+            "footprint": 40846752,
+            "value": 40846752
+          },
+          {
+            "pid": 84478,
+            "rss": 62504960,
+            "type": "renderer",
+            "footprint": 12125288,
+            "value": 12125288
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 24,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 49305,
+      "counts": {
+        "iframes": 2,
+        "stills": 22,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 25,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4556992,
+      "jsHeapTotal": 5095424,
+      "network": {
+        "images": 46,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 261924872,
+        "totalRss": 904577024,
+        "footprintSummary": 258598920,
+        "processes": 8,
+        "byType": {
+          "browser": 64522016,
+          "gpu-process": 68666712,
+          "utility:network.mojom.NetworkService": 11191160,
+          "utility:storage.mojom.StorageService": 6177608,
+          "renderer": 111367376
+        },
+        "rows": [
+          {
+            "pid": 84536,
+            "rss": 214466560,
+            "type": "browser",
+            "footprint": 64522016,
+            "value": 64522016
+          },
+          {
+            "pid": 84540,
+            "rss": 125255680,
+            "type": "gpu-process",
+            "footprint": 68666712,
+            "value": 68666712
+          },
+          {
+            "pid": 84541,
+            "rss": 64421888,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 11191160,
+            "value": 11191160
+          },
+          {
+            "pid": 84542,
+            "rss": 40927232,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6177608,
+            "value": 6177608
+          },
+          {
+            "pid": 84544,
+            "rss": 116883456,
+            "type": "renderer",
+            "footprint": 25068912,
+            "value": 25068912
+          },
+          {
+            "pid": 84546,
+            "rss": 150142976,
+            "type": "renderer",
+            "footprint": 40174960,
+            "value": 40174960
+          },
+          {
+            "pid": 84598,
+            "rss": 130138112,
+            "type": "renderer",
+            "footprint": 33998216,
+            "value": 33998216
+          },
+          {
+            "pid": 84600,
+            "rss": 62341120,
+            "type": "renderer",
+            "footprint": 12125288,
+            "value": 12125288
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "live",
+      "view": "work",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 12875,
+      "counts": {
+        "iframes": 48,
+        "stills": 0,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 48,
+      "frames": 48,
+      "oopifs": 48,
+      "jsHeapUsed": 5103496,
+      "jsHeapTotal": 7979008,
+      "network": {
+        "images": 19,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 571041776,
+        "totalRss": 1116766208,
+        "footprintSummary": 563832816,
+        "processes": 8,
+        "byType": {
+          "browser": 95209128,
+          "gpu-process": 209142984,
+          "utility:network.mojom.NetworkService": 21742480,
+          "utility:storage.mojom.StorageService": 6226760,
+          "renderer": 238720424
+        },
+        "rows": [
+          {
+            "pid": 84640,
+            "rss": 252575744,
+            "type": "browser",
+            "footprint": 95209128,
+            "value": 95209128
+          },
+          {
+            "pid": 84650,
+            "rss": 132349952,
+            "type": "gpu-process",
+            "footprint": 209142984,
+            "value": 209142984
+          },
+          {
+            "pid": 84651,
+            "rss": 72515584,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 21742480,
+            "value": 21742480
+          },
+          {
+            "pid": 84652,
+            "rss": 41009152,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6226760,
+            "value": 6226760
+          },
+          {
+            "pid": 84654,
+            "rss": 115359744,
+            "type": "renderer",
+            "footprint": 29689152,
+            "value": 29689152
+          },
+          {
+            "pid": 84655,
+            "rss": 283803648,
+            "type": "renderer",
+            "footprint": 148031072,
+            "value": 148031072
+          },
+          {
+            "pid": 84656,
+            "rss": 156647424,
+            "type": "renderer",
+            "footprint": 48874912,
+            "value": 48874912
+          },
+          {
+            "pid": 84657,
+            "rss": 62504960,
+            "type": "renderer",
+            "footprint": 12125288,
+            "value": 12125288
+          }
+        ]
+      },
+      "run": 2
+    },
+    {
+      "mode": "stills",
+      "view": "work",
+      "n": 48,
+      "browser": "chromium 159.0.8154.110",
+      "launch": "channel chrome (bundled Chromium not installed)",
+      "headless": true,
+      "readyMs": 95186,
+      "counts": {
+        "iframes": 2,
+        "stills": 46,
+        "blanks": 0,
+        "waking": 0,
+        "zoom": 1
+      },
+      "thumbnails": 49,
+      "frames": 2,
+      "oopifs": 2,
+      "jsHeapUsed": 4979832,
+      "jsHeapTotal": 5881856,
+      "network": {
+        "images": 73,
+        "missing": 0,
+        "blocked": 0
+      },
+      "errors": [],
+      "memory": {
+        "metric": "phys_footprint",
+        "total": 265528992,
+        "totalRss": 916766720,
+        "footprintSummary": 262153888,
+        "processes": 8,
+        "byType": {
+          "browser": 56526480,
+          "gpu-process": 78890112,
+          "utility:network.mojom.NetworkService": 10650464,
+          "utility:storage.mojom.StorageService": 6095712,
+          "renderer": 113366224
+        },
+        "rows": [
+          {
+            "pid": 84687,
+            "rss": 212549632,
+            "type": "browser",
+            "footprint": 56526480,
+            "value": 56526480
+          },
+          {
+            "pid": 84692,
+            "rss": 123420672,
+            "type": "gpu-process",
+            "footprint": 78890112,
+            "value": 78890112
+          },
+          {
+            "pid": 84693,
+            "rss": 64815104,
+            "type": "utility",
+            "utility": "network.mojom.NetworkService",
+            "footprint": 10650464,
+            "value": 10650464
+          },
+          {
+            "pid": 84694,
+            "rss": 41353216,
+            "type": "utility",
+            "utility": "storage.mojom.StorageService",
+            "footprint": 6095712,
+            "value": 6095712
+          },
+          {
+            "pid": 84696,
+            "rss": 116916224,
+            "type": "renderer",
+            "footprint": 24233304,
+            "value": 24233304
+          },
+          {
+            "pid": 84698,
+            "rss": 157794304,
+            "type": "renderer",
+            "footprint": 40404408,
+            "value": 40404408
+          },
+          {
+            "pid": 84905,
+            "rss": 137560064,
+            "type": "renderer",
+            "footprint": 36636016,
+            "value": 36636016
+          },
+          {
+            "pid": 84909,
+            "rss": 62357504,
+            "type": "renderer",
+            "footprint": 12092496,
+            "value": 12092496
+          }
+        ]
+      },
+      "run": 2
+    }
+  ]
+}

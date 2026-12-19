@@ -3,6 +3,21 @@
 Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
 version.
 
+## 0.1.0-alpha.4
+
+Host helpers in `canvas4agents/agent`. No breaking changes; all portable (no DOM, no Node APIs).
+
+- `elementAt(html, path, limit?)`: an element's HTML as written, its CSS selector and tag.
+- `contextNote(item, { tools?, canvasName? })` with `ContextItem` (`artboard`, `element`,
+  `component`, `comment`, `choice`): the note for the agent's chat, with the tool names to use
+  (default `canvas_*`, `DEFAULT_CONTEXT_TOOLS`).
+- Components: `extractComponents`, `readComponents`, `reuseWarnings(html, components, { componentsTool,
+  collection })`, `addedHtml`, `componentName`, `COMPONENT_NAME`, `DEFAULT_VARIANT`,
+  `DEFAULT_COMPONENTS_COLLECTION` ("Components").
+- `PartialJsonReader`, `draftInput`: an incremental, tolerant JSON reader for streamed tool input.
+- Activity types and labels: `AgentEvent`, `AgentStatus`, `ActivityMessage`, `Draft` (with
+  `project`), `thingOf`, `editLabel`, `callLabel`, `createLabel`.
+
 ## 0.1.0-alpha.3
 
 Camera API, page mode and a dotted background. No breaking changes.

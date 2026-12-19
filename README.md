@@ -190,6 +190,17 @@ await apply(store, 'home', [{ op: 'setText', selector: 'h1', content: 'New' }], 
 // → { status: 'ok', version } | { status: 'conflict', currentVersion, editedBy } | { status: 'error', … }
 ```
 
+It also has what a host needs around the agent:
+
+- `elementAt(html, nodeId)` and `contextNote(item)`: the HTML and selector of a selected element,
+  and the note that tells the agent what the user points at (an element, artboard, component,
+  comment or kept proposal) with the tool to use next.
+- `extractComponents`, `readComponents` and `reuseWarnings`: the project's components marked with
+  `data-component="Name"`, and a warning when new HTML looks like one without reusing it.
+- `PartialJsonReader` and `draftInput`: read a create tool's input while it streams, to show the
+  artboards before the call ends.
+- `AgentEvent`, `Draft`, `editLabel`, `callLabel`: what an agent is doing, in a few words.
+
 ## Example
 
 ```sh

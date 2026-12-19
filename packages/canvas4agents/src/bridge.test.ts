@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { createHistory, pushHistory, stepHistory } from './history.js'
 import {
   type ArtboardResult,
   COMMAND_KEY,
@@ -780,6 +781,92 @@ describe('isolateHtml', () => {
     },
   ])('puts the policy before any content: $name', ({ html, expected }) => {
     expect(isolateHtml(html)).toBe(expected)
+  })
+})
+
+// A sketch is the person's drawing over the page and lives in the page HTML, where agents read
+// it: each stroke must be one undo step, land where it was drawn and leave valid, clean HTML.
+describe('appendSketchStroke', () => {
+  const stroke = (x: number, y: number, extra: Record<string, unknown> = {}) => ({
+    type: 'appendSketchStroke',
+    path: `M${x} ${y}L${x + 40} ${y + 10}A2 2 0 0 0 ${x + 40} ${y + 14}L${x} ${y + 4}A2 2 0 0 0 ${x} ${y}Z`,
+    box: { x: x - 2, y: y - 2, width: 44, height: 18 },
+    color: '#dc2626',
+    ...extra,
+  })
+
+  test('creates the sketch, grows it with the next stroke, one undo step each', async () => {
+    const send = loadBridge(PAGE)
+    const original = (await send({ type: 'serialize' })).html ?? ''
+    const history = createHistory(original)
+
+    const first = await send(stroke(100, 300))
+    expect(first.ok).toBe(true)
+    pushHistory(history, first.html ?? '')
+    const sketches = document.querySelectorAll('svg[data-component="sketch"]')
+    expect(sketches).toHaveLength(1)
+    const svg = sketches[0] as SVGSVGElement
+    expect(svg.parentElement).toBe(document.body)
+    expect(svg.namespaceURI).toBe('http://www.w3.org/2000/svg')
+    expect(svg.getAttribute('viewBox')).toBe('98 298 44 18')
+    expect(svg.getAttribute('style')).toBe(
+      'position:absolute;left:98px;top:298px;width:44px;height:18px;overflow:visible;pointer-events:none;z-index:2147483000',
+    )
+
+    // The second stroke goes into the same svg, whose box now covers both.
+    const second = await send(stroke(20, 500))
+    pushHistory(history, second.html ?? '')
+    expect(document.querySelectorAll('svg[data-component="sketch"]')).toHaveLength(1)
+    expect(svg.querySelectorAll('path')).toHaveLength(2)
+    expect(svg.getAttribute('viewBox')).toBe('18 298 124 218')
+    expect(svg.style.left).toBe('18px')
+
+    const html = second.html ?? ''
+    expect(html).toContain(
+      '<svg data-component="sketch" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;left:18px;top:298px;',
+    )
+    expect(html).toContain(
+      '<path d="M100 300L140 310A2 2 0 0 0 140 314L100 304A2 2 0 0 0 100 300Z" fill="#dc2626"></path>',
+    )
+    expect(html).not.toContain('data-c4a-node')
+    // Reparsed, the page still has the svg as the last child of the body, with both paths.
+    const reparsed = new DOMParser().parseFromString(html, 'text/html')
+    const again = reparsed.body.lastElementChild
+    expect(again?.namespaceURI).toBe('http://www.w3.org/2000/svg')
+    expect(again?.querySelectorAll('path')).toHaveLength(2)
+
+    // Undo removes one stroke at a time.
+    expect(stepHistory(history, 'undo')).toBe(first.html)
+    expect(stepHistory(history, 'undo')).toBe(original)
+  })
+
+  test('newSketch starts another svg; bad strokes are refused', async () => {
+    const send = loadBridge(PAGE)
+    await send(stroke(10, 10))
+    await send(stroke(10, 60, { newSketch: true }))
+    expect(document.querySelectorAll('body > svg[data-component="sketch"]')).toHaveLength(2)
+
+    for (const bad of [
+      { path: 'M0 0<script>' },
+      { path: 'M0 0" onload="x' },
+      { color: 'red;background:url(x)' },
+      { box: { x: 0, y: 0, width: -1, height: 1 } },
+      { box: { x: Number.NaN, y: 0, width: 1, height: 1 } },
+    ]) {
+      expect(await send(stroke(0, 0, bad))).toMatchObject({ ok: false, error: 'invalid' })
+    }
+  })
+
+  test('counts from the body when the body is positioned', async () => {
+    const send = loadBridge(PAGE.replace('<body>', '<body style="position:relative">'))
+    const body = document.body
+    vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 30, 800, 600))
+    await send(stroke(100, 300))
+    const svg = document.querySelector('svg[data-component="sketch"]') as SVGSVGElement
+    // Page box 98,298 minus the body's corner 8,30; the viewBox stays in page px.
+    expect(svg.style.left).toBe('90px')
+    expect(svg.style.top).toBe('268px')
+    expect(svg.getAttribute('viewBox')).toBe('98 298 44 18')
   })
 })
 

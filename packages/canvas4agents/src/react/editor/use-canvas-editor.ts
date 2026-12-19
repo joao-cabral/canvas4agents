@@ -31,6 +31,7 @@ import {
 import { artboardGuides } from '../../srcdoc.js'
 import { type CanvasCameraControl, createCameraControl } from '../canvas/camera.js'
 import { assistantReplied } from '../comments/comments.js'
+import type { CanvasPen } from '../draw/ink.js'
 import type {
   ArtboardCommentPin,
   ArtboardDrop,
@@ -51,7 +52,7 @@ import type {
 import { useCanvasDocuments } from './documents.js'
 
 /** Toolbar tool. */
-export type CanvasTool = 'select' | 'hand' | 'comment' | 'insert'
+export type CanvasTool = 'select' | 'hand' | 'comment' | 'insert' | 'draw'
 
 /** What the bridge does with the pointer, from the tool (and the hand held with Space). */
 export type CanvasBridgeTool = 'pan' | 'comment' | 'select' | 'insert-section' | 'insert-element'
@@ -126,7 +127,15 @@ export type CanvasEditorOptions = {
    * key. Read on every key, so a new array each render is fine.
    */
   keyHandlers?: readonly ((input: CanvasKeyInput) => boolean)[]
+  /**
+   * The draw tool (P): free-hand strokes saved in the artboard's HTML as an
+   * `<svg data-component="sketch">`, one undo step each. Default on when editable; `false` hides it.
+   */
+  drawing?: boolean
 }
+
+/** A stroke ready for the bridge (see `sketchStroke` in `draw/ink.ts`), in page px. */
+export type CanvasSketchStroke = { path: string; box: ArtboardRect; color: string }
 
 function isTyping(target: EventTarget | null) {
   return (
@@ -145,9 +154,9 @@ export type CanvasEditor = ReturnType<typeof useCanvasEditor>
 
 /**
  * Editing controller for a canvas of artboards: documents and undo per artboard, selection and
- * hover, bridge commands per artboard, tools (select, hand, comment, insert), keyboard and focus,
- * dragging by the bubble's handle, resizing by the selection handles, comment drafts, threads and
- * pins. `<ArtboardCanvas editor={editor}>` draws it; panels (`Inspector`, `LayersPanel`) read it.
+ * hover, bridge commands per artboard, tools (select, hand, comment, insert, draw), keyboard and
+ * focus, dragging by the bubble's handle, resizing by the selection handles, comment drafts,
+ * threads and pins. `<ArtboardCanvas editor={editor}>` draws it; panels (`Inspector`, `LayersPanel`) read it.
  *
  * ```tsx
  * const editor = useCanvasEditor({ artboards, copy, onChange: save })
@@ -234,9 +243,13 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
   const focusedArtboardId = selection?.artboardId ?? activeArtboardId
   const commentsAvailable = Boolean(commentsAdapter)
 
+  const [pen, setPen] = useState<CanvasPen>({ color: 'red', size: 'thin' })
+  const drawAvailable = editable && options.drawing !== false
+
   const panMode = tool === 'hand' || spaceHeld
   const commentMode = tool === 'comment' && !panMode
   const insertMode = tool === 'insert' && !panMode
+  const drawMode = tool === 'draw' && !panMode && drawAvailable
   const insertable = insertables.find((entry) => entry.kind === insertKind)
   // Space turns the hand on at keydown and off at keyup, but the keyup can land where nobody
   // forwards it (a text field, `<body>` after the focused iframe reloaded, outside the window).
@@ -253,15 +266,17 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       window.removeEventListener('blur', release)
     }
   }, [spaceHeld])
-  const bridgeTool: CanvasBridgeTool = panMode
-    ? 'pan'
-    : commentMode
-      ? 'comment'
-      : insertMode
-        ? insertable?.placement === 'section'
-          ? 'insert-section'
-          : 'insert-element'
-        : 'select'
+  // Drawing: the draw layer takes the pointer over the artboards, which only stop hovering.
+  const bridgeTool: CanvasBridgeTool =
+    panMode || drawMode
+      ? 'pan'
+      : commentMode
+        ? 'comment'
+        : insertMode
+          ? insertable?.placement === 'section'
+            ? 'insert-section'
+            : 'insert-element'
+          : 'select'
   const bridgeToolRef = useRef(bridgeTool)
   bridgeToolRef.current = bridgeTool
   useEffect(() => {
@@ -406,10 +421,10 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
 
   const selectionRef = useRef(selection)
   selectionRef.current = selection
-  // Escape closes what is open first (insert, composer, thread, comment mode), in this order.
+  // Escape closes what is open first (insert or draw, composer, thread, comment mode), in this order.
   const layers = useRef({ draft: false, thread: false, mode: false, insert: false })
   layers.current = {
-    insert: tool === 'insert',
+    insert: tool === 'insert' || tool === 'draw',
     draft: Boolean(commentDraft),
     thread: Boolean(thread),
     mode: tool === 'comment',
@@ -459,6 +474,11 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       }
       if (!mod && !input.alt && key === 'c' && commentsAvailable) {
         setTool((currentTool) => (currentTool === 'comment' ? 'select' : 'comment'))
+        return true
+      }
+      if (!mod && !input.alt && key === 'p' && drawAvailable) {
+        setCommentDraft(undefined)
+        setTool((currentTool) => (currentTool === 'draw' ? 'select' : 'draw'))
         return true
       }
       if (key === 'escape') {
@@ -513,7 +533,15 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       }
       return false
     },
-    [focusedArtboardId, stepDocument, commandsFor, commentsAvailable, focusRoot, run],
+    [
+      focusedArtboardId,
+      stepDocument,
+      commandsFor,
+      commentsAvailable,
+      drawAvailable,
+      focusRoot,
+      run,
+    ],
   )
 
   const onRootKey = useCallback(
@@ -583,6 +611,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
             // The old iframe left the DOM: the Space keyup meant for it will not arrive.
             setSpaceHeld(false)
             void run(artboardId, { type: 'tree' })
+            void flushSketchesRef.current(artboardId)
             // A reload of the same HTML (undo, screen switch): the selection comes back by path.
             const current = selectionRef.current
             if (current?.artboardId === artboardId) {
@@ -941,6 +970,90 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     [tool, insertKind],
   )
 
+  // Each time the draw tool turns on, the first stroke on an artboard starts a new sketch; the
+  // next ones of the same session grow it.
+  const sketchSession = useRef(new Set<string>())
+  // The artboard being drawn on stays live at any zoom (zoomed out, artboards are stills with no
+  // bridge); strokes that reach it before its bridge is ready wait here, in order.
+  const [sketchArtboard, setSketchArtboard] = useState<string>()
+  const sketchQueue = useRef(
+    new Map<string, { stroke: CanvasSketchStroke; done: (saved: boolean) => void }[]>(),
+  )
+  const drawModeRef = useRef(drawMode)
+  drawModeRef.current = drawMode
+  useEffect(() => {
+    if (drawMode) sketchSession.current.clear()
+    else if (![...sketchQueue.current.values()].some((queue) => queue.length)) {
+      setSketchArtboard(undefined)
+    }
+  }, [drawMode])
+
+  const flushing = useRef(new Set<string>())
+  const flushSketches = useCallback(
+    async (artboardId: string) => {
+      const queue = sketchQueue.current.get(artboardId)
+      if (!queue?.length || flushing.current.has(artboardId)) return
+      flushing.current.add(artboardId)
+      try {
+        let reloads = 0
+        while (queue.length) {
+          const handle = handles.current.get(artboardId)
+          const entry = queue[0]
+          if (!handle || !entry) return
+          const session = sketchSession.current
+          const result = await handle.channel.send({
+            type: 'appendSketchStroke',
+            path: entry.stroke.path,
+            box: entry.stroke.box,
+            color: entry.stroke.color,
+            ...(session.has(artboardId) ? {} : { newSketch: true }),
+          })
+          // Sent before the bridge ran: its `ready` answers `reloaded`, and the new one is ready.
+          if (result.error === 'reloaded' && reloads++ < 3) continue
+          // Not loaded (asleep, unmounted): the next `ready` tries again.
+          if (!result.ok && /^(not_ready|reloaded|detached)$/.test(result.error ?? '')) return
+          queue.shift()
+          if (result.ok) {
+            applyResult(artboardId, result)
+            session.add(artboardId)
+          }
+          entry.done(result.ok)
+        }
+      } finally {
+        flushing.current.delete(artboardId)
+        if (!queue.length && !drawModeRef.current) setSketchArtboard(undefined)
+      }
+    },
+    [applyResult],
+  )
+  const flushSketchesRef = useRef(flushSketches)
+  flushSketchesRef.current = flushSketches
+
+  /** The draw tool started a stroke on an artboard: it wakes (if asleep) and becomes the chosen one. */
+  const startSketch = useCallback((artboardId: string) => {
+    setSketchArtboard(artboardId)
+    setActiveArtboardId(artboardId)
+    setSelection((current) => (current && current.artboardId !== artboardId ? undefined : current))
+  }, [])
+
+  /**
+   * Saves a stroke of the draw tool in the artboard's HTML: one bridge command, one undo step.
+   * Resolves once it is saved (`true`) or refused; an artboard still waking gets it when ready.
+   */
+  const addSketchStroke = useCallback(
+    (artboardId: string, stroke: CanvasSketchStroke) => {
+      if (!drawAvailable || !stroke.path) return Promise.resolve(false)
+      return new Promise<boolean>((resolve) => {
+        const queue = sketchQueue.current.get(artboardId) ?? []
+        sketchQueue.current.set(artboardId, queue)
+        queue.push({ stroke, done: resolve })
+        setSketchArtboard(artboardId)
+        void flushSketches(artboardId)
+      })
+    },
+    [drawAvailable, flushSketches],
+  )
+
   /**
    * Undo/redo from a button. The button that empties its stack gets disabled and the browser moves
    * its focus to `<body>`: the canvas takes focus back for the next shortcut.
@@ -1253,6 +1366,14 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     commentMode,
     insertMode,
     bridgeTool,
+    // Drawing
+    drawAvailable,
+    drawMode,
+    pen,
+    setPen,
+    sketchArtboard,
+    startSketch,
+    addSketchStroke,
     // Bridge state
     activeArtboardId: focusedArtboardId,
     selectArtboard,

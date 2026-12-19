@@ -2079,6 +2079,116 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     return changed(id);
   }
 
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var SKETCH_PATH = /^[MLQAZ0-9 .,-]+$/;
+  var SKETCH_COLOR = /^(#[0-9a-fA-F]{3,8}|currentColor)$/;
+  var SKETCH_LIMIT = 100000;
+
+  function sketchNumber(value, min) {
+    return typeof value === 'number' && isFinite(value) && value >= min && Math.abs(value) <= SKETCH_LIMIT;
+  }
+
+  function round1(value) {
+    var rounded = Math.round(value * 10) / 10;
+    return rounded === 0 ? 0 : rounded;
+  }
+
+  /*
+   * The corner (page px) that an absolute child of the body counts left/top from: the body or the
+   * html when one of them is positioned or transformed, otherwise the page origin.
+   */
+  function sketchOrigin() {
+    var holders = [document.body, document.documentElement];
+    for (var i = 0; i < holders.length; i++) {
+      var style = window.getComputedStyle(holders[i]);
+      if (style.position !== 'static' || (style.transform && style.transform !== 'none')) {
+        var rect = holders[i].getBoundingClientRect();
+        return {
+          x: rect.left + window.scrollX + holders[i].clientLeft,
+          y: rect.top + window.scrollY + holders[i].clientTop,
+        };
+      }
+    }
+    return { x: 0, y: 0 };
+  }
+
+  /*
+   * Places the sketch over the page box (page px): its viewBox is that box, so the paths keep page
+   * coordinates and growing the box never rewrites them. Then, with real layout, it measures where
+   * the svg landed and corrects what the origin guess missed (a filter or contain on the body).
+   */
+  function placeSketch(svg, box) {
+    var origin = sketchOrigin();
+    var place = (left, top) => {
+      svg.setAttribute('style', 'position:absolute;left:' + round1(left) + 'px;top:' + round1(top) +
+        'px;width:' + round1(box.width) + 'px;height:' + round1(box.height) +
+        'px;overflow:visible;pointer-events:none;z-index:2147483000');
+    };
+    var left = box.x - origin.x;
+    var top = box.y - origin.y;
+    place(left, top);
+    svg.setAttribute('viewBox', round1(box.x) + ' ' + round1(box.y) + ' ' + round1(box.width) + ' ' + round1(box.height));
+    var landed = svg.getBoundingClientRect();
+    if (landed.width > 0 && landed.height > 0) {
+      var dx = box.x - (landed.left + window.scrollX);
+      var dy = box.y - (landed.top + window.scrollY);
+      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) place(left + dx, top + dy);
+    }
+  }
+
+  function sketchBox(svg) {
+    var parts = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (parts.length !== 4 || !sketchNumber(parts[0], -SKETCH_LIMIT) || !sketchNumber(parts[1], -SKETCH_LIMIT) ||
+      !sketchNumber(parts[2], 0) || !sketchNumber(parts[3], 0)) return null;
+    return { x: parts[0], y: parts[1], width: parts[2], height: parts[3] };
+  }
+
+  /*
+   * A free-hand stroke from the draw tool: appended to the last sketch directly under the body
+   * (growing its box), or to a new one at the end of the body.
+   */
+  function appendSketchStroke(id, command) {
+    var box = command.box;
+    if (!document.body || typeof command.path !== 'string' || command.path.length > 40000 ||
+      !SKETCH_PATH.test(command.path) || typeof command.color !== 'string' ||
+      !SKETCH_COLOR.test(command.color) || !box || !sketchNumber(box.x, -SKETCH_LIMIT) ||
+      !sketchNumber(box.y, -SKETCH_LIMIT) || !sketchNumber(box.width, 0) || !sketchNumber(box.height, 0)) {
+      return reply(id, { ok: false, error: 'invalid' });
+    }
+    if (lockedOf(document.body)) return reply(id, { ok: false, error: 'locked' });
+    var sketch = null;
+    if (command.newSketch !== true) {
+      for (var i = document.body.children.length - 1; i >= 0 && !sketch; i--) {
+        var child = document.body.children[i];
+        if (child.namespaceURI === SVG_NS && child.getAttribute('data-component') === 'sketch' && sketchBox(child)) {
+          sketch = child;
+        }
+      }
+    }
+    var next = { x: box.x, y: box.y, width: box.width, height: box.height };
+    if (sketch) {
+      var current = sketchBox(sketch);
+      var right = Math.max(current.x + current.width, box.x + box.width);
+      var bottom = Math.max(current.y + current.height, box.y + box.height);
+      next.x = Math.min(current.x, box.x);
+      next.y = Math.min(current.y, box.y);
+      next.width = right - next.x;
+      next.height = bottom - next.y;
+    } else {
+      sketch = document.createElementNS(SVG_NS, 'svg');
+      sketch.setAttribute('data-component', 'sketch');
+      sketch.setAttribute('xmlns', SVG_NS);
+      sketch.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(sketch);
+    }
+    var path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', command.path);
+    path.setAttribute('fill', command.color);
+    sketch.appendChild(path);
+    placeSketch(sketch, next);
+    return changed(id);
+  }
+
   function run(id, command) {
     var element = command.nodeId ? byId(command.nodeId) : null;
     switch (command.type) {
@@ -2228,6 +2338,8 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       }
       case 'insert':
         return insertElement(id, command);
+      case 'appendSketchStroke':
+        return appendSketchStroke(id, command);
       case 'measure': {
         var measured = byId(command.nodeId);
         if (!measured || !isPageElement(measured) || measured === document.body) {

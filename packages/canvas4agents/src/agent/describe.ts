@@ -22,6 +22,11 @@ export type DescribedNode = {
   text?: string
   /** Attributes worth targeting: `id`, `class`, `href`, `src`, `type`, `data-*`… */
   attributes?: Record<string, string>
+  /**
+   * A free-hand drawing of the user (`<svg data-component="sketch">`): its strokes and its box in
+   * page px, instead of its paths.
+   */
+  sketch?: { strokes: number; box?: { x: number; y: number; width: number; height: number } }
   children: DescribedNode[]
 }
 
@@ -135,6 +140,9 @@ export function describe(html: string, options: DescribeOptions = {}): DocumentD
     if (name) node.name = clipText(name)
     if (attributes) node.attributes = attributes
     if (ownText) node.text = clipText(textOf(element))
+    if (element.name === 'svg' && element.attribs['data-component'] === 'sketch') {
+      node.sketch = sketchOf(element)
+    }
     if (OPAQUE.has(element.name)) return [node]
 
     const listed = ownText ? children.filter((child) => INTERACTIVE.has(child.name)) : children
@@ -171,6 +179,28 @@ export function describe(html: string, options: DescribeOptions = {}): DocumentD
   }
 }
 
+const SHAPES = 'path, line, polyline, polygon, circle, ellipse, rect'
+
+/** Strokes and page box of a sketch: the viewBox (page px), or else its left/top/width/height. */
+function sketchOf(element: Element): NonNullable<DescribedNode['sketch']> {
+  const strokes = (selectAll(SHAPES, element) as unknown as Element[]).length
+  const fromViewBox = (element.attribs.viewBox ?? element.attribs.viewbox ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  const style = element.attribs.style ?? ''
+  const px = (name: string) => {
+    const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*(-?[\\d.]+)px`).exec(style)
+    return match ? Number(match[1]) : Number.NaN
+  }
+  const box =
+    fromViewBox.length === 4 && fromViewBox.every(Number.isFinite)
+      ? fromViewBox
+      : [px('left'), px('top'), px('width'), px('height')]
+  const [x = 0, y = 0, width = 0, height = 0] = box.map((value) => Math.round(value))
+  return box.every(Number.isFinite) ? { strokes, box: { x, y, width, height } } : { strokes }
+}
+
 function clip(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
@@ -196,6 +226,11 @@ function usefulAttributes(element: Element): Record<string, string> | undefined 
 }
 
 function line(node: DescribedNode): string {
+  if (node.sketch) {
+    const { strokes, box } = node.sketch
+    const where = box ? `, box ${box.x},${box.y} ${box.width}×${box.height}` : ''
+    return `[${node.id}] svg sketch: ${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}${where}`
+  }
   const { id, class: className, ...rest } = node.attributes ?? {}
   let head = `[${node.id}] ${node.tag}`
   if (id) head += `#${id}`

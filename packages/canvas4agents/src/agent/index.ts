@@ -62,6 +62,14 @@ export {
   describe,
 } from './describe.js'
 export {
+  BRIEF_FILES,
+  BRIEF_SUMMARY_LIMIT,
+  type BriefSummary,
+  briefLine,
+  type DesignContext,
+  summarizeBrief,
+} from './design-brief.js'
+export {
   type ApplyOptions,
   type ApplyResult,
   apply,

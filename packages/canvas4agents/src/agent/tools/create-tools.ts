@@ -9,6 +9,7 @@ import {
   reuseWarnings,
 } from '../components.js'
 import { describe } from '../describe.js'
+import { type BriefSummary, briefLine } from '../design-brief.js'
 import { apply, read } from '../document.js'
 import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
 import { applyOperations, type Operation } from '../operations.js'
@@ -104,6 +105,7 @@ const TITLES: Record<CanvasToolName, string> = {
   canvas_comments: 'List comments',
   canvas_reply_comment: 'Reply to a comment',
   canvas_components: 'List the project components',
+  canvas_design_context: 'Read the design brief',
 }
 
 /** Validates the create input beyond its schema, so a bad call explains itself. */
@@ -162,7 +164,10 @@ const labelOf = (artboard: Pick<ToolArtboard, 'name' | 'group'>) =>
 export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   const { project, live } = deps
   const options = deps.options ?? {}
-  const texts = toolDescriptions(options)
+  const texts = toolDescriptions({
+    ...options,
+    designBrief: options.designBrief ?? Boolean(project.designContext),
+  })
   const componentsFile = options.componentsFile ?? DEFAULT_COMPONENTS_COLLECTION
   const insertLimit = options.insertLimit ?? DEFAULT_MAX_INSERT_HTML
   const openTimeoutMs = options.openTimeoutMs ?? 20_000
@@ -407,7 +412,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
             html: artboards[index]?.html ?? '',
           })),
         )
-        const notes = (await deps.createNotes?.(file)) ?? []
+        const brief = await project.designContext?.().catch(() => undefined)
+        const notes = [
+          ...(brief && !brief.design
+            ? [briefLine(brief, options.briefSetup ? { setup: options.briefSetup } : {})]
+            : []),
+          ...((await deps.createNotes?.(file)) ?? []),
+        ]
         return json(
           [
             `Created ${created.length} artboard${created.length === 1 ? '' : 's'} in the canvas file "${file.name}"${file.location ? ` (files in ${file.location})` : ''}:`,
@@ -718,6 +729,36 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
       }),
     { readOnly: true },
   )
+
+  const designContext = project.designContext?.bind(project)
+  if (designContext) {
+    add(
+      'canvas_design_context',
+      async (_input, call = {}) =>
+        track(call, undefined, callLabel('context'), async () => {
+          const { design, product, extra } = await designContext()
+          const view = (brief: BriefSummary | undefined) =>
+            brief
+              ? {
+                  path: brief.path,
+                  sections: brief.sections,
+                  summary: brief.summary,
+                  ...(brief.truncated ? { truncated: true } : {}),
+                }
+              : null
+          return json({
+            design: view(design),
+            product: view(product),
+            guidance: briefLine(
+              { ...(design ? { design } : {}), ...(product ? { product } : {}) },
+              options.briefSetup ? { setup: options.briefSetup } : {},
+            ),
+            ...extra,
+          })
+        }),
+      { readOnly: true },
+    )
+  }
 
   return tools
 }

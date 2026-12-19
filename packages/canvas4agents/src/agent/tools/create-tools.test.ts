@@ -219,6 +219,69 @@ describe('createCanvasTools', () => {
   })
 })
 
+describe('design brief', () => {
+  // With a brief the agent is pointed to it and can read it; without one it is told not to invent
+  // a style. A project that cannot read one gets no extra tool and no extra text.
+  it('adds canvas_design_context and the brief rules when the project reads one', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const plain = createCanvasTools({ project })
+    expect(plain.map((entry) => entry.name)).not.toContain('canvas_design_context')
+    expect(tool(plain, 'canvas_create').description).not.toContain('DESIGN.md')
+
+    const withBrief: ToolProject = {
+      ...project,
+      designContext: async () => ({ extra: { skills: { craft: true } } }),
+    }
+    const tools = createCanvasTools({
+      project: withBrief,
+      options: { briefSetup: 'the setup skill' },
+    })
+    expect(tool(tools, 'canvas_create').description).toContain(
+      'canvas_design_context returns their summary',
+    )
+    expect(tool(tools, 'canvas_components').description).toContain(
+      "read the project's DESIGN.md first",
+    )
+    const context = parse((await tool(tools, 'canvas_design_context').run({})).text)
+    expect(context).toEqual({
+      design: null,
+      product: null,
+      guidance:
+        'This project has no DESIGN.md at its root: do not invent a style. Suggest setting one up first (the setup skill), or ask the user for the brand.',
+      skills: { craft: true },
+    })
+    const created = await tool(tools, 'canvas_create').run({
+      artboards: [{ name: 'About', html: '<h1>About</h1>' }],
+    })
+    expect(created.text).toContain('no DESIGN.md at its root')
+
+    const briefed = createCanvasTools({
+      project: {
+        ...project,
+        designContext: async () => ({
+          design: {
+            path: '/p/DESIGN.md',
+            bytes: 10,
+            sections: ['Colors'],
+            summary: '## Colors',
+            truncated: false,
+          },
+        }),
+      },
+    })
+    const done = await tool(briefed, 'canvas_create').run({
+      artboards: [{ name: 'X', html: '<p>x</p>' }],
+    })
+    expect(done.text).not.toContain('DESIGN.md')
+    expect(parse((await tool(briefed, 'canvas_design_context').run({})).text).design).toMatchObject(
+      {
+        path: '/p/DESIGN.md',
+        summary: '## Colors',
+      },
+    )
+  })
+})
+
 describe('texts and input checks', () => {
   it('names the editor, the proposals rule and the components file', () => {
     const texts = toolDescriptions({

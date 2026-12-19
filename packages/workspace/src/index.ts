@@ -24,6 +24,7 @@ export {
   slug,
   validWidth,
 } from './canvas-file.js'
+export { findDesignContext } from './design-context.js'
 export {
   COMPONENTS_FILE,
   DEFAULT_FOLDER,

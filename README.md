@@ -178,7 +178,8 @@ Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
 Tools: `canvas_list`, `canvas_read`, `canvas_describe` (a short outline with element ids),
 `canvas_apply` (needs `baseVersion`; all or nothing), `canvas_create` (new artboards, 2 to 4
 variations with a `group`), `canvas_comments`, `canvas_components` and, with the live editor,
-`canvas_capture` and `canvas_reply_comment`. Then ask: _"Change the coffee shop headline to 'Fresh every
+`canvas_capture` and `canvas_reply_comment`; with `--project`, `canvas_design_context` (the
+project's DESIGN.md and PRODUCT.md, summarized). Then ask: _"Change the coffee shop headline to 'Fresh every
 morning'"_. The agent describes the artboard, sends
 `{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
@@ -232,7 +233,10 @@ returns an undo. `keepProposal` and `restoreProposals` do it on a list in memory
 The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`
 gives their names, descriptions, JSON schemas and handlers, to register in any agent host (an SDK's
 tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`
-give them something to work on.
+give them something to work on. Two hooks shape the design: a project with `designContext()` (on
+disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agent to its brief and
+adds `canvas_design_context`, and `check(written)` adds lines about the HTML just written (a design
+linter of your choice) to create and apply results, never failing the call.
 
 The same contract works without MCP, in Node, browsers and Workers:
 

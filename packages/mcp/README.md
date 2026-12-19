@@ -44,7 +44,8 @@ npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
 
 Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
 or nothing), `canvas_create`, `canvas_comments`, `canvas_components` and, with the live editor,
-`canvas_capture` and `canvas_reply_comment` (from `createCanvasTools` in `canvas4agents/agent`).
+`canvas_capture` and `canvas_reply_comment`; with `--project` or `--studio`, `canvas_design_context`
+(the project's DESIGN.md and PRODUCT.md) (from `createCanvasTools` in `canvas4agents/agent`).
 
 ## As a library
 

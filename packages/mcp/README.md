@@ -13,7 +13,8 @@ claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
 # A project's canvas files on disk (@canvas4agents/workspace), shown live when the editor is open
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
 
-# The same, with the Studio app on this machine (@canvas4agents/studio)
+# The same, with the Studio app on this machine (@canvas4agents/studio): the browser opens on it
+# when the agent creates artboards and no Studio is open; the tools give the agent its address
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
 
 # Or the .html files in a folder
@@ -30,7 +31,7 @@ Other clients with a JSON config:
 }
 ```
 
-Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--port`, `--allow-origin`,
+Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--no-open`, `--port`, `--allow-origin`,
 `--http`, `--allow-host`).
 
 Clients that only reach servers on the internet (ChatGPT) need a tunnel: serve over HTTP and accept

@@ -73,6 +73,11 @@ export type CanvasToolsDeps = {
    * before a capture of a file no editor shows).
    */
   openEditor?: (file: ToolFile, artboards?: readonly ToolArtboard[]) => Promise<void>
+  /**
+   * Where the user opens the editor on a file (such as the Studio's address). The tools give it to
+   * the agent, which shares it when the user does not see the canvas yet.
+   */
+  editorUrl?: (file: ToolFile) => string | undefined
   /** Each call's start and end events. */
   onActivity?: (event: ToolActivity, call: ToolCall) => void
   /** canvas_create made its artboards (`call.id` ties them to the draft the editor showed) or failed. */
@@ -273,6 +278,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     }
   }
 
+  /** ` at <url>` when the host gives the editor's address and no live editor shows `file`. */
+  const editorLink = (file: ToolFile): string => {
+    const url = deps.editorUrl?.(file)
+    if (!url || (live?.connected && live.shown === file.slug)) return ''
+    return ` at ${url} (share this link with the user if they have not opened it)`
+  }
+
   /** The live editors once one shows this file, opening the editor on it when it can. */
   const liveOn = async (file: ToolFile): Promise<LiveEditors> => {
     if (!live) throw new Error(`This needs ${editorName} open with its live session.`)
@@ -286,10 +298,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         if (await liveStore(file)) return live
       }
     }
+    const url = deps.editorUrl?.(file)
     throw new Error(
       live.connected
-        ? `${capitalize(editorName)} does not show the file "${file.name}". Ask the user to open it and try again.`
-        : `${capitalize(editorName)} is not connected. Ask the user to open it with its live session on and try again.`,
+        ? `${capitalize(editorName)} does not show the file "${file.name}". Ask the user to open it${url ? ` (${url})` : ''} and try again.`
+        : `${capitalize(editorName)} is not connected. Ask the user to open it${url ? ` (${url})` : ' with its live session on'} and try again.`,
     )
   }
 
@@ -429,7 +442,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
             ...(checked.length ? ['', ...checked] : []),
             ...(notes.length ? ['', ...notes] : []),
             '',
-            `The user sees them in ${editorName}. Wait for their feedback; change an artboard with canvas_describe and canvas_apply.`,
+            `The user sees them in ${editorName}${editorLink(file)}. Wait for their feedback; change an artboard with canvas_describe and canvas_apply.`,
           ].join('\n'),
         )
       },
@@ -470,8 +483,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           })
           listed.push({ file: file.slug, name: file.name, artboards })
         }
+        const url = deps.editorUrl?.(shown ?? fallback)
         return json({
           ...(live ? { editor: shown ? `open on the file "${shown.name}"` : 'closed' } : {}),
+          ...(url ? { editorUrl: url } : {}),
           defaultFile: fallback.slug,
           files: listed,
         })

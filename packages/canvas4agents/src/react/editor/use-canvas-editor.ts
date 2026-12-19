@@ -29,6 +29,7 @@ import {
   snapResize,
 } from '../../resize.js'
 import { artboardGuides } from '../../srcdoc.js'
+import { type CanvasCameraControl, createCameraControl } from '../canvas/camera.js'
 import { assistantReplied } from '../comments/comments.js'
 import type {
   ArtboardCommentPin,
@@ -165,6 +166,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
   const hostRef = useRef(options)
   hostRef.current = options
   const extensions = useRef<CanvasEditorExtensions>({})
+  const [camera] = useState<CanvasCameraControl>(createCameraControl)
   const keyHandlersRef = useRef(options.keyHandlers)
   keyHandlersRef.current = options.keyHandlers
   const maxHtml = options.maxHtmlBytes ?? 400 * 1024
@@ -1235,6 +1237,8 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     canvasRef,
     handles,
     extensions,
+    /** The camera of the canvas showing these artboards (see {@link CanvasCameraControl}). */
+    camera,
     bridge: options.bridge,
     // Screen
     viewport,

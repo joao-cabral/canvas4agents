@@ -8,11 +8,16 @@ export {
   type AgentSessionOptions,
   useAgentSession,
 } from './agent/use-agent-session.js'
+export { ArtboardCanvas, type ArtboardCanvasProps } from './canvas/artboard-canvas.js'
 export {
-  ArtboardCanvas,
-  type ArtboardCanvasProps,
   type CanvasCamera,
-} from './canvas/artboard-canvas.js'
+  type CanvasCameraAnimation,
+  type CanvasCameraControl,
+  type CanvasWorldRect,
+  cameraToShow,
+  DOT_GAP,
+  dotTile,
+} from './canvas/camera.js'
 export {
   liveArtboards,
   nextZoomedOut,

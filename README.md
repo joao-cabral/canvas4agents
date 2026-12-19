@@ -95,6 +95,16 @@ const editor = useCanvasEditor({
 />
 ```
 
+The camera is on the editor, and the canvas has a page mode and a dotted background:
+
+```tsx
+;<ArtboardCanvas editor={editor} page={pageId} background="dots" />
+
+editor.camera.animateTo(editor.camera.artboardRect('home')!, { duration: 300 })
+editor.camera.zoomAt(1.25, { clientX, clientY })
+const stop = editor.camera.subscribe(({ x, y, zoom }) => moveOverlay(x, y, zoom))
+```
+
 Tooltips and the color picker are on by default and set on the provider:
 
 ```tsx

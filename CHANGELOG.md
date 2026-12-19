@@ -3,8 +3,20 @@
 Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
 version.
 
-## Unreleased
+## 0.1.0-alpha.3
 
+Camera API, page mode and a dotted background. No breaking changes.
+
+- `editor.camera`: `get`, `subscribe`, `set`, `panBy`, `zoomAt(ratio, { clientX, clientY })`,
+  `fit`, `pin` (no refit when artboards are added), `focusArtboard`, `animateTo(rect, { padding,
+  duration, maxZoom })`, `artboardRect` and `toClient`. Without a mounted canvas, calls do nothing.
+- `ArtboardCanvas page="<artboard id>"`: page mode, one artboard fitted at the top. The others keep
+  their documents and undo history in the editor; fit (⇧1) fits the page.
+- `ArtboardCanvas background="dots"`: a dot grid that follows the camera (`--c4a-dots` sets its
+  color).
+- Exports: `CanvasCameraControl`, `CanvasWorldRect`, `CanvasCameraAnimation`, `cameraToShow`,
+  `dotTile`, `DOT_GAP`. `CanvasCamera` now comes from the camera module (same shape).
+- The online demo uses the dotted background.
 - `@canvas4agents/mcp`: `--allow-host <host>` (repeatable) accepts another Host header with
   `--http`, for a tunnel to clients that only reach servers on the internet (ChatGPT).
 - Online demo: **Connect agent** asks which client you use and shows its setup (Claude Code, Claude

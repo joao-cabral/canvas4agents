@@ -1,20 +1,35 @@
 import type { EditedBy } from './store.js'
 
 /**
- * Live session: an editor (a browser tab) connects to a local agent server over WebSocket,
- * publishes the documents it has open and applies the writes the server sends. The editor stays
- * the source of truth: every write is a compare-and-set against the editor's current version.
+ * Live session: editors (browser tabs) connect to a local agent server over WebSocket, publish
+ * the documents they have open and apply the writes the server sends. The editor stays the source
+ * of truth: every write is a compare-and-set against the editor's current version. Several
+ * editors may connect at once; the server sends a request to the one used last that has the
+ * document.
  *
- * Messages are JSON. Editor → server: `hello`, `documents`, `comments`, `reply`.
- * Server → editor: `write`, `capture`, `replyComment` (each with a `requestId` the `reply` echoes).
+ * Messages are JSON. Editor → server: `hello`, `documents`, `comments`, `focus`, `reply`.
+ * Server → editor: `write`, `capture`, `replyComment` (each with a `requestId` the `reply`
+ * echoes) and `error` (then the server closes the connection).
+ *
+ * Version 2 adds collections: a document may belong to one (`collection`, such as a canvas file),
+ * and an editor says which one it shows (`shown`). A server on version 2 accepts version 1
+ * editors (their documents have no collection).
  */
-export const LIVE_PROTOCOL = 'canvas4agents-live/1'
+export const LIVE_PROTOCOL = 'canvas4agents-live/2'
+
+/** Protocol versions a version 2 server accepts. */
+export const LIVE_PROTOCOLS: readonly string[] = ['canvas4agents-live/1', LIVE_PROTOCOL]
+
+/** Close code of a server that does not speak the editor's protocol: the editor stops retrying. */
+export const LIVE_CLOSE_PROTOCOL = 4001
 
 /** Default port of the local agent server. */
 export const DEFAULT_LIVE_PORT = 4747
 
 export type LiveDocument = {
   id: string
+  /** Slug of the collection it belongs to (`[a-z0-9-]`), if the editor has collections. */
+  collection?: string
   name?: string
   html: string
   version: string
@@ -24,6 +39,8 @@ export type LiveDocument = {
 export type LiveComment = {
   id: string
   documentId: string
+  /** Collection of the document. */
+  collection?: string
   /** Element path (`nodeId`) the comment is pinned to. */
   nodeId: string
   target: { tag: string; text: string }
@@ -50,12 +67,16 @@ export type LiveWriteResult = { ok: true; version: string } | { ok: false; curre
 export type LiveClientMessage =
   | {
       type: 'hello'
-      protocol: typeof LIVE_PROTOCOL
+      protocol: string
       documents: LiveDocument[]
       capabilities: { capture: boolean; comments: boolean }
+      /** Collection the editor shows now. */
+      shown?: string
     }
-  | { type: 'documents'; documents: LiveDocument[] }
+  | { type: 'documents'; documents: LiveDocument[]; shown?: string }
   | { type: 'comments'; comments: LiveComment[] }
+  /** A person is using this editor now: it becomes the one requests go to first. */
+  | { type: 'focus' }
   | {
       type: 'reply'
       requestId: number
@@ -67,18 +88,48 @@ export type LiveClientMessage =
     }
 
 export type LiveServerMessage =
-  | { type: 'write'; requestId: number; id: string; html: string; baseVersion: string }
-  | { type: 'capture'; requestId: number; id: string; rect?: LiveRect; width?: number }
+  | {
+      type: 'write'
+      requestId: number
+      id: string
+      collection?: string
+      html: string
+      baseVersion: string
+    }
+  | {
+      type: 'capture'
+      requestId: number
+      id: string
+      collection?: string
+      rect?: LiveRect
+      width?: number
+    }
   | { type: 'replyComment'; requestId: number; commentId: string; body: string }
+
+/** The server refuses the editor (an unknown protocol); the connection closes after it. */
+export type LiveServerError = { type: 'error'; code: 'protocol' | string; message: string }
 
 /** What an editor gives a live session. */
 export type LiveSource = {
   /** Documents open now, with their versions. */
   documents: () => LiveDocument[]
-  /** Compare-and-set write by the agent: only when the document is still at `baseVersion`. */
-  write: (id: string, html: string, baseVersion: string) => Promise<LiveWriteResult>
+  /** Collection the editor shows now, if it has collections. */
+  shown?: () => string | undefined
+  /**
+   * Compare-and-set write by the agent: only when the document is still at `baseVersion`.
+   * `collection` is the document's, when it has one.
+   */
+  write: (
+    id: string,
+    html: string,
+    baseVersion: string,
+    options?: { collection?: string },
+  ) => Promise<LiveWriteResult>
   /** Image of a document, or of a part of it. */
-  capture?: (id: string, options: { rect?: LiveRect; width?: number }) => Promise<LiveCapture>
+  capture?: (
+    id: string,
+    options: { rect?: LiveRect; width?: number; collection?: string },
+  ) => Promise<LiveCapture>
   comments?: () => LiveComment[]
   replyComment?: (commentId: string, body: string) => Promise<boolean>
 }
@@ -92,6 +143,8 @@ export type LiveSessionOptions = {
   /** Retry delay while the server is not up. Default 2000 ms; `0` = no retry. */
   reconnectMs?: number
   onStatus?: (status: LiveStatus) => void
+  /** The server refused the editor (another protocol version): the session stops retrying. */
+  onError?: (message: string) => void
   /** WebSocket constructor; defaults to the global one (browsers, Workers, Node 22+). */
   WebSocket?: new (
     url: string,
@@ -103,13 +156,19 @@ export type WebSocketLike = {
   readyState: number
   send(data: string): void
   close(): void
-  addEventListener(type: 'open' | 'close' | 'error', listener: () => void): void
+  addEventListener(type: 'open' | 'error', listener: () => void): void
+  addEventListener(
+    type: 'close',
+    listener: (event: { code?: number; reason?: string }) => void,
+  ): void
   addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void
 }
 
 export type LiveSession = {
   /** Sends the documents (and comments) again if they changed: call it after every edit. */
   publish: () => void
+  /** A person is using this editor now (call it on focus): the agent's requests come here first. */
+  focus: () => void
   readonly status: LiveStatus
   close: () => void
 }
@@ -138,6 +197,7 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
   let retry: ReturnType<typeof setTimeout> | undefined
   let lastDocuments = ''
   let lastComments = ''
+  let refusal: string | undefined
 
   const setStatus = (next: LiveStatus) => {
     if (status === next) return
@@ -152,10 +212,11 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
   const publish = () => {
     if (status !== 'connected') return
     const documents = source.documents()
-    const serialized = JSON.stringify(documents)
+    const shown = source.shown?.()
+    const serialized = JSON.stringify([documents, shown])
     if (serialized !== lastDocuments) {
       lastDocuments = serialized
-      send({ type: 'documents', documents })
+      send({ type: 'documents', documents, ...(shown ? { shown } : {}) })
     }
     if (source.comments) {
       const comments = source.comments()
@@ -173,7 +234,12 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     ) => send({ type: 'reply', requestId: message.requestId, ...fields })
     try {
       if (message.type === 'write') {
-        const result = await source.write(message.id, message.html, message.baseVersion)
+        const result = await source.write(
+          message.id,
+          message.html,
+          message.baseVersion,
+          message.collection ? { collection: message.collection } : {},
+        )
         reply(
           result.ok
             ? { ok: true, version: result.version }
@@ -187,6 +253,7 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
         const capture = await source.capture(message.id, {
           ...(message.rect ? { rect: message.rect } : {}),
           ...(message.width ? { width: message.width } : {}),
+          ...(message.collection ? { collection: message.collection } : {}),
         })
         reply({ ok: true, capture })
       } else if (message.type === 'replyComment') {
@@ -207,34 +274,50 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     socket = current
     current.addEventListener('open', () => {
       if (socket !== current) return
-      lastDocuments = ''
       lastComments = ''
       const documents = source.documents()
-      lastDocuments = JSON.stringify(documents)
+      const shown = source.shown?.()
+      lastDocuments = JSON.stringify([documents, shown])
       send({
         type: 'hello',
         protocol: LIVE_PROTOCOL,
         documents,
         capabilities: { capture: Boolean(source.capture), comments: Boolean(source.comments) },
+        ...(shown ? { shown } : {}),
       })
+      if (socket !== current) return
       setStatus('connected')
       publish()
     })
     current.addEventListener('message', (event) => {
       if (socket !== current || typeof event.data !== 'string') return
-      let message: LiveServerMessage
+      let message: LiveServerMessage | LiveServerError
       try {
-        message = JSON.parse(event.data) as LiveServerMessage
+        message = JSON.parse(event.data) as LiveServerMessage | LiveServerError
       } catch {
+        return
+      }
+      if (message?.type === 'error') {
+        refusal = String(message.message)
         return
       }
       if (message && typeof message === 'object' && typeof message.requestId === 'number') {
         void handle(message)
       }
     })
-    current.addEventListener('close', () => {
+    current.addEventListener('close', (event) => {
       if (socket !== current) return
       socket = undefined
+      // Another protocol version: retrying would be refused again.
+      if (event?.code === LIVE_CLOSE_PROTOCOL || refusal) {
+        closed = true
+        setStatus('closed')
+        options.onError?.(
+          refusal ??
+            'The agent server speaks another version of the live protocol: update canvas4agents and @canvas4agents/mcp to the same version.',
+        )
+        return
+      }
       setStatus(closed ? 'closed' : 'connecting')
       if (!closed && reconnectMs > 0) retry = setTimeout(connect, reconnectMs)
       else setStatus('closed')
@@ -248,6 +331,9 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
 
   return {
     publish,
+    focus: () => {
+      if (status === 'connected') send({ type: 'focus' })
+    },
     get status() {
       return status
     },

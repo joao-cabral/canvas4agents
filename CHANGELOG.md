@@ -3,6 +3,29 @@
 Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
 version.
 
+## 0.2.0-alpha.0
+
+Collections and live protocol version 2. Upgrade `canvas4agents` and `@canvas4agents/mcp`
+together: a version 2 editor cannot connect to an older agent server (it says so and stops
+retrying); the new server still accepts version 1 editors.
+
+- Live mode keeps several tabs connected. A new tab no longer pushes the previous one out (the two
+  used to take turns reconnecting). Requests go to the tab used last (`session.focus()`, sent by
+  `useAgentSession` on focus and clicks); a write also reaches the other tabs with the artboard at
+  the same version.
+- Live protocol `canvas4agents-live/2`: `LiveDocument.collection`, `LiveComment.collection`,
+  `shown` in `hello` and `documents`, a `focus` message, `collection` in `write` and `capture`,
+  and an `error` message before the server closes with `LIVE_CLOSE_PROTOCOL` (4001).
+  `LIVE_PROTOCOLS` lists what a server accepts. `LiveSessionOptions.onError`.
+- `LiveSource`: optional `shown()`; `write` and `capture` get the document's `collection`.
+- `canvas4agents/agent`: `CollectionStore` and `CollectionInfo`, `qualifyId`, `splitId`,
+  `collectionSlug`, `findCollection` and `createMemoryCollections`.
+- `LiveHub` (`@canvas4agents/mcp`): documents of a collection have the id `<collection>:<id>`;
+  it is a `CollectionStore` too (`collections()`, `collection(ref)` with the collection's own
+  ids), and gains `editors` and `shown`. Its comments carry qualified `documentId`s.
+- `useAgentSession`: `collection` option; `error` in the result when the server refuses the
+  editor. The online demo shows that reason.
+
 ## 0.1.0-alpha.5
 
 The Insert panel and a wireframe library, in a new entry `canvas4agents/react/library`. No

@@ -331,6 +331,15 @@ export const canvasEs: CanvasDictionary = {
     placing: 'Haz clic donde va {{item}}. Mayús + clic coloca más, Esc cancela.',
     unavailable: 'no disponible',
   },
+  proposals: {
+    keep: 'Quedarme con esta',
+    keepTitle: 'Quedarme con esta propuesta y borrar las otras del grupo',
+    dialogLabel: 'Quedarme con esta propuesta',
+    title: '¿Quedarme con {{artboard}} de {{group}}?',
+    textOne: 'La otra propuesta ({{others}}) se borra. Puedes deshacerlo justo después.',
+    textMany: 'Las otras propuestas ({{others}}) se borran. Puedes deshacerlo justo después.',
+    cancel: 'Cancelar',
+  },
   presence: {
     working: '{{agent}} está trabajando',
     creating: '{{agent}} está creando {{item}}',

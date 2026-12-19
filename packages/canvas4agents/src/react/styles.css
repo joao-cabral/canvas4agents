@@ -2278,3 +2278,70 @@
     background: color-mix(in srgb, var(--c4a-presence-accent) 6%, transparent);
   }
 }
+
+/* "Keep this" on a proposal, and its confirmation (KeepProposalDialog). */
+.c4a-keep-button {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--c4a-accent) 60%, transparent);
+  border-radius: var(--c4a-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c4a-keep-button:hover {
+  background: var(--c4a-accent-soft);
+}
+
+.c4a-keep-button:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+
+.c4a-keep-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.c4a-keep-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.c4a-keep-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 320px;
+  padding: 14px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius);
+  background: var(--c4a-surface);
+  color: var(--c4a-fg);
+  font-family: var(--c4a-font);
+  box-shadow: var(--c4a-shadow);
+}
+
+.c4a-keep-dialog p {
+  margin: 0;
+}
+
+.c4a-keep-text {
+  color: var(--c4a-fg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.c4a-keep-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

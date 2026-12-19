@@ -16,6 +16,7 @@ import {
   useLocalComments,
 } from 'canvas4agents/react'
 import { useCallback, useMemo, useState } from 'react'
+import { ConnectDialog } from './connect-dialog.js'
 import { PasteDialog } from './paste-dialog.js'
 import { SAMPLE_ARTBOARDS } from './samples.js'
 
@@ -39,14 +40,12 @@ const ASSISTANT = { name: 'Agent' }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-/** The command that starts the MCP server for this page (other origins must be allowed). */
-const MCP_COMMAND = `claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live${
-  LOCAL_HOSTS.has(location.hostname) ? '' : ` --allow-origin ${location.origin}`
-}`
+/** Localhost pages may connect without --allow-origin; any other origin must be allowed. */
+const LOCAL_PAGE = LOCAL_HOSTS.has(location.hostname)
 
 const AGENT_LABELS = {
   off: 'Connect agent',
-  connecting: 'Agent: waiting for server…',
+  connecting: 'Agent: waiting…',
   connected: 'Agent connected',
   closed: 'Agent disconnected',
 } as const
@@ -101,7 +100,7 @@ export function App() {
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
   const [pasting, setPasting] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const active = editor.activeArtboardId
   const activeArtboard = artboards.find((artboard) => artboard.id === active)
   const previewArtboard = artboards.find((artboard) => artboard.id === preview)
@@ -113,10 +112,9 @@ export function App() {
     requestAnimationFrame(() => editor.selectArtboard(id))
   }
 
-  const copyCommand = async () => {
-    await navigator.clipboard.writeText(MCP_COMMAND)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  const connectAgent = () => {
+    setLive(true)
+    setConnecting(true)
   }
 
   const exportActive = async () => {
@@ -140,8 +138,8 @@ export function App() {
             aria-pressed={live}
             className="demo-agent"
             data-status={agent.status}
-            onClick={() => setLive((current) => !current)}
-            title="Connects to the canvas4agents MCP server (--live) on ws://localhost:4747"
+            onClick={connectAgent}
+            title="Connect Claude, OpenCode, Codex, Cursor, ChatGPT or any MCP client"
             type="button"
           >
             {AGENT_LABELS[agent.status]}
@@ -159,14 +157,14 @@ export function App() {
             Export HTML{activeArtboard ? ` · ${activeArtboard.name}` : ''}
           </button>
         </header>
-        {live && agent.status !== 'connected' ? (
+        {live && agent.status !== 'connected' && !connecting ? (
           <div className="demo-banner">
-            <span>
-              Waiting for your agent. Add the MCP server, then ask it to edit an artboard:
-            </span>
-            <code>{MCP_COMMAND}</code>
-            <button onClick={() => void copyCommand()} type="button">
-              {copied ? 'Copied' : 'Copy'}
+            <span>Waiting for your agent on ws://localhost:4747.</span>
+            <button onClick={() => setConnecting(true)} type="button">
+              Setup instructions
+            </button>
+            <button onClick={() => setLive(false)} type="button">
+              Stop
             </button>
           </div>
         ) : null}
@@ -250,6 +248,13 @@ export function App() {
           ) : null}
         </main>
         <PasteDialog onAdd={addArtboard} onClose={() => setPasting(false)} open={pasting} />
+        <ConnectDialog
+          local={LOCAL_PAGE}
+          onClose={() => setConnecting(false)}
+          open={connecting}
+          origin={location.origin}
+          status={agent.status}
+        />
       </div>
     </CanvasHostProvider>
   )

@@ -151,9 +151,11 @@ morning'"_. The agent describes the artboard, sends
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
 is refused with a `conflict` and the agent reads it again.
 
-The [online demo](https://canvas4agents.ocabral.dev/) connects too: it shows the
-command with `--allow-origin https://canvas4agents.ocabral.dev`, because only `localhost` pages may
-connect by default. Your browser may ask once to allow the page to reach your local network.
+The [online demo](https://canvas4agents.ocabral.dev/) connects too: **Connect agent** asks which
+client you use (Claude Code, Claude Desktop, OpenCode, Codex, Cursor, VS Code, Antigravity, Gemini
+CLI, Windsurf, ChatGPT or any other) and shows its exact setup, with
+`--allow-origin https://canvas4agents.ocabral.dev`, because only `localhost` pages may connect by
+default. Your browser may ask once to allow the page to reach your local network.
 
 In your own app, connect the editor with one hook:
 

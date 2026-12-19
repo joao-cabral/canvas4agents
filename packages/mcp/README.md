@@ -24,7 +24,17 @@ Other clients with a JSON config:
 }
 ```
 
-Run `npx -y @canvas4agents/mcp --help` for all options (`--port`, `--allow-origin`, `--http`).
+Run `npx -y @canvas4agents/mcp --help` for all options (`--port`, `--allow-origin`, `--http`,
+`--allow-host`).
+
+Clients that only reach servers on the internet (ChatGPT) need a tunnel: serve over HTTP and accept
+the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
+
+```sh
+npx -y cloudflared tunnel --url http://localhost:3333
+npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
+# then add https://<tunnel host>/mcp as a custom MCP server
+```
 
 Tools: `list_documents`, `read_document`, `describe_document`, `apply_operations` (needs
 `baseVersion`; all or nothing) and, in live mode, `capture`, `list_comments` and `reply_comment`.

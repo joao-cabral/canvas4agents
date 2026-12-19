@@ -3,6 +3,23 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.5
+
+Sketch on an artboard, and the agent reads the sketch.
+
+- `canvas4agents/react`: a pen tool (`'draw'` in `CanvasTool`, key P, toolbar button with 3 colors
+  and 2 widths). Strokes follow pen pressure, are smoothed and simplified, and keep their width on
+  screen at any zoom; the artboard drawn on stays awake while the pen is on. Each stroke is one
+  undo step. `useCanvasEditor({ drawing: false })` hides it. Exports `DrawLayer`, `sketchStroke`,
+  `SKETCH_COLORS`, `SKETCH_SIZES` and their types; `PenIcon`.
+- Saved in the artboard's HTML as the last child of `<body>`: `<svg data-component="sketch">`,
+  absolutely positioned, `viewBox` in page px (paths at the page's own coordinates), one filled
+  path per stroke; one sketch per drawing session. New bridge command `appendSketchStroke`
+  (validated path, color and box; refused on locked pages).
+- `canvas4agents/agent`: `describe` shows a sketch in one line (`svg sketch: 3 strokes, box
+  120,340 400×200`); the tool descriptions tell the agent to read a sketch as instructions on the
+  elements under it and remove it once done.
+
 ## 0.3.0-alpha.4
 
 The agent follows the project's design brief.

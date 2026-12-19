@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { ArtboardRect } from '../../protocol.js'
 import { CommentComposer, CommentThread, CommentToolSlot } from '../comments/comments.js'
+import { DrawLayer, PenOptions } from '../draw/draw-tool.js'
 import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
 import { useDismissOnCanvasFocus } from '../frame/dismiss-on-canvas-focus.js'
@@ -21,6 +22,7 @@ import {
   HandIcon,
   MinusIcon,
   MonitorIcon,
+  PenIcon,
   PhoneIcon,
   PlayIcon,
   PlusIcon,
@@ -183,6 +185,7 @@ export function ArtboardCanvas({
     panMode,
     commentMode,
     insertMode,
+    drawMode,
     canvasRef: viewportBox,
     rootRef: root,
     handles,
@@ -480,6 +483,7 @@ export function ArtboardCanvas({
           threadComment?.artboardId,
           settingsOpen ? editor.activeArtboardId : undefined,
           awake,
+          editor.sketchArtboard,
         ].filter((id): id is string => Boolean(id)),
       ),
     [
@@ -490,6 +494,7 @@ export function ArtboardCanvas({
       settingsOpen,
       editor.activeArtboardId,
       awake,
+      editor.sketchArtboard,
     ],
   )
   /**
@@ -693,7 +698,7 @@ export function ArtboardCanvas({
                 const selectedHere =
                   selection?.artboardId === artboard.id ? selection.node : undefined
                 const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
-                const tools = !panMode && !commentMode && !insertMode
+                const tools = !panMode && !commentMode && !insertMode && !drawMode
                 return (
                   <ArtboardFrame
                     actions={
@@ -814,6 +819,7 @@ export function ArtboardCanvas({
           ) : (
             <p className="c4a-empty">{t.empty}</p>
           )}
+          {drawMode ? <DrawLayer editor={editor} /> : null}
           {panMode || panning ? (
             // Drag layer: covers the artboards so the iframes do not swallow the gesture.
             <div
@@ -942,6 +948,21 @@ export function ArtboardCanvas({
             >
               <HandIcon />
             </button>
+            {editor.drawAvailable ? (
+              <button
+                aria-label={t.drawTool}
+                aria-pressed={drawMode}
+                className="c4a-tool"
+                onClick={() => editor.setTool(editor.tool === 'draw' ? 'select' : 'draw')}
+                title={t.drawTool}
+                type="button"
+              >
+                <PenIcon />
+              </button>
+            ) : null}
+            {drawMode ? (
+              <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
+            ) : null}
             {editable && toolbarInsertables.length ? (
               <>
                 <span className="c4a-toolbar-separator" />

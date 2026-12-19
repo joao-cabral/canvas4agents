@@ -49,7 +49,10 @@ your app.
 ## React
 
 `canvas4agents/react` (React 19, optional peer) gives a canvas of artboards with pan, zoom and
-sleeping stills, selection with a bubble, an inspector, layers, comments and a preview mode.
+sleeping stills, selection with a bubble, an inspector, layers, comments, a pen to sketch on an
+artboard (P) and a preview mode. A sketch is saved in the artboard as an
+`<svg data-component="sketch">`, so the agent reads it with its usual tools as instructions on what
+lies under it; `useCanvasEditor({ drawing: false })` hides the pen.
 
 ```tsx
 import {

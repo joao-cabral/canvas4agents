@@ -29,6 +29,7 @@ export const PointerIcon = icon(<path d="M5 3l14 7-6 2-2 6z" />)
 export const HandIcon = icon(
   <path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5v-1a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0v7m0-3.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1.5a7 7 0 0 1-5.6-2.8L3.6 15a1.6 1.6 0 0 1 2.4-2.1L8 15" />,
 )
+export const PenIcon = icon(<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />)
 export const TextIcon = icon(<path d="M5 6V4h14v2M12 4v16M9 20h6" />)
 export const ButtonIcon = icon(
   <>

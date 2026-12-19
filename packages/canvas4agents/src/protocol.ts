@@ -318,6 +318,19 @@ export type ArtboardCommand =
       targetId?: string
       position?: ArtboardDropPosition
     }
+  /**
+   * A free-hand stroke over the page, in page px: `path` is its filled outline (`M`, `L`, `Q`,
+   * `A`, `Z` only), `box` its bounds and `color` a hex color (or `currentColor`). It goes into the
+   * last `<svg data-component="sketch">` directly under `<body>`, which grows to hold it, or into
+   * a new one (none yet, or `newSketch`). One answer with HTML, so one undo step per stroke.
+   */
+  | {
+      type: 'appendSketchStroke'
+      path: string
+      box: ArtboardRect
+      color: string
+      newSketch?: boolean
+    }
 
 /** Element found by path (`locate`). */
 export type ArtboardLocated = { tag: string; rect: ArtboardRect }

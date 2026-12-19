@@ -47,6 +47,15 @@ export {
   MAX_COMMENT_LENGTH,
   useLocalComments,
 } from './comments/comments.js'
+export { DrawLayer, PenOptions } from './draw/draw-tool.js'
+export {
+  type CanvasPen,
+  SKETCH_COLORS,
+  SKETCH_SIZES,
+  type SketchColor,
+  type SketchSize,
+  sketchStroke,
+} from './draw/ink.js'
 export {
   type CanvasDocumentEntry,
   type CanvasDocuments,
@@ -61,6 +70,7 @@ export {
   type CanvasEditorOptions,
   type CanvasKeyInput,
   type CanvasSelection,
+  type CanvasSketchStroke,
   type CanvasTool,
   useCanvasEditor,
 } from './editor/use-canvas-editor.js'

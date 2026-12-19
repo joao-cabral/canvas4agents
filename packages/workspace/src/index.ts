@@ -4,6 +4,8 @@
  * ("Keep this") and an index for pickers. A {@link Project} is a `CollectionStore` and each file a
  * `DocumentStore`, so the agent contract of `canvas4agents/agent` works on them directly.
  */
+
+export { ACTIVITY_PING_MS, serveActivity } from './activity-stream.js'
 export {
   type Artboard,
   type ArtboardInput,

@@ -1907,3 +1907,374 @@
   font-size: 12px;
   line-height: 1.4;
 }
+
+/* ——— Agent presence (AgentPresenceLayer) ———
+   Fitted over the canvas viewport each frame; never takes the pointer, except the pill's Stop. */
+.c4a-presence {
+  --c4a-presence-accent: var(--c4a-accent);
+  --c4a-presence-accent-2: var(--c4a-avatar);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 16;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* Placeholders cover the empty canvas's hint. */
+.c4a-viewport[data-c4a-drafting] > .c4a-empty {
+  visibility: hidden;
+}
+
+/* Placeholders of artboards the agent is writing, under the glow and cursor. Each box sits at its
+   artboard's screen rect; the page inside is laid out at the artboard's size and scaled by the
+   zoom, like the canvas's own pages. */
+.c4a-presence-drafts {
+  position: absolute;
+  inset: 0;
+}
+.c4a-draft {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+.c4a-draft-header {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  max-width: 100%;
+  padding: 0 4px 10px;
+  overflow: hidden;
+  color: var(--c4a-fg-muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.c4a-draft-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c4a-presence-accent) 55%, transparent),
+    var(--c4a-shadow);
+  transform-origin: top left;
+}
+.c4a-draft-page iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+  visibility: hidden;
+}
+.c4a-draft-page iframe[data-front] {
+  visibility: visible;
+}
+.c4a-draft-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 72px 80px;
+  background: #ffffff;
+}
+.c4a-draft-skeleton[data-gone] {
+  display: none;
+}
+.c4a-draft-skeleton i {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background: #ececf1;
+}
+/* A light band sweeps over the page while the agent writes it. */
+.c4a-draft-page[data-writing]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    100deg,
+    rgb(255 255 255 / 0) 30%,
+    color-mix(in srgb, var(--c4a-presence-accent) 10%, transparent) 45%,
+    rgb(255 255 255 / 0.45) 50%,
+    color-mix(in srgb, var(--c4a-presence-accent) 10%, transparent) 55%,
+    rgb(255 255 255 / 0) 70%
+  );
+  background-size: 250% 100%;
+  animation: c4a-presence-shimmer 1.6s linear infinite;
+}
+@keyframes c4a-presence-shimmer {
+  from {
+    background-position: 125% 0;
+  }
+  to {
+    background-position: -125% 0;
+  }
+}
+/* A draft that ended without its artboard: the box says why before it goes. */
+.c4a-draft[data-failed] .c4a-draft-page {
+  box-shadow:
+    0 0 0 1px var(--c4a-danger),
+    var(--c4a-shadow);
+  opacity: 0.6;
+}
+.c4a-draft-failure {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 32px);
+  padding: 6px 12px;
+  border: 1px solid var(--c4a-danger);
+  border-radius: 999px;
+  background: var(--c4a-surface);
+  box-shadow: var(--c4a-shadow);
+  color: var(--c4a-fg);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+}
+
+/* A soft rim along the inner edges, breathing while the agent works. */
+.c4a-presence-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.c4a-presence-glow[data-on] {
+  opacity: 1;
+}
+.c4a-presence-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  background: linear-gradient(
+    135deg,
+    var(--c4a-presence-accent),
+    var(--c4a-presence-accent-2) 45%,
+    var(--c4a-presence-accent) 75%,
+    var(--c4a-presence-accent-2)
+  );
+  opacity: 0.7;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.c4a-presence-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 28px 2px color-mix(in srgb, var(--c4a-presence-accent) 32%, transparent),
+    inset 0 0 90px 12px color-mix(in srgb, var(--c4a-presence-accent-2) 20%, transparent);
+  animation: c4a-presence-breathe 2.8s ease-in-out infinite;
+}
+@keyframes c4a-presence-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The cursor: an arrow and a label in screen px (follows pan and zoom at a fixed size). */
+.c4a-presence-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  will-change: transform;
+}
+.c4a-presence-cursor[data-visible] {
+  opacity: 1;
+}
+.c4a-presence-arrow {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+  transform-origin: 1px 1px;
+}
+.c4a-presence-arrow path {
+  fill: var(--c4a-presence-accent);
+  stroke: #ffffff;
+}
+.c4a-presence-ripple {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--c4a-presence-accent);
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+.c4a-presence-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  margin: 2px 0 0 12px;
+  padding: 2px 6px;
+  border-radius: var(--c4a-radius-sm);
+  background: var(--c4a-presence-accent);
+  color: var(--c4a-accent-fg);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.c4a-presence-label > svg {
+  flex: none;
+}
+.c4a-presence-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Around the element an edit landed on. */
+.c4a-presence-ring {
+  position: absolute;
+  border: 2px solid var(--c4a-presence-accent);
+  border-radius: var(--c4a-radius-sm);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c4a-presence-accent) 22%, transparent);
+  opacity: 0;
+}
+
+/* Bottom center, above the canvas toolbar. */
+.c4a-presence-pill {
+  position: absolute;
+  bottom: 68px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(440px, calc(100% - 32px));
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--c4a-presence-accent) 45%, transparent);
+  border-radius: 999px;
+  background: var(--c4a-surface);
+  box-shadow:
+    var(--c4a-shadow),
+    0 0 18px color-mix(in srgb, var(--c4a-presence-accent) 18%, transparent);
+  color: var(--c4a-fg);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
+}
+.c4a-presence-pill[data-on] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.c4a-presence-pill-icon {
+  display: inline-flex;
+  color: var(--c4a-presence-accent);
+  animation: c4a-presence-twinkle 1.6s ease-in-out infinite;
+}
+@keyframes c4a-presence-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1) rotate(20deg);
+  }
+}
+.c4a-presence-pill-text {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 4px;
+}
+.c4a-presence-pill-text strong {
+  font-weight: 500;
+}
+.c4a-presence-pill-detail {
+  overflow: hidden;
+  color: var(--c4a-fg-muted);
+  text-overflow: ellipsis;
+}
+.c4a-presence-pill-detail::before {
+  content: "\00b7";
+  margin-right: 6px;
+}
+.c4a-presence-stop {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--c4a-border);
+  border-radius: 999px;
+  background: var(--c4a-surface-sunken);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.c4a-presence-stop:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.c4a-presence-stop:hover:not(:disabled) {
+  background: var(--c4a-hover);
+}
+.c4a-presence-stop:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-presence-pill:not([data-on]) .c4a-presence-stop {
+  pointer-events: none;
+}
+.c4a-presence-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c4a-presence-glow,
+  .c4a-presence-cursor,
+  .c4a-presence-pill {
+    transition: none;
+  }
+  .c4a-presence-glow::after {
+    animation: none;
+    opacity: 0.8;
+  }
+  .c4a-presence-pill-icon {
+    animation: none;
+    opacity: 1;
+  }
+  .c4a-draft-page[data-writing]::after {
+    animation: none;
+    background: color-mix(in srgb, var(--c4a-presence-accent) 6%, transparent);
+  }
+}

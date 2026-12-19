@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { type ActivityState, EMPTY_ACTIVITY, reduceActivity } from '../../agent/activity.js'
 import {
   connectLiveSession,
   type LiveCapture,
@@ -35,6 +36,11 @@ export type AgentSessionOptions = {
 
 export type AgentSession = {
   status: LiveStatus | 'off'
+  /**
+   * What the agent is doing, as the server streams it: pass it to `AgentPresenceLayer` to show the
+   * agent's cursor, its status and the artboards it is writing.
+   */
+  activity: ActivityState
   /** Why the agent server refused the editor (another protocol version), if it did. */
   error?: string
 }
@@ -69,6 +75,7 @@ export function useAgentSession({
   const sessionRef = useRef<LiveSession | undefined>(undefined)
   const [status, setStatus] = useState<LiveStatus | 'off'>('off')
   const [error, setError] = useState<string>()
+  const [activity, dispatch] = useReducer(reduceActivity, EMPTY_ACTIVITY)
   const hasComments = Boolean(comments)
 
   useEffect(() => {
@@ -222,6 +229,7 @@ export function useAgentSession({
       source,
       onStatus: setStatus,
       onError: setError,
+      onActivity: dispatch,
     })
     sessionRef.current = session
     setStatus(session.status)
@@ -253,5 +261,5 @@ export function useAgentSession({
     sessionRef.current?.publish()
   }, [revision, artboards, commentList])
 
-  return error ? { status, error } : { status }
+  return error ? { status, activity, error } : { status, activity }
 }

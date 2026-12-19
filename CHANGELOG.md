@@ -3,6 +3,31 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace` and `@canvas4agents/mcp`) are released
 together with the same version.
 
+## 0.3.0-alpha.1
+
+The agent shows up in the editor: a cursor on the element each tool works on, a status pill with
+Stop while its turn runs, and placeholders for the artboards it is still writing.
+
+- `canvas4agents/agent`: `ActivityHub` (events with a short replay, turn status by session,
+  `setStopper`, `subscribe`/`subscribeAll`), `DraftTracker` (a create call's streamed input,
+  parsed into names, widths and HTML so far, until it created its artboards or failed), `sse()`,
+  and for editors `ActivityState`, `EMPTY_ACTIVITY`, `reduceActivity`, `parseActivityMessage`.
+- Live protocol: the server may send `activity` messages (editors that do not show them ignore
+  them; same protocol version). `connectLiveSession({ onActivity })`.
+- `@canvas4agents/mcp`: the live hub has an `activity` hub, forwards it to every editor (an editor
+  that connects in the middle of a turn gets the status and current drafts), and each tool call
+  publishes its start and end events there. Options `activity` and `projectKey`.
+- `@canvas4agents/workspace`: `serveActivity` streams a project's activity as server-sent events.
+- `canvas4agents/react`: `AgentPresenceLayer({ editor, activity, file, onOtherFile, onStop,
+  submittedAt, agentName })`, drawn over `ArtboardCanvas` through the camera: the agent's cursor
+  glides to the element of each call (the artboard when it sleeps), a status pill with Stop, a
+  glow while the turn runs, draft placeholders after the rightmost artboard with the HTML written
+  so far, and the camera pans to the target only while the user is idle. Respects reduced motion.
+  `useActivityStream(url)` (server-sent events), `useActivityState()`, and
+  `useAgentSession(...).activity`. Texts in the `presence` copy (en, pt, es); colors from
+  `--c4a-presence-accent`.
+- The online demo shows the agent in live mode.
+
 ## 0.3.0-alpha.0
 
 The canvas tools are a portable contract, and the MCP server serves them under new names.

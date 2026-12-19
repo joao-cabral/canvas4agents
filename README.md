@@ -201,6 +201,24 @@ in collections (canvas files, page sets) and shows one at a time, pass the one i
 `landing:<id>`. Collections are also a store interface (`CollectionStore`, with
 `qualifyId`, `splitId` and `createMemoryCollections` in `canvas4agents/agent`).
 
+To show what the agent is doing (its cursor on the element a tool works on, a status pill with
+Stop while its turn runs, placeholders for the artboards it is still writing), put the presence
+layer next to the canvas:
+
+```tsx
+import { AgentPresenceLayer, ArtboardCanvas, useActivityStream } from 'canvas4agents/react'
+
+;<div style={{ position: 'relative' }}>
+  <ArtboardCanvas editor={editor} />
+  <AgentPresenceLayer activity={agent.activity} editor={editor} />
+</div>
+```
+
+`agent.activity` comes over the live session; a server of your own can stream it as server-sent
+events instead (`serveActivity` in `@canvas4agents/workspace`, read with
+`useActivityStream(url)`), and feed it from `ActivityHub` and `DraftTracker` in
+`canvas4agents/agent`.
+
 The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`
 gives their names, descriptions, JSON schemas and handlers, to register in any agent host (an SDK's
 tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`

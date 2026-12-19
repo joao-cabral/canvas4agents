@@ -1,3 +1,4 @@
+import type { ActivityMessage } from './activity.js'
 import type { EditedBy } from './store.js'
 
 /**
@@ -9,7 +10,8 @@ import type { EditedBy } from './store.js'
  *
  * Messages are JSON. Editor → server: `hello`, `documents`, `comments`, `focus`, `reply`.
  * Server → editor: `write`, `capture`, `replyComment` (each with a `requestId` the `reply`
- * echoes) and `error` (then the server closes the connection).
+ * echoes), `activity` (what the agent is doing, for the editor to show; editors that do not show
+ * it ignore it) and `error` (then the server closes the connection).
  *
  * Version 2 adds collections: a document may belong to one (`collection`, such as a canvas file),
  * and an editor says which one it shows (`shown`). A server on version 2 accepts version 1
@@ -106,6 +108,9 @@ export type LiveServerMessage =
     }
   | { type: 'replyComment'; requestId: number; commentId: string; body: string }
 
+/** What the agent is doing (an event, the turn status, a draft), for the editor to show. */
+export type LiveServerActivity = { type: 'activity'; activity: ActivityMessage }
+
 /** The server refuses the editor (an unknown protocol); the connection closes after it. */
 export type LiveServerError = { type: 'error'; code: 'protocol' | string; message: string }
 
@@ -145,6 +150,8 @@ export type LiveSessionOptions = {
   onStatus?: (status: LiveStatus) => void
   /** The server refused the editor (another protocol version): the session stops retrying. */
   onError?: (message: string) => void
+  /** What the agent is doing, as the server streams it (`reduceActivity` keeps a state of it). */
+  onActivity?: (message: ActivityMessage) => void
   /** WebSocket constructor; defaults to the global one (browsers, Workers, Node 22+). */
   WebSocket?: new (
     url: string,
@@ -291,10 +298,16 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     })
     current.addEventListener('message', (event) => {
       if (socket !== current || typeof event.data !== 'string') return
-      let message: LiveServerMessage | LiveServerError
+      let message: LiveServerMessage | LiveServerError | LiveServerActivity
       try {
-        message = JSON.parse(event.data) as LiveServerMessage | LiveServerError
+        message = JSON.parse(event.data) as LiveServerMessage | LiveServerError | LiveServerActivity
       } catch {
+        return
+      }
+      if (message?.type === 'activity') {
+        if (message.activity && typeof message.activity === 'object') {
+          options.onActivity?.(message.activity)
+        }
         return
       }
       if (message?.type === 'error') {

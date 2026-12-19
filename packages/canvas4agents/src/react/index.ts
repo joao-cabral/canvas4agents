@@ -123,6 +123,15 @@ export {
   type PopoverProps,
   usePopover,
 } from './popover.js'
+export {
+  AgentPresenceLayer,
+  type AgentPresenceLayerProps,
+} from './presence/agent-presence-layer.js'
+export {
+  ACTIVITY_EVENT_TYPES,
+  useActivityState,
+  useActivityStream,
+} from './presence/use-activity-stream.js'
 export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
 export {
   type BubbleKind,

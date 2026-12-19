@@ -1,6 +1,6 @@
 name: Demo
 
-# Publishes examples/react to GitHub Pages on every push to main.
+# Publishes examples/studio (the online demo) to GitHub Pages on every push to main.
 on:
   push:
     branches: [main]
@@ -32,6 +32,6 @@ jobs:
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: examples/react/dist
+          path: examples/studio/dist
       - id: deployment
         uses: actions/deploy-pages@v5

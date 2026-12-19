@@ -147,7 +147,7 @@ selector-based operations and version checks, so the agent changes only what it 
 never wipes an edit made by hand.
 
 ```sh
-# Artboards open in the browser editor (the React example with ?live=1, or your app with useAgentSession)
+# Artboards open in the browser editor (the online demo or examples/studio with ?live=1, or your app with useAgentSession)
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
 
 # A project's canvas files on disk (.canvas4agents/ in the current folder), shown live when the editor is open
@@ -188,7 +188,8 @@ morning'"_. The agent describes the artboard, sends
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
 is refused with a `conflict` and the agent reads it again.
 
-The [online demo](https://canvas4agents.ocabral.dev/) connects too: **Connect agent** asks which
+The [online demo](https://canvas4agents.ocabral.dev/) is the Studio on a project kept in the page
+(`examples/studio`), and connects too: **Connect agent** asks which
 client you use (Claude Code, Claude Desktop, OpenCode, Codex, Cursor, VS Code, Antigravity, Gemini
 CLI, Windsurf, ChatGPT or any other) and shows its exact setup, with
 `--allow-origin https://canvas4agents.ocabral.dev`, because only `localhost` pages may connect by
@@ -325,8 +326,8 @@ it what the person picks (an element, an artboard, a kept proposal) as notes for
 ```sh
 npm install
 npm run dev # opens examples/basic
-npm run dev:react # opens examples/react (add ?live=1 to connect an agent)
-npx vite examples/studio # the Studio on an in-memory project
+npm run dev:react # opens examples/react: the canvas in your own app (add ?live=1 to connect an agent)
+npm run dev:studio # opens examples/studio, the online demo (add ?live=1 to connect an agent)
 npm run build && node examples/agent-client/client.mjs edit --live # a test MCP client
 npm run check # typecheck, lint, tests and build, as in CI
 ```

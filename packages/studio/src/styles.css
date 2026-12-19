@@ -6,7 +6,10 @@
 
 .c4a-studio {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   font-family: var(--c4a-font, ui-sans-serif, system-ui, sans-serif);
   font-size: 13px;

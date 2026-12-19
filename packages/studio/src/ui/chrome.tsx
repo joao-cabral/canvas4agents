@@ -104,10 +104,14 @@ export function EmptyPill({
       role="toolbar"
     >
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
-      {SEPARATOR}
-      <span className="c4a-studio-pill-text">
-        <AgentBadge folder={folder} status={status} />
-      </span>
+      {status === 'off' ? null : (
+        <>
+          {SEPARATOR}
+          <span className="c4a-studio-pill-text">
+            <AgentBadge folder={folder} status={status} />
+          </span>
+        </>
+      )}
       {switchers.artboards.onCreate ? (
         <>
           {SEPARATOR}
@@ -213,10 +217,14 @@ export function ActionsPill({
           {SEPARATOR}
         </>
       ) : null}
-      <span className="c4a-studio-pill-text">
-        <AgentBadge compact folder={folder} status={status} />
-      </span>
-      {SEPARATOR}
+      {status === 'off' ? null : (
+        <>
+          <span className="c4a-studio-pill-text">
+            <AgentBadge compact folder={folder} status={status} />
+          </span>
+          {SEPARATOR}
+        </>
+      )}
       <button
         aria-label="Export HTML"
         className="c4a-tool"

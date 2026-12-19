@@ -3,6 +3,19 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.6
+
+The online demo is the Studio.
+
+- `@canvas4agents/studio`: `StudioApp` props `canvasHost` (images, links, fonts, color picker for
+  the canvas) and `onViewChange` (`StudioView`: the project, file and artboard shown and the agent
+  session's status, for the page around the Studio). The Studio fills its container in a flex
+  layout, and hides the agent badge when it has no live session to show.
+- The online demo (`examples/studio`, `npm run dev:studio`, `build:demo`) is the Studio on a
+  project kept in the page, with two files ("Main" with the samples, "Proposals" with a group),
+  Paste HTML, the agent setup dialog and `?live=1`. `examples/react` stays as the example of the
+  canvas in your own app.
+
 ## 0.3.0-alpha.5
 
 Sketch on an artboard, and the agent reads the sketch.

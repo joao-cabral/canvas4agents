@@ -8,7 +8,8 @@ and the React components (`canvas4agents/react`) are here. So are the agent cont
 
 - Edit AI-generated HTML safely: every artboard runs in an isolated, sandboxed iframe.
 - Agents edit without wiping your hand edits: selector-based operations with version checks.
-- Lightweight: artboards out of view sleep as thumbnails.
+- Lightweight: artboards out of view sleep as stills. 24 artboards zoomed out take 191 MB instead
+  of 455 MB in Chrome (−58%, [benchmark](bench/README.md)).
 - Works with any agent: one contract over a JS API, MCP and HTTP.
 
 **[canvas4agents.dev](https://canvas4agents.dev/)** · **[Try it in your browser →](https://canvas4agents.dev/demo/)**

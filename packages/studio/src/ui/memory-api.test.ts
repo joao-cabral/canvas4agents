@@ -119,7 +119,7 @@ describe('memoryStudioApi', () => {
                 {
                   id: 'buttons',
                   name: 'Buttons',
-                  html: '<body><button data-component="Button" class="btn">Go</button></body>',
+                  html: '<head><style>.btn{color:red}</style></head><body><button data-component="Button" class="btn">Go</button></body>',
                 },
               ],
             },
@@ -141,5 +141,6 @@ describe('memoryStudioApi', () => {
         ],
       },
     ])
+    expect(answer.styles).toEqual({ buttons: '<style>.btn{color:red}</style>' })
   })
 })

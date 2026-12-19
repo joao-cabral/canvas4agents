@@ -2,7 +2,13 @@
 // Same rules as the server: versions are content hashes, a save from a stale version is a
 // conflict, "Keep this" puts the other proposals in a trash that Undo empties back.
 import { DEFAULT_MAX_INSERT_HTML } from 'canvas4agents'
-import { contentVersion, DEFAULT_COMPONENTS_COLLECTION, readComponents } from 'canvas4agents/agent'
+import {
+  artboardStyles,
+  contentVersion,
+  DEFAULT_COMPONENTS_COLLECTION,
+  readComponents,
+} from 'canvas4agents/agent'
+import type { CanvasComment } from 'canvas4agents/react'
 import type {
   StudioApi,
   StudioArtboard,
@@ -28,7 +34,12 @@ export type MemoryStudioOptions = {
     key?: string
     name: string
     directory?: string
-    files: readonly { name: string; artboards: readonly MemoryArtboardInput[] }[]
+    files: readonly {
+      name: string
+      artboards: readonly MemoryArtboardInput[]
+      /** Comments already pinned to the file's artboards. */
+      comments?: readonly CanvasComment[]
+    }[]
   }[]
 }
 
@@ -125,6 +136,7 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
           ...(artboard.width ? { width: artboard.width } : {}),
         })),
       )
+      if (file.comments) entry.comments = structuredClone([...file.comments])
       project.files.push(entry)
     }
     project.open = project.files[0]?.slug ?? ''
@@ -335,7 +347,15 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
         name: component.name,
         variants: component.variants.map((variant) => ({ ...variant })),
       }))
-      return { file: file ? fileView(file) : null, limit: DEFAULT_MAX_INSERT_HTML, components }
+      const styles = Object.fromEntries(
+        (file?.artboards ?? []).map((artboard) => [artboard.id, artboardStyles(artboard.html)]),
+      )
+      return {
+        file: file ? fileView(file) : null,
+        limit: DEFAULT_MAX_INSERT_HTML,
+        components,
+        styles,
+      }
     },
   }
 }

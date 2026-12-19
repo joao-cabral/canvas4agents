@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { describe as outline } from '../../agent/describe.js'
 import { DEFAULT_MAX_INSERT_HTML as MAX_INSERT_HTML } from '../../protocol.js'
 import { KIND_ATTRIBUTE, LIBRARY, LIBRARY_GROUPS, searchLibrary, TOOLBAR_KINDS } from './library.js'
+import { projectInsertables } from './library-insertables.js'
 
 const VOID = new Set([
   'img',
@@ -85,5 +86,32 @@ describe('searchLibrary', () => {
     expect(searchLibrary('PAGE BLOCKS').every((item) => item.group === 'Page blocks')).toBeTruthy()
     expect(searchLibrary('  ').length).toBe(LIBRARY.length)
     expect(searchLibrary('nothing like this')).toEqual([])
+  })
+})
+
+describe('projectInsertables styles', () => {
+  it('gives each preview the style sheets of its artboard', () => {
+    const [entry, other] = projectInsertables(
+      [
+        {
+          name: 'Button',
+          variants: [
+            {
+              variant: 'default',
+              artboard: 'buttons',
+              html: '<button data-component="Button">Go</button>',
+            },
+            {
+              variant: 'ghost',
+              artboard: 'plain',
+              html: '<button data-component="Button">Go</button>',
+            },
+          ],
+        },
+      ],
+      { styles: { buttons: '<style>.btn{}</style>' } },
+    )
+    expect(entry?.preview).toEqual({ width: 480, styles: '<style>.btn{}</style>' })
+    expect(other?.preview).toEqual({ width: 480 })
   })
 })

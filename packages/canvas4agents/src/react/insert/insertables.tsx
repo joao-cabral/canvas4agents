@@ -30,9 +30,11 @@ export type CanvasInsertable = {
   /**
    * The Insert panel's preview tile. `width`: px the HTML renders at before it is scaled into the
    * tile (default 480). `sandbox` (default `true`): render it in a sandboxed frame; `false` renders
-   * it in a shadow root, cheaper, for HTML you wrote yourself.
+   * it in a shadow root, cheaper, for HTML you wrote yourself. `styles`: style sheets (`<style>`,
+   * `<link rel="stylesheet">`) the sandboxed frame loads first, such as the page's the HTML comes
+   * from.
    */
-  preview?: { width?: number; sandbox?: boolean }
+  preview?: { width?: number; sandbox?: boolean; styles?: string }
   /** Shown but cannot be inserted; the text says why (in the panel's status). */
   disabled?: string
 }

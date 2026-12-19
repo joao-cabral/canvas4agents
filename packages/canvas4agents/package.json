@@ -1,9 +1,9 @@
 {
   "name": "canvas4agents",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "The sandboxed canvas where AI agents and humans edit HTML together.",
   "license": "MIT",
-  "author": "João Cabral",
+  "author": "Jo\u00e3o Cabral",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
@@ -41,6 +41,10 @@
       "default": "./dist/react/index.js"
     },
     "./react/styles.css": "./dist/react/styles.css",
+    "./react/library": {
+      "types": "./dist/react/library/index.d.ts",
+      "default": "./dist/react/library/index.js"
+    },
     "./agent": {
       "types": "./dist/agent/index.d.ts",
       "default": "./dist/agent/index.js"

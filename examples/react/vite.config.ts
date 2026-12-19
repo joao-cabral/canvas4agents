@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: 'canvas4agents/react/styles.css', replacement: src('react/styles.css') },
+      { find: 'canvas4agents/react/library', replacement: src('react/library/index.ts') },
       { find: 'canvas4agents/react', replacement: src('react/index.ts') },
       { find: 'canvas4agents/agent', replacement: src('agent/index.ts') },
       { find: /^canvas4agents$/, replacement: src('index.ts') },

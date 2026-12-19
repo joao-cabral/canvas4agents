@@ -118,6 +118,20 @@ Tooltips and the color picker are on by default and set on the provider:
 Call `installTooltips(document)` once to give your own buttons the same tooltips (and pass
 `tooltips={false}` so the canvas's do not show twice).
 
+An Insert panel with 45 wireframe components (and your project's own) is a separate entry:
+
+```tsx
+import { InsertButton, InsertPanel, LIBRARY_INSERTABLES, useInsertPanel } from 'canvas4agents/react/library'
+
+const insert = useInsertPanel()
+const editor = useCanvasEditor({ artboards, copy, insertables: LIBRARY_INSERTABLES, keyHandlers: [insert.keyHandler] })
+
+<div style={{ position: 'relative' }}>
+  <ArtboardCanvas editor={editor} toolbarExtras={<InsertButton editor={editor} state={insert} />} />
+  <InsertPanel editor={editor} state={insert} />
+</div>
+```
+
 The icons (`PlusIcon`, `CloseIcon`…) and the menu parts (`Popover`, `MenuItem`, `MenuSeparator`,
 `MenuLabel`) are exported, so host menus match the canvas.
 

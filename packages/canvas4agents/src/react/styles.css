@@ -1758,3 +1758,152 @@
   background-size: var(--c4a-dot-size) var(--c4a-dot-size);
   background-position: var(--c4a-dot-x) var(--c4a-dot-y);
 }
+
+/* The Insert panel (canvas4agents/react/library), above the bottom toolbar. */
+.c4a-insert-panel {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  z-index: 17;
+  display: flex;
+  flex-direction: column;
+  width: min(584px, calc(100% - 32px));
+  max-height: min(520px, calc(100% - 160px));
+  overflow: hidden;
+  border: 1px solid var(--c4a-border);
+  border-radius: 12px;
+  background: var(--c4a-surface);
+  box-shadow: var(--c4a-shadow);
+  color: var(--c4a-fg);
+  transform: translateX(-50%);
+}
+/* While a component is dragged, the drop goes to the artboard under the panel. */
+.c4a-insert-panel[data-dragging] {
+  opacity: 0;
+  pointer-events: none;
+}
+.c4a-insert-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--c4a-border);
+}
+.c4a-insert-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--c4a-border);
+  border-radius: 7px;
+  outline: none;
+  background: var(--c4a-bg);
+  color: inherit;
+  font: inherit;
+}
+.c4a-insert-search:focus {
+  border-color: var(--c4a-accent);
+}
+.c4a-insert-chips {
+  display: flex;
+  gap: 4px;
+  margin: 0 -10px;
+  padding: 0 10px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.c4a-insert-chip {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--c4a-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4a-insert-chip:hover {
+  color: var(--c4a-fg);
+}
+.c4a-insert-chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--c4a-fg);
+  color: var(--c4a-bg);
+}
+.c4a-insert-chip:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-insert-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px 12px;
+  overflow: auto;
+}
+.c4a-insert-group h3 {
+  margin: 10px 2px 6px;
+  color: var(--c4a-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.c4a-insert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 6px;
+}
+.c4a-insert-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+}
+.c4a-insert-item:hover,
+.c4a-insert-item:focus-visible {
+  border-color: var(--c4a-border);
+  background: var(--c4a-hover);
+  outline: none;
+}
+.c4a-insert-item[aria-pressed="true"] {
+  border-color: var(--c4a-accent);
+}
+.c4a-insert-item[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.c4a-insert-preview {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--c4a-canvas);
+  pointer-events: none;
+}
+.c4a-insert-preview iframe {
+  display: block;
+}
+.c4a-insert-label {
+  padding: 0 2px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-insert-empty,
+.c4a-insert-note {
+  margin: 12px 2px;
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

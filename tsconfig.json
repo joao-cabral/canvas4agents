@@ -14,6 +14,7 @@
     "paths": {
       "canvas4agents": ["./packages/canvas4agents/src/index.ts"],
       "canvas4agents/react": ["./packages/canvas4agents/src/react/index.ts"],
+      "canvas4agents/react/library": ["./packages/canvas4agents/src/react/library/index.ts"],
       "canvas4agents/agent": ["./packages/canvas4agents/src/agent/index.ts"],
       "@canvas4agents/mcp": ["./packages/mcp/src/index.ts"]
     }

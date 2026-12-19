@@ -1,0 +1,71 @@
+/// <reference types="node" />
+/**
+ * The Studio's local server (Node): the app and its API on `127.0.0.1`, over the projects of a
+ * `Workspace` from `@canvas4agents/workspace`.
+ */
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { createStudioHandler, type StudioHandlerOptions } from './handler.js'
+
+export { BLANK_ARTBOARD, BLANK_ARTBOARD_HEIGHT } from '../api.js'
+export {
+  createStudioHandler,
+  STUDIO_APP_ROOT,
+  type StudioHandlerOptions,
+} from './handler.js'
+
+export type StudioServerOptions = Omit<StudioHandlerOptions, 'origin'> & {
+  /** Default 0: a free port. */
+  port?: number
+  /** Default `127.0.0.1`. The Studio has no login: keep it on this machine. */
+  host?: string
+  log?: (message: string) => void
+}
+
+export type StudioServer = {
+  /** `http://127.0.0.1:<port>/` */
+  readonly url: string
+  readonly port: number
+  readonly server: Server
+  /**
+   * Serves with new options from now on (a host that reloads its code keeps the port and the
+   * open pages).
+   */
+  setOptions(options: Omit<StudioHandlerOptions, 'origin'>): void
+  close(): Promise<void>
+}
+
+/** Starts the Studio server. */
+export async function startStudioServer(options: StudioServerOptions): Promise<StudioServer> {
+  const { port = 0, host = '127.0.0.1', log, ...rest } = options
+  let url = ''
+  let handle = createStudioHandler({ ...rest, origin: () => url })
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => void handle(req, res))
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, host, () => resolve())
+  })
+  const bound = (server.address() as AddressInfo).port
+  url = `http://${host.includes(':') ? `[${host}]` : host}:${bound}/`
+  log?.(`studio at ${url}`)
+  return {
+    url,
+    port: bound,
+    server,
+    setOptions(next) {
+      handle = createStudioHandler({ ...next, origin: () => url })
+    },
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections()
+        server.close(() => resolve())
+      }),
+  }
+}
+
+/** The Studio's address on a project (and one of its files, a slug) when given. */
+export function studioUrl(base: string, project?: string, file?: string): string {
+  if (!project) return base
+  const query = new URLSearchParams({ canvas: project, ...(file ? { file } : {}) })
+  return `${base}?${query}`
+}

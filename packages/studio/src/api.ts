@@ -1,0 +1,167 @@
+// What the Studio app asks of its backend: the projects and their canvas files, artboards with
+// versions, comments, "Keep this", components and the agent's activity. The Studio server
+// (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
+// (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
+import type { ActivityState } from 'canvas4agents/agent'
+
+/** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
+export type StudioArtboard = {
+  id: string
+  name: string
+  /** Variations made together share a group ("Keep this"). */
+  group?: string
+  /** Desktop width in px. */
+  width?: number
+  version: string
+  createdAt: number
+}
+
+/** A canvas file of a project. `key` is unique across projects; `slug` within its project. */
+export type StudioFile = {
+  key: string
+  slug: string
+  name: string
+}
+
+/** A project (a folder), with its files and the artboards of the file shown. */
+export type StudioProject = {
+  key: string
+  name: string
+  /** Where it lives, for people (a folder path); may be empty. */
+  directory: string
+  /** The file shown: the one asked for, else the one shown last, else the default. */
+  file: StudioFile
+  files: (StudioFile & { count: number })[]
+  artboards: StudioArtboard[]
+}
+
+export type StudioState = {
+  /** Port of the live hub on this machine, for `useAgentSession`; `null` without one. */
+  hubPort: number | null
+  hubError: string | null
+  /** Projects with artboards, and the one asked for even while it is empty. */
+  projects: StudioProject[]
+}
+
+export type StudioSaveResult =
+  | { status: 'ok'; version: string }
+  | { status: 'conflict'; version: string; html: string }
+  | { status: 'gone' }
+
+export type StudioKeepResult = {
+  kept: { id: string; name: string; group: string }
+  removed: { id: string; name: string }[]
+  /** Pass to {@link StudioApi.restoreProposals} to undo. */
+  trash: string
+}
+
+/** A component marked on the project's components file, as `projectInsertables` takes it. */
+export type StudioComponent = {
+  name: string
+  variants: { variant: string; artboard: string; html: string }[]
+}
+
+/**
+ * The Studio's backend. `project` is a project key and `file` a file key (unique across projects)
+ * unless the name says slug. Methods reject with an `Error` whose message the Studio shows.
+ */
+export interface StudioApi {
+  /** The projects; `project` and `file` (a slug) pick the one shown and its file. */
+  state(project?: string | null, file?: string | null): Promise<StudioState>
+
+  createFile(project: string, input: { name?: string; from?: string }): Promise<StudioFile>
+  renameFile(project: string, fileSlug: string, name: string): Promise<StudioFile>
+  deleteFile(project: string, fileSlug: string): Promise<void>
+  /** The file the Studio shows (the agent's default file). */
+  openFile(project: string, fileSlug: string): Promise<void>
+
+  /** HTML and version, or `undefined` when the artboard is gone. */
+  readArtboard(file: string, id: string): Promise<{ html: string; version: string } | undefined>
+  /**
+   * Saves when the artboard is still at `baseVersion` or at a version in `seen` (HTML this page
+   * already had), so a change made elsewhere is never overwritten unseen.
+   */
+  saveArtboard(
+    file: string,
+    id: string,
+    html: string,
+    baseVersion: string,
+    seen: readonly string[],
+  ): Promise<StudioSaveResult>
+  /** A copy of `from` (placed right after it), the given HTML, or a blank page. */
+  createArtboard(
+    file: string,
+    input: { name?: string; html?: string; from?: string },
+  ): Promise<StudioArtboard>
+  renameArtboard(file: string, id: string, name: string): Promise<StudioArtboard>
+  deleteArtboard(file: string, id: string): Promise<void>
+
+  /** Keeps one proposal; the rest of its group goes to the trash. */
+  keepProposal(file: string, id: string): Promise<StudioKeepResult>
+  /** Undo of a keep: the ids put back. */
+  restoreProposals(file: string, trash: string): Promise<{ restored: string[] }>
+
+  comments(file: string): Promise<unknown[]>
+  saveComments(file: string, comments: readonly unknown[]): Promise<void>
+
+  /** The components on the project's components file, and the largest HTML an insert may carry. */
+  components(
+    project: string,
+  ): Promise<{ file: StudioFile | null; limit: number; components: StudioComponent[] }>
+
+  /**
+   * The agent's activity on a project, as it changes; returns the unsubscribe. Optional: without
+   * it the Studio shows no presence (or the live session's, when connected).
+   */
+  activity?(project: string, listener: (state: ActivityState) => void): () => void
+  /** Stops the agent's running turn on a project; how many stopped. */
+  stop?(project: string): Promise<number>
+}
+
+/**
+ * Messages between the Studio and the app that embeds it (an agent's desktop window, an IDE
+ * panel). Out: what the person does that the agent should hear of. In: what the host asks.
+ */
+export type StudioOutMessage =
+  | { type: 'hello'; project?: string; file?: string }
+  | { type: 'files'; project: string; file: string }
+  | { type: 'typing'; on: boolean }
+  | { type: 'activity' }
+  | { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice'; [key: string]: unknown }
+
+export type StudioInMessage =
+  | { type: 'canvas'; project: string; file?: string }
+  | { type: 'submitted' }
+  | { type: 'zoom'; [key: string]: unknown }
+  | { type: 'view'; [key: string]: unknown }
+  | { type: 'panel'; [key: string]: unknown }
+
+/** How the Studio talks to the app around it; none in a plain browser tab. */
+export interface StudioHostAdapter {
+  /** Sends a message to the host; `false` when nobody got it. */
+  post(message: StudioOutMessage): boolean | Promise<boolean>
+  /** Messages from the host; returns the unsubscribe. */
+  onMessage?(listener: (message: StudioInMessage) => void): () => void
+}
+
+/** Largest artboard or comments body the server takes, in bytes. */
+export const STUDIO_DOCUMENT_LIMIT = 4 * 1024 * 1024
+/** Largest other request body, in bytes. */
+export const STUDIO_MESSAGE_LIMIT = 256 * 1024
+
+/** A new blank artboard's minimum height in px: one desktop screen, so it reads as a page. */
+export const BLANK_ARTBOARD_HEIGHT = 800
+
+/** The HTML of a new blank artboard. */
+export const BLANK_ARTBOARD = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body { box-sizing: border-box; min-height: ${BLANK_ARTBOARD_HEIGHT}px; margin: 0; padding: 48px; font-family: system-ui, sans-serif; }</style>
+</head>
+<body>
+<h1>Untitled</h1>
+</body>
+</html>
+`

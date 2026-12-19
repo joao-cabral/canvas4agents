@@ -1,7 +1,28 @@
 # Changelog
 
-The packages (`canvas4agents`, `@canvas4agents/workspace` and `@canvas4agents/mcp`) are released
-together with the same version.
+The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
+`@canvas4agents/mcp`) are released together with the same version.
+
+## 0.3.0-alpha.3
+
+The Studio: a whole editor for a project's canvas files with an agent, and its local server.
+
+- New package `@canvas4agents/studio`:
+  - `StudioApp` and `mountStudio(element, { api, host })`: project, file and artboard switchers
+    (new, rename, duplicate, delete), version-checked saves with polling, persistent comments,
+    "Keep this" with Undo in the status line, the project's components in the Insert panel, the
+    page view, the live session with the agent (`collection` = the file shown) and its presence.
+    The URL keeps `?canvas=<project>&file=<slug>`.
+  - `StudioApi`, the backend contract, with `httpStudioApi()` (the Studio server) and
+    `memoryStudioApi({ projects })` (a page without a server).
+  - `StudioHostAdapter`: an app that embeds the Studio gets what the person picks as notes for
+    its agent (`contextNote`), and can switch the project or file shown.
+  - `@canvas4agents/studio/server`: `startStudioServer({ workspace, hubPort, activity, drafts,
+    onMessage, routes })` and `createStudioHandler`, on `127.0.0.1`, refusing other host names
+    and writes from other sites; artboards are served as plain text.
+- `@canvas4agents/mcp`: `--studio [folder]` (a project, the live editor and the Studio;
+  `--studio-port`). Activity events carry the project's key.
+- `examples/studio` (in memory) and `examples/agent-client --studio`.
 
 ## 0.3.0-alpha.2
 

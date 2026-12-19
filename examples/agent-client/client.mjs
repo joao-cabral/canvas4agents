@@ -6,6 +6,7 @@
 //   node examples/agent-client/client.mjs conflict --live
 //   node examples/agent-client/client.mjs edit --dir ./pages
 //   node examples/agent-client/client.mjs edit --project ./my-app   # canvas files in .canvas4agents
+//   node examples/agent-client/client.mjs edit --studio ./my-app    # the same, shown in the Studio
 //
 // `edit`: list → describe → apply (changes the first <h1>) → capture (live).
 // `conflict`: reads a document, waits for a hand edit in the editor, applies with the old
@@ -22,6 +23,8 @@ const { values, positionals } = parseArgs({
     live: { type: 'boolean' },
     dir: { type: 'string' },
     project: { type: 'string' },
+    studio: { type: 'string' },
+    wait: { type: 'string', default: '0' },
     port: { type: 'string' },
     document: { type: 'string' },
     title: { type: 'string', default: 'Edited by an agent, live' },
@@ -29,11 +32,14 @@ const { values, positionals } = parseArgs({
   },
 })
 const scenario = positionals[0] ?? 'edit'
-const serverArgs = [
-  ...(values.project ? ['--project', values.project] : []),
-  ...(values.live ? ['--live', ...(values.port ? ['--port', values.port] : [])] : []),
-  ...(!values.project && !values.live ? ['--dir', values.dir ?? '.'] : []),
-]
+if (values.studio) values.project = values.studio
+const serverArgs = values.studio
+  ? ['--studio', values.studio, '--studio-port', '4800']
+  : [
+      ...(values.project ? ['--project', values.project] : []),
+      ...(values.live ? ['--live', ...(values.port ? ['--port', values.port] : [])] : []),
+      ...(!values.project && !values.live ? ['--dir', values.dir ?? '.'] : []),
+    ]
 
 const cli = new URL('../../packages/mcp/dist/cli.js', import.meta.url).pathname
 const client = new Client({ name: 'canvas4agents-test-client', version: '0.0.0' })
@@ -58,7 +64,7 @@ async function documents() {
     const { result, json } = await call('canvas_list')
     const artboards = result.isError ? [] : json().files.flatMap((file) => file.artboards)
     if (artboards.length) return artboards
-    if (values.project && !values.live && attempt === 0) {
+    if (values.project && attempt === 0) {
       step('canvas_create (the project has no artboard yet)')
       const created = await call('canvas_create', {
         artboards: [
@@ -78,6 +84,8 @@ async function documents() {
 }
 
 step('canvas_list')
+// --wait <ms>: time to open the editor (the Studio prints its address above) before the agent starts.
+await sleep(Number(values.wait))
 const list = await documents()
 for (const document of list) {
   console.log(
@@ -102,7 +110,7 @@ if (scenario === 'edit') {
   })
   console.log(applied.text)
 
-  if (values.live) {
+  if (values.live || values.studio) {
     step('canvas_capture')
     await sleep(800)
     const captured = await call('canvas_capture', {

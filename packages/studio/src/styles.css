@@ -1,0 +1,312 @@
+/*
+ * The Studio's own chrome, on the canvas4agents theme (`--c4a-*`, from
+ * `canvas4agents/react/styles.css`). The Studio fills the element it is mounted in. For the dark
+ * theme, put `c4a-dark` on <html>.
+ */
+
+.c4a-studio {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: var(--c4a-font, ui-sans-serif, system-ui, sans-serif);
+  font-size: 13px;
+}
+
+.c4a-studio-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.c4a-studio-blank {
+  position: relative;
+  height: 100%;
+  background: var(--c4a-canvas);
+}
+
+.c4a-studio-spacer {
+  flex: 1;
+}
+
+/* The Studio shows its own hint on an empty file; it goes while the agent drafts artboards. */
+.c4a-studio-main .c4a-empty {
+  display: none;
+}
+.c4a-studio-main:has(.c4a-viewport[data-c4a-drafting]) .c4a-studio-hint {
+  display: none;
+}
+
+.c4a-studio-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  max-width: 320px;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: var(--c4a-fg-muted);
+  text-align: center;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+/* Pills on the canvas, as tall as the switchers and centered on the zoom pill. */
+.c4a-studio-pill {
+  top: 15px;
+  z-index: 16;
+  height: 36px;
+  padding: 3px;
+  white-space: nowrap;
+}
+.c4a-studio-pill .c4a-tool {
+  min-width: 28px;
+  height: 28px;
+}
+.c4a-studio-pill-left {
+  left: 12px;
+}
+.c4a-studio-main[data-view="page"] .c4a-studio-pill-right {
+  top: 63px;
+}
+.c4a-studio-pill-text {
+  padding: 0 8px;
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+}
+.c4a-studio-pill .c4a-studio-pill-button {
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--c4a-fg);
+}
+
+.c4a-studio-agent::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--c4a-fg-subtle);
+  vertical-align: 1px;
+}
+.c4a-studio-agent[data-status="connecting"]::before {
+  background: #f59e0b;
+}
+.c4a-studio-agent[data-status="connected"]::before {
+  background: #22c55e;
+}
+
+.c4a-studio-status {
+  position: absolute;
+  bottom: 20px;
+  left: 16px;
+  z-index: 16;
+  max-width: 40%;
+  margin: 0;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius);
+  background: var(--c4a-surface);
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.c4a-studio-status[data-error] {
+  color: var(--c4a-danger);
+}
+.c4a-studio-status:has(.c4a-studio-status-action) {
+  pointer-events: auto;
+}
+.c4a-studio-status-action {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Artboard header actions (Chat, Delete), next to "Keep this". */
+.c4a-studio-action {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--c4a-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.c4a-studio-action:hover {
+  border-color: var(--c4a-border);
+}
+.c4a-studio-action[data-danger] {
+  border-color: var(--c4a-danger);
+  color: var(--c4a-danger);
+}
+
+/* Switchers: projects, files and artboards. */
+.c4a-studio-switcher-trigger {
+  gap: 4px;
+  max-width: 260px;
+  color: var(--c4a-fg);
+}
+.c4a-studio-pill .c4a-studio-switcher-trigger {
+  padding: 0 8px 0 10px;
+}
+.c4a-studio-switcher-trigger[data-noun="file"],
+.c4a-studio-switcher-trigger[data-noun="project"] {
+  max-width: 180px;
+}
+.c4a-studio-switcher-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-studio-switcher-trigger[data-noun="file"] .c4a-studio-switcher-name {
+  font-weight: 600;
+}
+.c4a-studio-switcher-menu {
+  min-width: 240px;
+  max-width: 360px;
+}
+.c4a-studio-switcher-row {
+  position: relative;
+}
+.c4a-studio-switcher-row .c4a-menu-item {
+  padding-right: 36px;
+}
+.c4a-studio-switcher-row .c4a-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-studio-switcher-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+.c4a-studio-switcher-row:hover .c4a-studio-switcher-more,
+.c4a-studio-switcher-row:focus-within .c4a-studio-switcher-more,
+.c4a-studio-switcher-row[data-open="true"] .c4a-studio-switcher-more {
+  opacity: 1;
+}
+.c4a-studio-view-toggle {
+  display: flex;
+  gap: 2px;
+}
+
+.c4a-studio-dialog {
+  width: 280px;
+  padding: 12px;
+}
+.c4a-studio-dialog > form,
+.c4a-studio-dialog > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.c4a-studio-dialog-text {
+  margin: 0;
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+}
+.c4a-studio-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.c4a-studio-button-danger,
+.c4a-studio-button-danger:hover {
+  background: var(--c4a-danger);
+  color: #fff;
+}
+
+/* Page mode: a bar over the top of the Studio; the canvas starts below it. */
+.c4a-studio-main[data-view="page"] {
+  padding-top: 48px;
+}
+.c4a-studio-main[data-view="page"] .c4a-artboard-header {
+  visibility: hidden;
+}
+.c4a-studio-page-header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--c4a-border);
+  background: var(--c4a-bg);
+  color: var(--c4a-fg);
+  white-space: nowrap;
+}
+.c4a-studio-page-back {
+  gap: 8px;
+  padding: 0 8px;
+}
+.c4a-studio-kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--c4a-border);
+  border-radius: 4px;
+  color: var(--c4a-fg-subtle);
+  font: 11px / 1.3 var(--c4a-font);
+}
+.c4a-studio-page-switcher {
+  max-width: 320px;
+  font-size: 13px;
+}
+.c4a-studio-page-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--c4a-border);
+}
+.c4a-studio-page-header .c4a-studio-action {
+  height: 28px;
+}
+.c4a-studio-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--c4a-radius);
+  background: var(--c4a-surface-sunken);
+}
+.c4a-studio-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--c4a-radius-sm);
+  background: none;
+  color: var(--c4a-fg-muted);
+  cursor: pointer;
+}
+.c4a-studio-segmented button:hover {
+  color: var(--c4a-fg);
+}
+.c4a-studio-segmented button[aria-pressed="true"] {
+  background: var(--c4a-surface);
+  color: var(--c4a-fg);
+}

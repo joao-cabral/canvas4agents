@@ -1,0 +1,71 @@
+{
+  "name": "@canvas4agents/studio",
+  "version": "0.3.0-alpha.3",
+  "description": "The canvas4agents Studio: an app to see and edit a project's canvas files with an agent, and the local server that serves it.",
+  "license": "MIT",
+  "author": "Jo\u00e3o Cabral",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joao-cabral/canvas4agents.git",
+    "directory": "packages/studio"
+  },
+  "homepage": "https://github.com/joao-cabral/canvas4agents#studio",
+  "bugs": {
+    "url": "https://github.com/joao-cabral/canvas4agents/issues"
+  },
+  "keywords": [
+    "canvas4agents",
+    "ai",
+    "agents",
+    "html",
+    "design",
+    "studio"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/styles.css dist/styles.css && vite build app",
+    "prepack": "cp ../../LICENSE ."
+  },
+  "dependencies": {
+    "canvas4agents": "0.3.0-alpha.3",
+    "@canvas4agents/workspace": "0.3.0-alpha.3"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}

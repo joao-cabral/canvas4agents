@@ -7,9 +7,20 @@ const core = (path: string) =>
 export default defineConfig({
   resolve: {
     alias: [
+      { find: 'canvas4agents/react/library', replacement: core('react/library/index.ts') },
       { find: 'canvas4agents/react', replacement: core('react/index.ts') },
       { find: 'canvas4agents/agent', replacement: core('agent/index.ts') },
       { find: /^canvas4agents$/, replacement: core('index.ts') },
+      {
+        find: '@canvas4agents/studio/server',
+        replacement: fileURLToPath(
+          new URL('./packages/studio/src/server/index.ts', import.meta.url),
+        ),
+      },
+      {
+        find: /^@canvas4agents\/studio$/,
+        replacement: fileURLToPath(new URL('./packages/studio/src/index.ts', import.meta.url)),
+      },
       {
         find: '@canvas4agents/workspace',
         replacement: fileURLToPath(new URL('./packages/workspace/src/index.ts', import.meta.url)),

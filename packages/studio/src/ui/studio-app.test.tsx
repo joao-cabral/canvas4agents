@@ -1,0 +1,156 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import type { StudioHostAdapter, StudioOutMessage } from '../api.js'
+import { memoryStudioApi } from './memory-api.js'
+import { StudioApp } from './studio-app.js'
+
+// The Studio is what a person sees of a project: it must show the file asked for, follow a switch
+// of file (and keep it in the address), let them keep one proposal with an undo right there, and
+// tell the host what they chose so the agent continues from it.
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
+const seed = () =>
+  memoryStudioApi({
+    projects: [
+      {
+        key: 'demo',
+        name: 'Demo',
+        files: [
+          {
+            name: 'Main',
+            artboards: [
+              { id: 'home', name: 'Home', html: '<h1>Home</h1>' },
+              { id: 'about', name: 'About', html: '<h1>About</h1>' },
+            ],
+          },
+          {
+            name: 'Proposals',
+            artboards: [
+              { id: 'a', name: 'Proposal A', html: '<h1>A</h1>', group: 'Hero' },
+              { id: 'b', name: 'Proposal B', html: '<h1>B</h1>', group: 'Hero' },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+
+const shown = () =>
+  [...document.querySelectorAll<HTMLElement>('.c4a-artboard[data-artboard-id]')].map(
+    (element) => element.dataset.artboardId,
+  )
+
+async function until(check: () => boolean, ms = 3000) {
+  const start = Date.now()
+  while (!check()) {
+    if (Date.now() - start > ms) throw new Error('Timed out waiting for the Studio')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+  }
+}
+
+const button = (text: string, scope: ParentNode = document) =>
+  [...scope.querySelectorAll<HTMLButtonElement>('button')].find(
+    (element) => element.textContent?.trim() === text,
+  )
+
+describe('StudioApp', () => {
+  let container: HTMLDivElement
+  let root: Root
+  beforeEach(() => {
+    history.replaceState(null, '', '/')
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  test('shows the artboards of the file shown, and switches file', async () => {
+    const api = seed()
+    await act(async () => root.render(<StudioApp api={api} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    expect(shown()).toEqual(['home', 'about'])
+
+    const files = document.querySelector<HTMLButtonElement>('[data-noun="file"]')
+    expect(files?.textContent).toContain('Main')
+    await act(async () => files?.click())
+    const item = [...document.querySelectorAll<HTMLElement>('.c4a-menu-item')].find((element) =>
+      element.textContent?.includes('Proposals'),
+    )
+    await act(async () => item?.click())
+    await until(() => shown().join() === 'a,b')
+    expect(new URLSearchParams(location.search).get('file')).toBe('proposals')
+    expect(new URLSearchParams(location.search).get('canvas')).toBe('demo')
+    // The backend remembers it as the file shown.
+    expect((await api.state('demo')).projects[0]?.file.slug).toBe('proposals')
+  })
+
+  test('keeps a proposal, tells the host, and undoes from the status line', async () => {
+    const api = seed()
+    const posted: StudioOutMessage[] = []
+    const host: StudioHostAdapter = {
+      post: (message) => {
+        posted.push(message)
+        return true
+      },
+    }
+    await act(async () =>
+      root.render(
+        <StudioApp api={api} file="proposals" host={host} pollInterval={20} project="demo" />,
+      ),
+    )
+    await until(() => shown().length === 2)
+    expect(posted[0]).toEqual({ type: 'hello', project: 'demo', file: 'proposals' })
+
+    const keep = document.querySelector<HTMLButtonElement>(
+      '.c4a-artboard[data-artboard-id="b"] [data-keep]',
+    )
+    await act(async () => keep?.click())
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+    expect(dialog?.textContent).toContain('Keep Proposal B of Hero?')
+    await act(async () => button('Keep this', dialog ?? document)?.click())
+    await until(() => shown().join() === 'b')
+
+    const status = () => document.querySelector('.c4a-studio-status')?.textContent ?? ''
+    await until(() => status().includes('Kept Proposal B'))
+    expect(status()).toContain('deleted 1 other')
+    const choice = posted.find((message) => message.type === 'choice') as
+      | Record<string, unknown>
+      | undefined
+    expect(choice).toMatchObject({
+      type: 'choice',
+      project: 'demo',
+      artboard: 'proposals:b',
+      name: 'Proposal B',
+      file: 'Proposals',
+      group: 'Hero',
+      removed: ['Proposal A'],
+      note: { title: 'Kept Proposal B' },
+    })
+    expect(String((choice?.note as { text?: string } | undefined)?.text)).toContain(
+      'Continue from this one',
+    )
+
+    await act(async () => button('Undo')?.click())
+    await until(() => shown().join() === 'a,b')
+    await until(() => status().includes('Restored 1 proposal'))
+  })
+
+  test('has no Chat actions without a host', async () => {
+    await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    expect(button('Chat')).toBeUndefined()
+    expect(button('Delete')).toBeDefined()
+  })
+})

@@ -1,0 +1,185 @@
+// The Studio's backend over HTTP: the routes of the Studio server, same origin by default.
+import {
+  type ActivityState,
+  EMPTY_ACTIVITY,
+  parseActivityMessage,
+  reduceActivity,
+} from 'canvas4agents/agent'
+import type {
+  StudioApi,
+  StudioArtboard,
+  StudioFile,
+  StudioKeepResult,
+  StudioProject,
+  StudioSaveResult,
+  StudioState,
+} from '../api.js'
+
+export type HttpStudioOptions = {
+  /** Prefix of the routes (`/api/...`), such as `http://127.0.0.1:4800`. Default: this origin. */
+  base?: string
+  /** Default: the global `fetch`. */
+  fetch?: typeof fetch
+}
+
+/** Artboards over this size are saved without `keepalive` (browsers cap its body). */
+const KEEPALIVE_LIMIT = 60_000
+const ACTIVITY_TYPES = ['agent', 'status', 'draft'] as const
+
+type WireProject = Omit<StudioProject, 'files'> & {
+  files: StudioProject['files']
+  [key: string]: unknown
+}
+
+const projectOf = (wire: WireProject): StudioProject => ({
+  key: wire.key,
+  name: wire.name,
+  directory: wire.directory ?? '',
+  file: wire.file,
+  files: wire.files ?? [],
+  artboards: wire.artboards ?? [],
+})
+
+/**
+ * {@link StudioApi} over the Studio server's routes: `/api/state`, and per project or file key
+ * `/api/canvases/<key>/…` (files, open, components, keep, restore, comments, artboards, activity,
+ * stop). Errors carry the server's `error` text.
+ */
+export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
+  const base = (options.base ?? '').replace(/\/$/, '')
+  const request = (url: string, init?: RequestInit) =>
+    (options.fetch ?? globalThis.fetch)(`${base}${url}`, init)
+  const canvas = (key: string) => `/api/canvases/${encodeURIComponent(key)}`
+  const artboardPath = (file: string, id: string) =>
+    `${canvas(file)}/artboards/${encodeURIComponent(id)}`
+
+  async function send<T>(method: string, url: string, body?: unknown): Promise<T> {
+    const res = await request(url, {
+      method,
+      ...(method === 'GET' ? {} : { headers: { 'content-type': 'application/json' } }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    if (res.status === 204) return undefined as T
+    const answer = (await res.json().catch(() => ({}))) as { error?: string }
+    if (!res.ok) throw new Error(answer.error ?? `${method} ${url}: ${res.status}`)
+    return answer as T
+  }
+
+  return {
+    async state(project, file) {
+      const params = new URLSearchParams()
+      if (project) params.set('canvas', project)
+      if (project && file) params.set('file', file)
+      const query = params.toString()
+      const res = await request(query ? `/api/state?${query}` : '/api/state')
+      if (!res.ok) throw new Error(`state: ${res.status}`)
+      const wire = (await res.json()) as {
+        hubPort?: number | null
+        hubError?: string | null
+        canvases?: WireProject[]
+        projects?: WireProject[]
+      }
+      const state: StudioState = {
+        hubPort: wire.hubPort ?? null,
+        hubError: wire.hubError ?? null,
+        projects: (wire.canvases ?? wire.projects ?? []).map(projectOf),
+      }
+      return state
+    },
+
+    createFile: (project, input) => send<StudioFile>('POST', `${canvas(project)}/files`, input),
+    renameFile: (project, fileSlug, name) =>
+      send<StudioFile>('PATCH', `${canvas(project)}/files/${encodeURIComponent(fileSlug)}`, {
+        name,
+      }),
+    deleteFile: (project, fileSlug) =>
+      send<void>('DELETE', `${canvas(project)}/files/${encodeURIComponent(fileSlug)}`),
+    openFile: (project, fileSlug) =>
+      send<void>('PUT', `${canvas(project)}/open`, { file: fileSlug }),
+
+    async readArtboard(file, id) {
+      const res = await request(artboardPath(file, id))
+      if (res.status === 404) return undefined
+      if (!res.ok) throw new Error(`artboard ${id}: ${res.status}`)
+      return { html: await res.text(), version: res.headers.get('x-version') ?? '' }
+    },
+
+    async saveArtboard(file, id, html, baseVersion, seen): Promise<StudioSaveResult> {
+      const res = await request(artboardPath(file, id), {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ html, baseVersion, seen }),
+        keepalive: html.length < KEEPALIVE_LIMIT,
+      })
+      if (res.status === 404) return { status: 'gone' }
+      const body = (await res.json().catch(() => ({}))) as {
+        version?: string
+        html?: string
+        error?: string
+      }
+      if (res.status === 409) {
+        return { status: 'conflict', version: body.version ?? '', html: body.html ?? '' }
+      }
+      if (!res.ok) throw new Error(body.error ?? `save ${id}: ${res.status}`)
+      return { status: 'ok', version: body.version ?? '' }
+    },
+
+    createArtboard: (file, input) =>
+      send<StudioArtboard>('POST', `${canvas(file)}/artboards`, input),
+    renameArtboard: (file, id, name) =>
+      send<StudioArtboard>('PATCH', artboardPath(file, id), { name }),
+    async deleteArtboard(file, id) {
+      const res = await request(artboardPath(file, id), {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+      })
+      if (!res.ok && res.status !== 404) throw new Error(`delete ${id}: ${res.status}`)
+    },
+
+    keepProposal: (file, id) => send<StudioKeepResult>('POST', `${canvas(file)}/keep`, { id }),
+    restoreProposals: (file, trash) =>
+      send<{ restored: string[] }>('POST', `${canvas(file)}/restore`, { trash }),
+
+    async comments(file) {
+      const answer = await send<{ comments?: unknown[] }>('GET', `${canvas(file)}/comments`)
+      return Array.isArray(answer?.comments) ? answer.comments : []
+    },
+    saveComments: (file, comments) => send<void>('PUT', `${canvas(file)}/comments`, { comments }),
+
+    components: (project) =>
+      send<Awaited<ReturnType<StudioApi['components']>>>('GET', `${canvas(project)}/components`),
+
+    activity(project, listener) {
+      if (typeof EventSource !== 'function') return () => {}
+      let state: ActivityState = EMPTY_ACTIVITY
+      const source = new EventSource(`${base}${canvas(project)}/activity`)
+      const listeners = ACTIVITY_TYPES.map((type) => {
+        const onEvent = (event: Event) => {
+          let data: unknown
+          try {
+            data = JSON.parse(String((event as MessageEvent).data))
+          } catch {
+            return
+          }
+          const message = parseActivityMessage(type, data)
+          if (!message) return
+          const next = reduceActivity(state, message)
+          if (next === state) return
+          state = next
+          listener(state)
+        }
+        source.addEventListener(type, onEvent)
+        return [type, onEvent] as const
+      })
+      return () => {
+        for (const [type, onEvent] of listeners) source.removeEventListener(type, onEvent)
+        source.close()
+      }
+    },
+
+    async stop(project) {
+      const answer = await send<{ stopped?: number }>('POST', `${canvas(project)}/stop`)
+      return answer?.stopped ?? 0
+    },
+  }
+}

@@ -26,7 +26,7 @@ jobs:
       - name: Tag matches every package version
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          for pkg in packages/canvas4agents packages/workspace packages/mcp; do
+          for pkg in packages/canvas4agents packages/workspace packages/studio packages/mcp; do
             version=$(node -p "require('./$pkg/package.json').version")
             if [ "$version" != "$tag" ]; then
               echo "$pkg is $version, release tag is $GITHUB_REF_NAME" >&2
@@ -38,4 +38,4 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           dist_tag=latest
           case "$tag" in *-*) dist_tag="${tag#*-}"; dist_tag="${dist_tag%%.*}" ;; esac
-          npm publish -w canvas4agents -w @canvas4agents/workspace -w @canvas4agents/mcp --tag "$dist_tag"
+          npm publish -w canvas4agents -w @canvas4agents/workspace -w @canvas4agents/studio -w @canvas4agents/mcp --tag "$dist_tag"

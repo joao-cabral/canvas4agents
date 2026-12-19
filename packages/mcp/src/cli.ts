@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { openProject, toolProject } from '@canvas4agents/workspace'
+import { startStudioServer, studioUrl } from '@canvas4agents/studio/server'
+import { toolProject, Workspace } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
@@ -17,12 +18,16 @@ const HELP = `canvas4agents-mcp: MCP server for editing HTML documents with vers
 Usage:
   canvas4agents-mcp --project [<folder>]  canvas files of a project, in <folder>/.canvas4agents
   canvas4agents-mcp --project --live      the same, and the browser editor shows them live
+  canvas4agents-mcp --studio [<folder>]   the same, with the Studio app to see and edit them
   canvas4agents-mcp --live [--port 4747]  artboards open in the browser editor
   canvas4agents-mcp --dir <folder>        the .html files in the folder
 
 Options:
   --project [<folder>]    Serve a project's canvas files (default: the current folder).
   --folder <path>         The canvas folder inside the project. Default .canvas4agents.
+  --studio [<folder>]     A project with the live editor and the Studio app on this machine
+                          (implies --project and --live); prints the Studio's address.
+  --studio-port <n>       The Studio's port. Default: a free one.
   --dir <folder>          Serve the HTML files under this folder.
   --live                  Open a WebSocket for the browser editor (canvas4agents/react). With
                           --project, the editor is the source of truth for the file it shows.
@@ -54,6 +59,8 @@ async function main() {
     options: {
       dir: { type: 'string' },
       project: { type: 'boolean' },
+      studio: { type: 'boolean' },
+      'studio-port': { type: 'string' },
       folder: { type: 'string' },
       live: { type: 'boolean' },
       port: { type: 'string' },
@@ -63,6 +70,10 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
     },
   })
+  if (values.studio) {
+    values.project = true
+    values.live = true
+  }
   const modes = [values.dir, values.project, values.live && !values.project].filter(Boolean).length
   if (values.help || modes !== 1 || (values.dir && values.live)) {
     process.stderr.write(HELP)
@@ -71,6 +82,7 @@ async function main() {
 
   let project: ToolProject | undefined
   let live: LiveHub | undefined
+  let projectKey: string | undefined
   if (values.live) {
     const port = values.port ? Number(values.port) : DEFAULT_LIVE_PORT
     live = await startLiveHub({
@@ -82,9 +94,21 @@ async function main() {
   }
   if (values.project) {
     const directory = resolve(positionals[0] ?? '.')
-    const opened = await openProject(directory, values.folder ? { folder: values.folder } : {})
+    const workspace = new Workspace(values.folder ? { folder: values.folder } : {})
+    const opened = workspace.open(directory)
+    await opened.sync(0)
     project = toolProject(opened)
+    projectKey = opened.key
     log(`Serving the canvas files in ${opened.root}`)
+    if (values.studio) {
+      const studio = await startStudioServer({
+        workspace,
+        ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
+        hubPort: () => live?.port,
+        ...(live ? { activity: live.activity } : {}),
+      })
+      log(`Studio: ${studioUrl(studio.url, opened.key)}`)
+    }
   } else if (values.dir) {
     const directory = resolve(values.dir)
     const store = createDirectoryStore(directory)
@@ -108,6 +132,7 @@ async function main() {
     createCanvasMcpServer({
       ...(project ? { project } : {}),
       ...(live ? { live } : {}),
+      ...(projectKey ? { projectKey } : {}),
       version,
     })
 

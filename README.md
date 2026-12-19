@@ -22,6 +22,7 @@ npm install canvas4agents
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | [`canvas4agents`](packages/canvas4agents)        | Core, React components (`/react`) and the agent contract (`/agent`). No server dependencies. |
 | [`@canvas4agents/workspace`](packages/workspace) | A project's canvas files on disk: artboards, comments, trash, index (Node).                  |
+| [`@canvas4agents/studio`](packages/studio)       | The Studio app to see and edit a project with an agent, and its local server.                |
 | [`@canvas4agents/mcp`](packages/mcp)             | MCP server and the `canvas4agents-mcp` bin (Node).                                           |
 
 ## Usage
@@ -148,6 +149,9 @@ claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
 
 # A project's canvas files on disk (.canvas4agents/ in the current folder), shown live when the editor is open
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
+
+# The same, with the Studio app on this machine (the server prints its address)
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
 
 # Or the .html files in a folder
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
@@ -282,12 +286,40 @@ const store = await project.collection('landing') // read / apply from canvas4ag
 const index = await projectIndex(project) // files, artboards and components for a picker
 ```
 
+## Studio
+
+`@canvas4agents/studio` is a whole editor on top of the rest: the project's canvas files, their
+artboards with version-checked saves, comments, "Keep this", the components in the Insert panel,
+a page view, and the agent's cursor and drafts. `canvas4agents-mcp --studio` serves it; your own
+server or page can too:
+
+```ts
+import { startStudioServer } from '@canvas4agents/studio/server'
+import { Workspace } from '@canvas4agents/workspace'
+
+const workspace = new Workspace()
+workspace.open(process.cwd())
+const studio = await startStudioServer({ workspace }) // studio.url: http://127.0.0.1:<port>/
+```
+
+```tsx
+import { memoryStudioApi, mountStudio } from '@canvas4agents/studio' // or httpStudioApi()
+import 'canvas4agents/react/styles.css'
+import '@canvas4agents/studio/styles.css'
+
+mountStudio(element, { api: memoryStudioApi({ projects: [{ name: 'Demo', files }] }) })
+```
+
+An app that embeds it (an agent's window, an IDE panel) passes a `host` adapter: the Studio sends
+it what the person picks (an element, an artboard, a kept proposal) as notes for the agent.
+
 ## Example
 
 ```sh
 npm install
 npm run dev # opens examples/basic
 npm run dev:react # opens examples/react (add ?live=1 to connect an agent)
+npx vite examples/studio # the Studio on an in-memory project
 npm run build && node examples/agent-client/client.mjs edit --live # a test MCP client
 npm run check # typecheck, lint, tests and build, as in CI
 ```

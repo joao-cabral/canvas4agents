@@ -104,10 +104,17 @@ export interface StudioApi {
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
 
-  /** The components on the project's components file, and the largest HTML an insert may carry. */
-  components(
-    project: string,
-  ): Promise<{ file: StudioFile | null; limit: number; components: StudioComponent[] }>
+  /**
+   * The components on the project's components file, and the largest HTML an insert may carry.
+   * `styles`: the style sheets of the file's artboards by artboard id (`artboardStyles`), for the
+   * Insert panel's previews.
+   */
+  components(project: string): Promise<{
+    file: StudioFile | null
+    limit: number
+    components: StudioComponent[]
+    styles?: Record<string, string>
+  }>
 
   /**
    * The agent's activity on a project, as it changes; returns the unsubscribe. Optional: without

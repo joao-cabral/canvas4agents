@@ -3,7 +3,7 @@ import type { CanvasFont, CanvasLocale } from 'canvas4agents/react'
 import { useMemo, useState } from 'react'
 import { ConnectDialog } from '../react/connect-dialog.js'
 import { PasteDialog } from '../react/paste-dialog.js'
-import { SAMPLE_ARTBOARDS } from '../react/samples.js'
+import { ORBIT_PROJECT } from './demo/index.js'
 
 const FONTS: CanvasFont[] = [
   { family: 'system-ui', fallback: 'sans-serif' },
@@ -33,62 +33,9 @@ async function pickImage() {
   return `https://picsum.photos/seed/${Math.random().toString(36).slice(2, 8)}/960/640`
 }
 
-const proposal = (accent: string, title: string) => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<style>
-  body { margin: 0; padding: 64px 48px; font-family: system-ui, sans-serif; background: #fafafa; }
-  h1 { margin: 0 0 12px; font-size: 40px; }
-  p { margin: 0 0 24px; color: #52525b; font-size: 18px; }
-  a { display: inline-block; padding: 12px 24px; border-radius: 999px; background: ${accent}; color: #fff; text-decoration: none; font-weight: 600; }
-</style>
-</head>
-<body>
-  <h1>${title}</h1>
-  <p>Fresh coffee, roasted every morning and delivered before you wake up.</p>
-  <a href="#">Start a subscription</a>
-</body>
-</html>
-`
-
 /** The demo project, kept in the page: edits, files, comments and "Keep this" last until a reload. */
 export function demoApi(): StudioApi {
-  return memoryStudioApi({
-    projects: [
-      {
-        name: 'Demo',
-        files: [
-          {
-            name: 'Main',
-            artboards: SAMPLE_ARTBOARDS.map(({ id, name, html, width }) => ({
-              id,
-              name,
-              html,
-              ...(width ? { width } : {}),
-            })),
-          },
-          {
-            name: 'Proposals',
-            artboards: [
-              {
-                id: 'hero-a',
-                name: 'Proposal A',
-                group: 'Hero',
-                html: proposal('#7c2d12', 'Wake up to better coffee'),
-              },
-              {
-                id: 'hero-b',
-                name: 'Proposal B',
-                group: 'Hero',
-                html: proposal('#2563eb', 'Coffee, on your schedule'),
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  })
+  return memoryStudioApi({ projects: [ORBIT_PROJECT] })
 }
 
 /** The online demo: the Studio on a project in memory, with paste and an agent over MCP. */
@@ -117,7 +64,9 @@ export function App() {
   return (
     <div className="demo">
       <header className="demo-header">
-        <strong>canvas4agents</strong>
+        <a className="demo-home" href="../" title="canvas4agents.dev">
+          canvas4agents
+        </a>
         <span className="demo-hint">
           Click to select · double-click to edit text · P to sketch · Space to pan · ⌘/Ctrl + wheel
           to zoom

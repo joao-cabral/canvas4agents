@@ -3,6 +3,26 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.7
+
+The site moves to canvas4agents.dev, with a landing page, and the demo gets a whole project.
+
+- `canvas4agents`: `artboardStyles(html)` in `canvas4agents/agent` (the style sheets of an
+  artboard as written); `CanvasInsertable.preview.styles` and the `styles` option of
+  `projectInsertables`, so the Insert panel previews a project component with the style sheets of
+  its artboard instead of unstyled.
+- `@canvas4agents/studio`: `StudioApi.components` answers the `styles` of the Components file's
+  artboards (memory and server backends), and the Insert panel uses them. `memoryStudioApi` seeds
+  take `comments`.
+- The site (`site/`, `npm run dev:site`, `npm run build:site`): the landing page at
+  https://canvas4agents.dev/ and the online demo at https://canvas4agents.dev/demo/. The old demo
+  address redirects there. An agent set up with `--allow-origin https://canvas4agents.ocabral.dev`
+  needs `--allow-origin https://canvas4agents.dev` now (the demo's Connect agent shows it).
+- The demo is a whole project of a fictional analytics product, Orbit: a landing page (desktop and
+  mobile), app screens, a Components file with 20 marked components, two hero proposals for Keep
+  this, comments with the agent's replies and a sketch. Dark header, like the site.
+- `DESIGN.md`: the brand of the site and the demo.
+
 ## 0.3.0-alpha.6
 
 The online demo is the Studio.

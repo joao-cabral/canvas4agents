@@ -38,6 +38,7 @@ export {
 } from './collections.js'
 export {
   addedHtml,
+  artboardStyles,
   COMPONENT_NAME,
   type ComponentVariant,
   componentName,

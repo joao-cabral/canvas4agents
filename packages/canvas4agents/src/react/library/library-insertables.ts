@@ -49,6 +49,11 @@ export type ProjectInsertableOptions = {
   group?: string
   /** Why a component past the limit cannot be inserted. */
   tooLarge?: (name: string, size: number, limit: number) => string
+  /**
+   * Style sheets of the components' artboards by artboard id (`artboardStyles` in
+   * `canvas4agents/agent`): the previews load them, so they look as on their artboard.
+   */
+  styles?: Readonly<Record<string, string>>
 }
 
 /**
@@ -84,7 +89,12 @@ export function projectInsertables(
         toolbar: false,
         group,
         keywords: `${component.name} ${variant.variant} ${variant.artboard} project component`,
-        preview: { width: 480 },
+        preview: {
+          width: 480,
+          ...(options.styles?.[variant.artboard]
+            ? { styles: options.styles[variant.artboard] }
+            : {}),
+        },
         ...(variant.html.length > limit
           ? { disabled: tooLarge(label, variant.html.length, limit) }
           : {}),

@@ -5,8 +5,123 @@ body,
   margin: 0;
 }
 
+/* The demo is always dark, like the Studio and the site (DESIGN.md). */
 body {
   overflow: hidden;
-  background: #111113;
+  background: #0a0a0c;
+  color: #f4f4f5;
   color-scheme: dark;
+}
+
+.demo-header {
+  border-color: #27272a;
+  background: #0a0a0c;
+}
+
+.demo-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #f4f4f5;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.demo-home:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.demo-hint {
+  color: #71717a;
+}
+
+.demo-header button,
+.demo-header select {
+  border-color: #3f3f46;
+  background: transparent;
+  color: #f4f4f5;
+}
+
+.demo-header button:hover,
+.demo-header select:hover {
+  border-color: #52525b;
+  background: #18181b;
+}
+
+.demo-header select option {
+  background: #18181b;
+}
+
+/* The agent is lime (DESIGN.md): its button is the page's one call to action. */
+.demo-header .demo-agent {
+  border-color: #c6f135;
+  background: #c6f135;
+  color: #1a2200;
+  font-weight: 500;
+}
+
+.demo-header .demo-agent:hover {
+  border-color: #d4f75c;
+  background: #d4f75c;
+}
+
+.demo-header .demo-agent::before {
+  background: #1a2200;
+  opacity: 0.45;
+}
+
+.demo-header .demo-agent[data-status="connected"]::before,
+.demo-header .demo-agent[data-status="connecting"]::before {
+  opacity: 1;
+}
+
+.demo-header .demo-primary {
+  border-color: #3f3f46;
+  background: transparent;
+  color: #f4f4f5;
+}
+
+.demo-banner {
+  border-color: #27272a;
+  background: #111113;
+  color: #a1a1aa;
+}
+
+.demo-banner code {
+  background: #202023;
+  color: #f4f4f5;
+}
+
+.demo-banner button,
+.demo-dialog button,
+.demo-file,
+.demo-dialog input,
+.demo-dialog textarea {
+  border-color: #3f3f46;
+  background: #18181b;
+  color: #f4f4f5;
+}
+
+.demo-dialog {
+  border-color: #27272a;
+  background: #111113;
+  color: #f4f4f5;
+}
+
+.demo-dialog p {
+  color: #a1a1aa;
+}
+
+.demo-dialog .demo-primary {
+  border-color: #c6f135;
+  background: #c6f135;
+  color: #1a2200;
+}
+
+.demo-dialog .demo-clients button[aria-checked="true"] {
+  border-color: #f4f4f5;
+  background: #f4f4f5;
+  color: #18181b;
 }

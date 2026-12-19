@@ -202,6 +202,20 @@ export function addedHtml(operations: readonly { op: string; content?: string }[
     .join('\n')
 }
 
+/**
+ * The style sheets of an artboard as written (its `<style>` elements and `<link rel="stylesheet">`),
+ * so a preview of one of its components looks as it does on the artboard.
+ */
+export function artboardStyles(html: string): string {
+  const parts: string[] = []
+  for (const element of elements(parse(html))) {
+    const rel = element.attribs?.rel?.toLowerCase().split(/\s+/) ?? []
+    if (element.name === 'style' || (element.name === 'link' && rel.includes('stylesheet')))
+      parts.push(sourceOf(html, element))
+  }
+  return parts.join('\n')
+}
+
 /** The components of a collection read through a document store (its files, or a live editor). */
 export async function readComponents(store: {
   list: () => Promise<readonly { id: string }[]>

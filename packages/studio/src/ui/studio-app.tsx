@@ -296,6 +296,7 @@ type ProjectComponents = {
   file: string | null
   limit?: number
   list: StudioComponent[]
+  styles?: Record<string, string>
 }
 
 function StudioCanvas({
@@ -402,6 +403,7 @@ function StudioCanvas({
           file: answer.file?.name ?? null,
           limit: answer.limit,
           list: answer.components,
+          ...(answer.styles ? { styles: answer.styles } : {}),
         })
       })
       .catch(() => {
@@ -414,7 +416,10 @@ function StudioCanvas({
   const insertables = useMemo(
     () => [
       ...LIBRARY_INSERTABLES,
-      ...projectInsertables(components.list, components.limit ? { limit: components.limit } : {}),
+      ...projectInsertables(components.list, {
+        ...(components.limit ? { limit: components.limit } : {}),
+        ...(components.styles ? { styles: components.styles } : {}),
+      }),
     ],
     [components],
   )

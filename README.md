@@ -11,8 +11,9 @@ and the React components (`canvas4agents/react`) are here. So are the agent cont
 - Lightweight: artboards out of view sleep as thumbnails.
 - Works with any agent: one contract over a JS API, MCP and HTTP.
 
-**[Try it in your browser →](https://canvas4agents.ocabral.dev/)** Paste your own HTML,
-edit it by hand, or click _Connect agent_ to let Claude Code, Codex or Cursor edit it live.
+**[canvas4agents.dev](https://canvas4agents.dev/)** · **[Try it in your browser →](https://canvas4agents.dev/demo/)**
+A whole design project in the Studio: edit it by hand, paste your own HTML, or click
+_Connect agent_ to let Claude Code, Codex or Cursor edit it live.
 
 ```sh
 npm install canvas4agents
@@ -188,11 +189,11 @@ morning'"_. The agent describes the artboard, sends
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
 is refused with a `conflict` and the agent reads it again.
 
-The [online demo](https://canvas4agents.ocabral.dev/) is the Studio on a project kept in the page
+The [online demo](https://canvas4agents.dev/demo/) is the Studio on a project kept in the page
 (`examples/studio`), and connects too: **Connect agent** asks which
 client you use (Claude Code, Claude Desktop, OpenCode, Codex, Cursor, VS Code, Antigravity, Gemini
 CLI, Windsurf, ChatGPT or any other) and shows its exact setup, with
-`--allow-origin https://canvas4agents.ocabral.dev`, because only `localhost` pages may connect by
+`--allow-origin https://canvas4agents.dev`, because only `localhost` pages may connect by
 default. Your browser may ask once to allow the page to reach your local network.
 
 In your own app, connect the editor with one hook:

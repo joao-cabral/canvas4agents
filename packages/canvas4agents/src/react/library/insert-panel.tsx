@@ -422,7 +422,7 @@ function InsertPreview({ entry, copy }: { entry: CanvasInsertable; copy: CanvasE
   return entry.preview?.sandbox === false ? (
     <ShadowPreview html={html} width={width} />
   ) : (
-    <FramePreview html={html} width={width} />
+    <FramePreview html={html} styles={entry.preview?.styles} width={width} />
   )
 }
 
@@ -456,14 +456,25 @@ function ShadowPreview({ html, width }: { html: string; width: number }) {
   )
 }
 
-/** HTML from people or agents: a sandboxed frame (no scripts, an opaque origin). */
-function FramePreview({ html, width }: { html: string; width: number }) {
+/**
+ * HTML from people or agents: a sandboxed frame (no scripts, an opaque origin). With `styles` (its
+ * page's style sheets), the page's background fills the tile.
+ */
+function FramePreview({
+  html,
+  width,
+  styles = '',
+}: {
+  html: string
+  width: number
+  styles?: string
+}) {
   const scale = TILE_WIDTH / width
   return (
     <span aria-hidden="true" className="c4a-insert-preview" style={{ height: TILE_HEIGHT }}>
       <iframe
         sandbox=""
-        srcDoc={`<!doctype html><meta charset="utf-8"><style>html{background:#fff;color-scheme:light}body{margin:0;padding:16px;overflow:hidden;color:#18181b;font:16px/1.5 system-ui,sans-serif}</style>${html}`}
+        srcDoc={`<!doctype html><meta charset="utf-8"><style>html{${styles ? '' : 'background:#fff;'}color-scheme:light}body{margin:0;padding:16px;overflow:hidden;color:#18181b;font:16px/1.5 system-ui,sans-serif}</style>${styles}<style>body{margin:0;padding:16px}</style>${html}`}
         style={{
           width,
           height: TILE_HEIGHT / scale,

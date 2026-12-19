@@ -13,7 +13,12 @@ import {
   type Workspace,
 } from '@canvas4agents/workspace'
 import { DEFAULT_MAX_INSERT_HTML } from 'canvas4agents'
-import { type ActivityHub, type DraftTracker, readComponents } from 'canvas4agents/agent'
+import {
+  type ActivityHub,
+  artboardStyles,
+  type DraftTracker,
+  readComponents,
+} from 'canvas4agents/agent'
 import {
   BLANK_ARTBOARD,
   STUDIO_DOCUMENT_LIMIT,
@@ -240,11 +245,18 @@ async function filesRoute(
   if (route === 'components') {
     if (req.method !== 'GET' || fileSlug !== undefined) return json(res, 405, { error: 'method' })
     const file = project.file(COMPONENTS_FILE.slug)
-    const components = file ? await readComponents(file.store()) : []
+    const store = file?.store()
+    const components = store ? await readComponents(store) : []
+    const styles: Record<string, string> = {}
+    for (const { id } of store ? await store.list() : []) {
+      const artboard = await store?.get(id)
+      if (artboard) styles[id] = artboardStyles(artboard.html)
+    }
     return json(res, 200, {
       file: file ? fileView(file) : null,
       limit: DEFAULT_MAX_INSERT_HTML,
       components,
+      styles,
     })
   }
   if (route === 'open') {

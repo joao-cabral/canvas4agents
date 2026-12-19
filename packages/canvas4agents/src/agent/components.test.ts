@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addedHtml,
+  artboardStyles,
   componentName,
   extractComponents,
   type ProjectComponent,
@@ -106,6 +107,16 @@ describe('reuseWarnings', () => {
       ),
     ).toEqual([])
     expect(reuseWarnings('<button class="btn">x</button>', [])).toEqual([])
+  })
+})
+
+describe('artboardStyles', () => {
+  it('keeps the style elements and style sheet links as written, nothing else', () => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><link rel="preconnect" href="https://a.test"><link rel="stylesheet" href="https://a.test/f.css"><style>.btn{color:red}</style></head><body><style>.late{}</style><p>x</p></body></html>`
+    expect(artboardStyles(html)).toBe(
+      '<link rel="stylesheet" href="https://a.test/f.css">\n<style>.btn{color:red}</style>\n<style>.late{}</style>',
+    )
+    expect(artboardStyles('<p>No styles</p>')).toBe('')
   })
 })
 

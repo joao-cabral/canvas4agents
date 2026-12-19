@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -41,6 +42,7 @@ import {
 import { SelectionBubble } from '../selection/selection-bubble.js'
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasViewport } from '../types.js'
+import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
 
@@ -74,7 +76,6 @@ function knownHeightKey(canvasId: string | undefined, artboardId: string, viewpo
   return canvasId ? `${canvasId}:${artboardId}:${viewport}` : undefined
 }
 
-export type CanvasCamera = { x: number; y: number; zoom: number }
 type BoxSize = { width: number; height: number }
 
 function clampZoom(zoom: number) {
@@ -128,6 +129,14 @@ export type ArtboardCanvasProps = {
   renderArtboardActions?: (artboardId: string) => ReactNode
   /** A request to open an artboard's properties (from the bubble). */
   onOpenProperties?: (artboardId: string) => void
+  /**
+   * Page mode: only this artboard is on the canvas, its width fitted at the top. The others keep
+   * their documents and undo history in the editor (only their frames go away). Fit (⇧1) fits the
+   * page. Absent or an unknown id: every artboard.
+   */
+  page?: string
+  /** The canvas background: `dots` draws a dot grid that follows the camera. Default `none`. */
+  background?: 'none' | 'dots'
   className?: string
 }
 
@@ -153,6 +162,8 @@ export function ArtboardCanvas({
   onHandleHover,
   renderArtboardActions,
   onOpenProperties,
+  page,
+  background = 'none',
   className,
 }: ArtboardCanvasProps) {
   useDismissOnCanvasFocus()
@@ -191,10 +202,15 @@ export function ArtboardCanvas({
     return () => observer.disconnect()
   }, [viewportBox])
 
+  const pageArtboard = page ? artboards.find((artboard) => artboard.id === page) : undefined
+  const shownArtboards = useMemo(
+    () => (pageArtboard ? [pageArtboard] : artboards),
+    [pageArtboard, artboards],
+  )
   const layout = useMemo(() => {
     void documents.revision
     let left = 0
-    return artboards.map((artboard) => {
+    return shownArtboards.map((artboard) => {
       const entry = documents.read(artboard.id)
       const frameHtml = entry?.frameHtml ?? artboard.html
       const frameKey = entry?.frameKey ?? 0
@@ -219,7 +235,7 @@ export function ArtboardCanvas({
       left += width + GAP
       return item
     })
-  }, [artboards, viewport, heights, documents, canvasId])
+  }, [shownArtboards, viewport, heights, documents, canvasId])
   useEffect(() => {
     for (const item of layout) {
       const known = knownHeightKey(canvasId, item.artboard.id, viewport)
@@ -232,6 +248,14 @@ export function ArtboardCanvas({
   const camera = manualCamera ?? fitCamera
   const cameraRef = useRef(camera)
   cameraRef.current = camera
+
+  // A new page starts fitted.
+  const pageId = pageArtboard?.id
+  const [cameraPage, setCameraPage] = useState(pageId)
+  if (cameraPage !== pageId) {
+    setCameraPage(pageId)
+    setManualCamera(null)
+  }
 
   const updateCamera = useCallback(
     (change: (current: CanvasCamera) => CanvasCamera) =>
@@ -262,6 +286,35 @@ export function ArtboardCanvas({
     },
     [layout, box, editor.selectArtboard],
   )
+
+  const boxRef = useRef(box)
+  boxRef.current = box
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+  useEffect(
+    () =>
+      attachCamera(editor.camera, {
+        get: () => cameraRef.current,
+        set: (next) => setManualCamera({ ...next, zoom: clampZoom(next.zoom) }),
+        zoomAt,
+        fit: () => setManualCamera(null),
+        pin: () => setManualCamera((current) => current ?? cameraRef.current),
+        focusArtboard: (artboardId) => {
+          const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
+          if (item) setManualCamera(cameraFor(boxRef.current, item.left, item.width))
+        },
+        artboardRect: (artboardId) => {
+          const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
+          return item ? { x: item.left, y: 0, width: item.width, height: item.height } : undefined
+        },
+        size: () => boxRef.current,
+        element: () => viewportBox.current,
+      }),
+    [editor.camera, zoomAt, viewportBox],
+  )
+  useEffect(() => {
+    emitCamera(editor.camera, camera)
+  }, [editor.camera, camera])
 
   const wheel = useCallback(
     (
@@ -559,6 +612,24 @@ export function ArtboardCanvas({
   const editable = editor.editable
   const toolbarInsertables = editor.insertables.filter((insertable) => insertable.toolbar !== false)
 
+  const dots = background === 'dots' ? dotTile(camera) : undefined
+  const viewportStyle: CSSProperties = {
+    ...(dots
+      ? {
+          '--c4a-dot-size': `${dots.size}px`,
+          '--c4a-dot-x': `${dots.x}px`,
+          '--c4a-dot-y': `${dots.y}px`,
+        }
+      : {}),
+    ...(commentMode
+      ? { cursor: COMMENT_CURSOR }
+      : insertMode
+        ? { cursor: 'crosshair' }
+        : panMode
+          ? { cursor: panning ? 'grabbing' : 'grab' }
+          : {}),
+  } as CSSProperties
+
   useCanvasTooltips()
   const colorArtboard = selection?.artboardId ?? activeArtboardId
   const { htmlOf } = editor
@@ -601,15 +672,9 @@ export function ArtboardCanvas({
           onPointerUp={endPan}
           ref={viewportBox}
           role="region"
-          style={
-            commentMode
-              ? { cursor: COMMENT_CURSOR }
-              : insertMode
-                ? { cursor: 'crosshair' }
-                : panMode
-                  ? { cursor: panning ? 'grabbing' : 'grab' }
-                  : undefined
-          }
+          data-background={dots ? 'dots' : undefined}
+          data-page={pageId ? '' : undefined}
+          style={viewportStyle}
           {...{ [CANVAS_VIEWPORT_ATTRIBUTE]: '' }}
         >
           {artboards.length ? (

@@ -1,0 +1,13 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The Studio never scrolls the page: the canvas pans instead. */
+body {
+  overflow: hidden;
+  background: #111113;
+  color-scheme: dark;
+}

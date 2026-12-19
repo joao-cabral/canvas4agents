@@ -1,0 +1,961 @@
+import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
+import {
+  AgentPresenceLayer,
+  ArtboardCanvas,
+  type CanvasComment,
+  CanvasHostProvider,
+  type CanvasLocale,
+  CommentsPanel,
+  createCanvasCopy,
+  Inspector,
+  KeepProposalButton,
+  LayersPanel,
+  PrototypeView,
+  SidePanel,
+  useAgentSession,
+  useCanvasEditor,
+  useKeepProposal,
+  useLocalComments,
+} from 'canvas4agents/react'
+import {
+  InsertButton,
+  InsertPanel,
+  LIBRARY_INSERTABLES,
+  PROJECT_GROUP,
+  projectInsertables,
+  useInsertPanel,
+} from 'canvas4agents/react/library'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
+import type {
+  StudioApi,
+  StudioComponent,
+  StudioFile,
+  StudioHostAdapter,
+  StudioOutMessage,
+  StudioProject,
+  StudioState,
+} from '../api.js'
+import {
+  ActionsPill,
+  CanvasPill,
+  EmptyPill,
+  PageHeader,
+  type Status,
+  StatusLine,
+  type Switchers,
+} from './chrome.js'
+import {
+  elementItem,
+  isTextField,
+  type NotePlace,
+  noteMessage,
+  placeItem,
+  zoomKey,
+} from './host-notes.js'
+import { usePageView } from './use-page-view.js'
+import { useStudioArtboards } from './use-studio-artboards.js'
+
+export type StudioAppProps = {
+  api: StudioApi
+  /** The app around the Studio; without one (a plain browser tab) nothing is sent to a chat. */
+  host?: StudioHostAdapter
+  /** The project shown first (its key). Default: the URL's `canvas`, else the first project. */
+  project?: string
+  /** The file shown first (its slug). Default: the URL's `file`, else the project's own. */
+  file?: string
+  /** The canvas's language. Default `en`. */
+  locale?: CanvasLocale
+  /** The agent's name on the canvas. Default "Agent". */
+  agentName?: string
+  /** More header actions per artboard (after the host's own), such as design checks. */
+  renderArtboardActions?: (file: StudioFile, artboardId: string) => ReactNode
+  /** The live agent session's URL. Default: the hub of the state (`ws://127.0.0.1:<hubPort>`). */
+  liveUrl?: string
+  /** How often the state is read, in ms. Default 1000. */
+  pollInterval?: number
+}
+
+const POLL_MS = 1000
+const COMMENTS_SAVE_DELAY_MS = 500
+/** The selection goes to the host once it held this long (a drag selects many on the way). */
+const SELECTION_DELAY_MS = 150
+/** `activity` messages at most this often. */
+const ACTIVITY_INTERVAL_MS = 100
+/** One "the agent works in another file" notice per file at most this often. */
+const NOTICE_MS = 8000
+const EMPTY_HINT =
+  'No artboards yet. Ask the agent for a page or a component, or for a few variations of one.'
+const USER = 'You'
+
+const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+function queryParam(name: string): string | null {
+  if (typeof location === 'undefined') return null
+  return new URLSearchParams(location.search).get(name)
+}
+
+/** Keeps `?canvas=<project>&file=<slug>` in the address, so a reload shows the same file. */
+function replaceQuery(project: string, file: string | null) {
+  if (typeof location === 'undefined' || typeof history === 'undefined') return
+  try {
+    const params = new URLSearchParams(location.search)
+    params.set('canvas', project)
+    if (file) params.set('file', file)
+    else params.delete('file')
+    history.replaceState(history.state, '', `${location.pathname}?${params}${location.hash}`)
+  } catch {}
+}
+
+function download(name: string, html: string) {
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'artboard'}.html`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+type StatusEntry = { value: Status; at: number }
+
+/**
+ * The Studio: a project's canvas files on a canvas, kept in step with a {@link StudioApi}, with
+ * the agent's live session and presence, comments, "Keep this", the Insert panel and page mode.
+ */
+export function StudioApp(props: StudioAppProps) {
+  const { api, host, pollInterval = POLL_MS } = props
+  const [state, setState] = useState<StudioState>()
+  const [error, setError] = useState<string>()
+  const [projectKey, setProjectKey] = useState(() => props.project ?? queryParam('canvas'))
+  const [fileSlug, setFileSlug] = useState(() => props.file ?? queryParam('file'))
+  const [tick, refresh] = useReducer((count: number) => count + 1, 0)
+  const [submittedAt, setSubmittedAt] = useState<number>()
+  // Here, so a status (such as Undo) outlasts a switch of file for the rest of its time.
+  const [status, setStatusEntry] = useState<StatusEntry>()
+  const setStatus = useCallback(
+    (value: Status | undefined) =>
+      setStatusEntry(value === undefined ? undefined : { value, at: Date.now() }),
+    [],
+  )
+
+  useEffect(() => {
+    void tick
+    let stopped = false
+    const poll = async () => {
+      try {
+        const next = await api.state(projectKey, fileSlug)
+        if (stopped) return
+        setState(next)
+        setError(undefined)
+      } catch (cause) {
+        if (!stopped) setError(message(cause))
+      }
+    }
+    void poll()
+    const timer = setInterval(() => void poll(), pollInterval)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [api, projectKey, fileSlug, pollInterval, tick])
+
+  const project = state?.projects.find((entry) => entry.key === projectKey) ?? state?.projects[0]
+
+  const hostRef = useRef(host)
+  hostRef.current = host
+  const helloSent = useRef(false)
+  useEffect(() => {
+    if (!project || helloSent.current) return
+    helloSent.current = true
+    void Promise.resolve(
+      hostRef.current?.post({ type: 'hello', project: project.key, file: project.file.slug }),
+    ).catch(() => {})
+  }, [project])
+
+  const switchProject = useCallback((key: string, slug: string | null = null) => {
+    setProjectKey(key)
+    setFileSlug(slug)
+    replaceQuery(key, slug)
+  }, [])
+  const switchFile = useCallback(
+    (key: string, slug: string) => {
+      switchProject(key, slug)
+      void api.openFile(key, slug).catch(() => {})
+    },
+    [api, switchProject],
+  )
+
+  useEffect(
+    () =>
+      host?.onMessage?.((incoming) => {
+        if (incoming.type === 'canvas' && typeof incoming.project === 'string') {
+          switchProject(incoming.project, incoming.file ?? null)
+        } else if (incoming.type === 'submitted') {
+          setSubmittedAt(Date.now())
+        }
+      }),
+    [host, switchProject],
+  )
+
+  if (!state || !project) {
+    return (
+      <div className="c4a-root c4a-studio-blank">
+        <p className="c4a-studio-hint">
+          {error ? `The Studio server did not answer: ${error}` : state ? EMPTY_HINT : ''}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <CommentsLoader
+      {...props}
+      hubPort={state.hubPort}
+      key={project.file.key}
+      onStatus={setStatus}
+      onSwitchFile={(slug) => switchFile(project.key, slug)}
+      onSwitchProject={switchProject}
+      project={project}
+      projects={state.projects}
+      refresh={refresh}
+      status={status}
+      submittedAt={submittedAt}
+    />
+  )
+}
+
+type CanvasProps = Omit<StudioAppProps, 'project' | 'file'> & {
+  project: StudioProject
+  projects: readonly StudioProject[]
+  hubPort: number | null
+  status: StatusEntry | undefined
+  submittedAt: number | undefined
+  onStatus: (status: Status | undefined) => void
+  onSwitchFile: (slug: string) => void
+  onSwitchProject: (key: string) => void
+  /** Reads the state now (after a change made here). */
+  refresh: () => void
+}
+
+/** Loads the file's saved comments before the editor starts with them. */
+function CommentsLoader(props: CanvasProps) {
+  const [comments, setComments] = useState<CanvasComment[]>()
+  const { api } = props
+  const key = props.project.file.key
+  useEffect(() => {
+    let stopped = false
+    api
+      .comments(key)
+      .catch(() => [])
+      .then((list) => {
+        if (stopped) return
+        setComments(
+          (list as CanvasComment[]).filter(
+            (comment) =>
+              comment && typeof comment.id === 'string' && typeof comment.artboardId === 'string',
+          ),
+        )
+      })
+    return () => {
+      stopped = true
+    }
+  }, [api, key])
+  if (!comments) return <div className="c4a-root c4a-studio-blank" />
+  return <StudioCanvas {...props} initialComments={comments} />
+}
+
+type ProjectComponents = {
+  loaded: boolean
+  file: string | null
+  limit?: number
+  list: StudioComponent[]
+}
+
+function StudioCanvas({
+  api,
+  host,
+  project,
+  projects,
+  hubPort,
+  status,
+  submittedAt,
+  onStatus: setStatus,
+  onSwitchFile,
+  onSwitchProject,
+  refresh,
+  initialComments,
+  locale = 'en',
+  agentName = 'Agent',
+  renderArtboardActions,
+  liveUrl,
+}: CanvasProps & { initialComments: CanvasComment[] }) {
+  const file = project.file
+  const copy = useMemo(
+    () => createCanvasCopy(locale, { assistantName: agentName }),
+    [locale, agentName],
+  )
+  const assistant = useMemo(() => ({ name: agentName }), [agentName])
+  const files = useStudioArtboards({ api, file: file.key, listed: project.artboards })
+  const comments = useLocalComments({ authorName: USER, initial: initialComments })
+  const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
+  const [propertiesRequest, setPropertiesRequest] = useState(0)
+  const [preview, setPreview] = useState<string>()
+  const [deleting, setDeleting] = useState<string>()
+  const [components, setComponents] = useState<ProjectComponents>({
+    loaded: false,
+    file: null,
+    list: [],
+  })
+
+  const post = useCallback(
+    async (outgoing: StudioOutMessage) => {
+      if (!host) return false
+      try {
+        return await host.post(outgoing)
+      } catch {
+        return false
+      }
+    },
+    [host],
+  )
+  const tell = useCallback(
+    async (outgoing: StudioOutMessage, done: string) =>
+      setStatus((await post(outgoing)) ? done : 'Could not send it to the chat'),
+    [post, setStatus],
+  )
+  const attempt = (action: () => Promise<void>, failed: string) =>
+    void action().catch((cause) => setStatus(`${failed}: ${message(cause)}`))
+
+  const nameOf = useCallback(
+    (id: string) => project.artboards.find((artboard) => artboard.id === id)?.name ?? id,
+    [project.artboards],
+  )
+  /** Where an artboard is, for the notes: its id as the agent's tools take it. */
+  const placeOf = useCallback(
+    (id: string): NotePlace => ({
+      projectKey: project.key,
+      projectName: project.name,
+      fileName: file.name,
+      artboard: `${file.slug}:${id}`,
+      name: nameOf(id),
+    }),
+    [project.key, project.name, file.name, file.slug, nameOf],
+  )
+
+  const askAssistant = useCallback(
+    (comment: CanvasComment, text: string) => {
+      const place = placeOf(comment.artboardId)
+      const item: ContextItem = {
+        type: 'comment',
+        ...placeItem(place),
+        commentId: comment.id,
+        message: text,
+        nodeId: comment.path,
+        tag: comment.target.tag,
+        text: comment.target.text,
+      }
+      void tell(noteMessage(item, place), 'Sent the comment to the chat')
+    },
+    [placeOf, tell],
+  )
+
+  // The Insert panel with the library and the project's components, read each time it opens.
+  const insertPanel = useInsertPanel({ enabled: files.artboards.length > 0 })
+  useEffect(() => {
+    if (!insertPanel.open) return
+    let stopped = false
+    api
+      .components(project.key)
+      .then((answer) => {
+        if (stopped) return
+        setComponents({
+          loaded: true,
+          file: answer.file?.name ?? null,
+          limit: answer.limit,
+          list: answer.components,
+        })
+      })
+      .catch(() => {
+        if (!stopped) setComponents((current) => ({ ...current, loaded: true }))
+      })
+    return () => {
+      stopped = true
+    }
+  }, [insertPanel.open, api, project.key])
+  const insertables = useMemo(
+    () => [
+      ...LIBRARY_INSERTABLES,
+      ...projectInsertables(components.list, components.limit ? { limit: components.limit } : {}),
+    ],
+    [components],
+  )
+  const groupNotes = useMemo(
+    () => ({
+      [PROJECT_GROUP]: components.loaded
+        ? `Mark elements with data-component="Name" on the ${components.file ?? 'Components'} file to reuse them here.`
+        : 'Loading the project’s components…',
+    }),
+    [components.loaded, components.file],
+  )
+
+  const pageKeys = useRef<
+    ((input: Parameters<typeof insertPanel.keyHandler>[0]) => boolean) | null
+  >(null)
+  const editor = useCanvasEditor({
+    artboards: files.artboards,
+    copy,
+    onChange: files.onChange,
+    comments,
+    currentUserName: USER,
+    insertables,
+    keyHandlers: [insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
+    ...(host ? { onAskAssistant: askAssistant } : {}),
+  })
+
+  const url = liveUrl ?? (hubPort ? `ws://127.0.0.1:${hubPort}` : undefined)
+  const agent = useAgentSession({
+    editor,
+    comments,
+    collection: file.slug,
+    enabled: Boolean(url),
+    ...(url ? { url } : {}),
+  })
+  const [streamed, setStreamed] = useState<ActivityState>(EMPTY_ACTIVITY)
+  useEffect(() => api.activity?.(project.key, setStreamed), [api, project.key])
+  const activity = api.activity ? streamed : agent.activity
+
+  const ids = useMemo(() => files.artboards.map((artboard) => artboard.id), [files.artboards])
+  const view = usePageView({ editor, ids })
+  pageKeys.current = view.keyHandler
+
+  // Comments are saved with the file, a moment after they change.
+  const commentList = comments.comments
+  const firstComments = useRef(true)
+  useEffect(() => {
+    if (firstComments.current) {
+      firstComments.current = false
+      return
+    }
+    const timer = setTimeout(() => {
+      void api
+        .saveComments(file.key, commentList)
+        .catch((cause) => setStatus(`Could not save the comments: ${message(cause)}`))
+    }, COMMENTS_SAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [commentList, file.key, api, setStatus])
+
+  // The host's zoom and view commands (keys its window keeps for itself).
+  const live = useRef({ editor, view })
+  live.current = { editor, view }
+  useEffect(
+    () =>
+      host?.onMessage?.((incoming) => {
+        if (incoming.type === 'zoom') {
+          const key = zoomKey(incoming.action)
+          if (key) live.current.editor.handleKey(key)
+        } else if (incoming.type === 'view') {
+          const { view } = live.current
+          if (incoming.action === 'canvas' || incoming.action === 'page')
+            view.setMode(incoming.action)
+          else view.toggle()
+        }
+      }),
+    [host],
+  )
+
+  // The selected element goes to the host (an `@` mention, "add to the chat") once it settles.
+  const { selection, hover, revision, tool } = editor
+  const selected = selection
+    ? `${selection.artboardId}\n${selection.node.path}\n${selection.node.tag}`
+    : ''
+  const reportSelection = useRef<() => void>(() => {})
+  reportSelection.current = () => {
+    const current = live.current.editor.selection
+    if (!current) {
+      void post({ type: 'selection', project: project.key, artboard: null })
+      return
+    }
+    const place = placeOf(current.artboardId)
+    const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
+    void post({ ...noteMessage(item, place), type: 'selection' })
+  }
+  const hasHost = Boolean(host)
+  useEffect(() => {
+    void selected
+    if (!hasHost) return
+    const timer = setTimeout(() => reportSelection.current(), SELECTION_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [selected, hasHost])
+
+  // The host's index of the project follows files and artboards made, renamed or deleted.
+  const filesSignature = JSON.stringify([
+    project.files.map((entry) => [entry.slug, entry.name, entry.count]),
+    project.artboards.map((artboard) => [artboard.id, artboard.name]),
+  ])
+  const firstSignature = useRef(true)
+  useEffect(() => {
+    void filesSignature
+    if (firstSignature.current) {
+      firstSignature.current = false
+      return
+    }
+    void post({ type: 'files', project: project.key, file: file.slug })
+  }, [filesSignature, project.key, file.slug, post])
+
+  // Interaction, so a host that redraws its embed only on demand keeps drawing for a moment.
+  const lastActivity = useRef(0)
+  const touch = useCallback(() => {
+    const now = Date.now()
+    if (now - lastActivity.current < ACTIVITY_INTERVAL_MS) return
+    lastActivity.current = now
+    void post({ type: 'activity' })
+  }, [post])
+  useEffect(() => {
+    void [hover, selection, revision, tool, panel, preview, insertPanel.open, view.mode]
+    if (hasHost) touch()
+  }, [
+    hover,
+    selection,
+    revision,
+    tool,
+    panel,
+    preview,
+    insertPanel.open,
+    view.mode,
+    hasHost,
+    touch,
+  ])
+  useEffect(() => {
+    if (!hasHost) return
+    const events = ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const
+    for (const type of events)
+      window.addEventListener(type, touch, { capture: true, passive: true })
+    // A text field or an artboard has the keyboard: the host lets its own shortcuts through.
+    let typing = false
+    const report = () => {
+      const active = document.activeElement
+      const next = isTextField(active) || active instanceof HTMLIFrameElement
+      if (next === typing) return
+      typing = next
+      const outgoing = { type: 'typing' as const, on: next }
+      void post(outgoing)
+    }
+    const later = () => setTimeout(report, 0)
+    document.addEventListener('focusin', report)
+    document.addEventListener('focusout', later)
+    window.addEventListener('blur', later)
+    return () => {
+      for (const type of events) window.removeEventListener(type, touch, { capture: true })
+      document.removeEventListener('focusin', report)
+      document.removeEventListener('focusout', later)
+      window.removeEventListener('blur', later)
+    }
+  }, [hasHost, touch, post])
+
+  // The agent in another file: the Studio goes there when it creates artboards or needs the
+  // Studio on that file (capture, a comment reply), else says so with a way to go.
+  const noticed = useRef(new Map<string, number>())
+  const onOtherFile = useCallback(
+    (slug: string) => {
+      const name = project.files.find((entry) => entry.slug === slug)?.name ?? slug
+      const last = [...activity.events].reverse().find((event) => event.file === slug)
+      const follow =
+        !last || last.action === 'create' || last.action === 'capture' || last.action === 'reply'
+      if (follow) {
+        setStatus(`Opened ${name}: the agent is working there`)
+        onSwitchFile(slug)
+        return
+      }
+      if (Date.now() - (noticed.current.get(slug) ?? 0) < NOTICE_MS) return
+      noticed.current.set(slug, Date.now())
+      setStatus({
+        text: `The agent is working in ${name}`,
+        action: { label: `Open ${name}`, run: () => onSwitchFile(slug) },
+      })
+    },
+    [project.files, activity.events, onSwitchFile, setStatus],
+  )
+
+  const keep = useKeepProposal({
+    editor,
+    artboards: project.artboards,
+    onKeep: async (id) => {
+      try {
+        const result = await api.keepProposal(file.key, id)
+        refresh()
+        const place = { ...placeOf(result.kept.id), name: result.kept.name }
+        const item: ContextItem = {
+          type: 'choice',
+          ...placeItem(place),
+          group: result.kept.group,
+          removed: result.removed.map((artboard) => artboard.name),
+        }
+        const told = host ? await post(noteMessage(item, place)) : true
+        const count = result.removed.length
+        setStatus({
+          text: `Kept ${result.kept.name}; deleted ${count} other${count === 1 ? '' : 's'}${told ? '' : ' (the chat did not get it)'}`,
+          action: {
+            label: 'Undo',
+            run: () =>
+              attempt(async () => {
+                const { restored } = await api.restoreProposals(file.key, result.trash)
+                refresh()
+                setStatus(`Restored ${restored.length} proposal${restored.length === 1 ? '' : 's'}`)
+              }, 'Could not undo'),
+          },
+        })
+      } catch (cause) {
+        setStatus(`Could not keep it: ${message(cause)}`)
+      }
+      return undefined
+    },
+  })
+
+  const remove = (id: string) => {
+    if (deleting !== id) {
+      setDeleting(id)
+      setTimeout(() => setDeleting((current) => (current === id ? undefined : current)), 3000)
+      return
+    }
+    setDeleting(undefined)
+    attempt(async () => {
+      await files.remove(id)
+      refresh()
+      setStatus(`Deleted ${nameOf(id)}`)
+    }, 'Could not delete')
+  }
+
+  const sendArtboard = (id: string) => {
+    const place = placeOf(id)
+    void tell(
+      noteMessage({ type: 'artboard', ...placeItem(place) }, place),
+      `Sent ${place.name} to the chat`,
+    )
+  }
+
+  const artboardActions = (id: string) => (
+    <>
+      {renderArtboardActions?.(file, id)}
+      <KeepProposalButton artboardId={id} editor={editor} state={keep} />
+      {host ? (
+        <button
+          className="c4a-studio-action"
+          onClick={() => sendArtboard(id)}
+          title="Add this artboard to your message"
+          type="button"
+        >
+          Chat
+        </button>
+      ) : null}
+      <button
+        className="c4a-studio-action"
+        data-danger={deleting === id || undefined}
+        onClick={() => remove(id)}
+        title="Delete this artboard"
+        type="button"
+      >
+        {deleting === id ? 'Delete?' : 'Delete'}
+      </button>
+    </>
+  )
+
+  const bubbleActions = host
+    ? () => (
+        <button
+          className="c4a-bubble-button c4a-studio-bubble-chat"
+          onClick={() => {
+            const current = editor.selection
+            if (!current) return
+            const place = placeOf(current.artboardId)
+            const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
+            void tell(noteMessage(item, place), `Sent <${current.node.tag}> to the chat`)
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          title="Add this element to your message"
+          type="button"
+        >
+          Chat
+        </button>
+      )
+    : undefined
+
+  const fileName = (slug: string) =>
+    project.files.find((entry) => entry.slug === slug)?.name ?? slug
+  const switchers: Switchers = {
+    ...(projects.length > 1
+      ? {
+          projects: {
+            items: projects.map((entry) => ({
+              id: entry.key,
+              label: entry.name,
+              name: entry.name,
+            })),
+            currentId: project.key,
+            onChoose: (key) => {
+              if (key !== project.key) onSwitchProject(key)
+            },
+          },
+        }
+      : {}),
+    files: {
+      items: project.files.map((entry) => ({
+        id: entry.slug,
+        label: entry.name,
+        name: entry.name,
+      })),
+      currentId: file.slug,
+      onChoose: (slug) => {
+        if (slug !== file.slug) onSwitchFile(slug)
+      },
+      onCreate: () =>
+        attempt(async () => {
+          const made = await api.createFile(project.key, {})
+          onSwitchFile(made.slug)
+          setStatus(`Made the file ${made.name}`)
+        }, 'Could not make a file'),
+      onDuplicate: (slug) =>
+        attempt(async () => {
+          const made = await api.createFile(project.key, { from: slug })
+          onSwitchFile(made.slug)
+          setStatus(`Duplicated ${fileName(slug)}`)
+        }, 'Could not duplicate'),
+      onRename: (slug, name) =>
+        attempt(async () => {
+          await api.renameFile(project.key, slug, name)
+          refresh()
+          setStatus(`Renamed to ${name}`)
+        }, 'Could not rename'),
+      onDelete: (slug) =>
+        attempt(async () => {
+          await api.deleteFile(project.key, slug)
+          const next = project.files.find((entry) => entry.slug !== slug)
+          if (slug === file.slug && next) onSwitchFile(next.slug)
+          else refresh()
+          setStatus(`Deleted ${fileName(slug)}`)
+        }, 'Could not delete'),
+    },
+    artboards: {
+      items: files.artboards.map((artboard) => ({
+        id: artboard.id,
+        label: artboard.name,
+        name: nameOf(artboard.id),
+      })),
+      currentId:
+        view.mode === 'page' ? view.page : (editor.activeArtboardId ?? files.artboards[0]?.id),
+      onChoose: view.choose,
+      onCreate: () =>
+        attempt(async () => {
+          view.follow(await files.create())
+          refresh()
+          setStatus('Made a new artboard')
+        }, 'Could not make an artboard'),
+      onDuplicate: (id) =>
+        attempt(async () => {
+          view.follow(await files.create({ from: id }))
+          refresh()
+          setStatus(`Duplicated ${nameOf(id)}`)
+        }, 'Could not duplicate'),
+      onRename: (id, name) =>
+        attempt(async () => {
+          await files.rename(id, name)
+          refresh()
+          setStatus(`Renamed to ${name}`)
+        }, 'Could not rename'),
+      onDelete: (id) =>
+        attempt(async () => {
+          await files.remove(id)
+          refresh()
+          setStatus(`Deleted ${nameOf(id)}`)
+        }, 'Could not delete'),
+    },
+  }
+
+  const main = useRef<HTMLElement>(null)
+  const active = editor.activeArtboardId
+  const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
+  const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
+  const page = view.mode === 'page' ? view.page : undefined
+  // Empty once the state lists none: not while the artboards of a full file load.
+  const empty = !files.artboards.length && !project.artboards.length
+  const showPresence = Boolean(api.activity) || Boolean(url)
+
+  return (
+    <CanvasHostProvider assistant={assistant}>
+      <div className="c4a-root c4a-studio">
+        <main className="c4a-studio-main" data-view={view.mode} ref={main}>
+          {empty ? <p className="c4a-studio-hint">{EMPTY_HINT}</p> : null}
+          <ArtboardCanvas
+            background="dots"
+            canvasId={file.key}
+            commentsPanelOpen={panel === 'comments'}
+            editor={editor}
+            onOpenProperties={() => {
+              setPanel('settings')
+              setPropertiesRequest((count) => count + 1)
+            }}
+            onOpenSettings={(id) => {
+              editor.selectArtboard(id)
+              setPanel((current) => (current === 'settings' ? null : 'settings'))
+            }}
+            onPlay={setPreview}
+            onToggleCommentsPanel={() =>
+              setPanel((current) => (current === 'comments' ? null : 'comments'))
+            }
+            renderArtboardActions={artboardActions}
+            settingsOpen={panel === 'settings'}
+            toolbarExtras={
+              editor.editable ? (
+                <InsertButton
+                  disabled={!files.artboards.length}
+                  editor={editor}
+                  state={insertPanel}
+                />
+              ) : null
+            }
+            toolbarHistory="none"
+            {...(page ? { page } : {})}
+            {...(bubbleActions ? { renderBubbleActions: bubbleActions } : {})}
+          />
+          <InsertPanel
+            editor={editor}
+            groupNotes={groupNotes}
+            onStatus={setStatus}
+            state={insertPanel}
+          />
+          {showPresence ? (
+            <AgentPresenceLayer
+              activity={activity}
+              agentName={agentName}
+              editor={editor}
+              file={file.slug}
+              onOtherFile={onOtherFile}
+              {...(api.stop
+                ? {
+                    onStop: () =>
+                      void api
+                        .stop?.(project.key)
+                        .catch((cause) => setStatus(`Could not stop the agent: ${message(cause)}`)),
+                  }
+                : {})}
+              {...(submittedAt ? { submittedAt } : {})}
+            />
+          ) : null}
+          {page ? (
+            <PageHeader
+              actions={artboardActions(page)}
+              count={files.artboards.length}
+              onBack={() => view.setMode('canvas')}
+              onStep={view.step}
+              onToggleSettings={() => {
+                editor.selectArtboard(page)
+                setPanel((current) => (current === 'settings' ? null : 'settings'))
+              }}
+              onViewport={editor.setViewport}
+              settingsOpen={panel === 'settings'}
+              switchers={switchers}
+              viewport={editor.viewport}
+            />
+          ) : files.artboards.length ? (
+            <CanvasPill mode={view.mode} onModeChange={view.setMode} switchers={switchers} />
+          ) : empty ? (
+            <EmptyPill folder={project.directory} status={agent.status} switchers={switchers} />
+          ) : null}
+          {files.artboards.length ? (
+            <ActionsPill
+              canExport={Boolean(activeArtboard)}
+              folder={project.directory}
+              history={
+                editor.editable
+                  ? {
+                      canUndo: Boolean(active && editor.documents.read(active)?.undo.length),
+                      canRedo: Boolean(active && editor.documents.read(active)?.redo.length),
+                      onStep: (direction) => {
+                        if (active) editor.stepFromBar(active, direction)
+                      },
+                    }
+                  : null
+              }
+              main={main}
+              onExport={() => {
+                if (activeArtboard)
+                  void editor
+                    .settle(activeArtboard.id)
+                    .then((html) => download(nameOf(activeArtboard.id), html))
+              }}
+              sidePanel={panel}
+              status={agent.status}
+            />
+          ) : null}
+          <StatusLine at={status?.at} sticky={files.error} text={status?.value} />
+          {keep.dialog}
+          {panel === 'settings' ? (
+            <SidePanel label={copy.panel}>
+              <Inspector
+                editor={editor}
+                layers={
+                  <LayersPanel
+                    artboardName={activeArtboard?.name}
+                    copy={copy}
+                    editable={editor.editable}
+                    onHighlight={(nodeId) => {
+                      if (active) void editor.run(active, { type: 'highlight', nodeId })
+                    }}
+                    onMove={(nodeId, targetId, position) => {
+                      if (active)
+                        void editor.edit(active, { type: 'move', nodeId, targetId, position })
+                    }}
+                    onSelect={(nodeId) => {
+                      if (active) void editor.selectNode(active, nodeId)
+                    }}
+                    onToggleHidden={(nodeId, hidden) => {
+                      if (active) void editor.edit(active, { type: 'setHidden', nodeId, hidden })
+                    }}
+                    selectedId={
+                      editor.selection?.artboardId === active
+                        ? editor.selection?.node.nodeId
+                        : undefined
+                    }
+                    selectedPath={
+                      editor.selection?.node.ancestors
+                        .map((ancestor) => ancestor.nodeId)
+                        .filter(Boolean) ?? []
+                    }
+                    tree={active ? editor.trees[active] : undefined}
+                  />
+                }
+                onClose={() => setPanel(null)}
+                propertiesRequest={propertiesRequest}
+              />
+            </SidePanel>
+          ) : null}
+          {panel === 'comments' ? (
+            <CommentsPanel
+              comments={comments.comments}
+              copy={copy.comments}
+              onClose={() => setPanel(null)}
+              onDelete={editor.removeComment}
+              onOpen={editor.openCommentThread}
+              onResolve={editor.resolveComment}
+            />
+          ) : null}
+          {previewArtboard ? (
+            <PrototypeView
+              copy={copy}
+              html={editor.htmlOf(previewArtboard.id)}
+              initialViewport={editor.viewport}
+              name={previewArtboard.name}
+              onClose={() => setPreview(undefined)}
+              {...(previewArtboard.width ? { width: previewArtboard.width } : {})}
+            />
+          ) : null}
+        </main>
+      </div>
+    </CanvasHostProvider>
+  )
+}

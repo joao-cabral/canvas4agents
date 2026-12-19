@@ -5,6 +5,7 @@
   "workspaces": [
     "packages/canvas4agents",
     "packages/workspace",
+    "packages/studio",
     "packages/mcp"
   ],
   "engines": {

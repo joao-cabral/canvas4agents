@@ -1,0 +1,212 @@
+// @vitest-environment node
+/// <reference types="node" />
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { Workspace } from '@canvas4agents/workspace'
+import { ActivityHub } from 'canvas4agents/agent'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { type StudioServer, startStudioServer, studioUrl } from './index.js'
+
+// The Studio server is how a person's edits reach the project's files: it must never overwrite a
+// change it has not seen, must refuse other sites (it has no login), and must answer the routes
+// the app's HTTP client uses.
+
+let dir: string
+let app: string
+let studio: StudioServer
+let workspace: Workspace
+const messages: Record<string, unknown>[] = []
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'c4a-studio-'))
+  app = path.join(dir, 'app')
+  await mkdir(app)
+  await writeFile(path.join(app, 'index.html'), '<!doctype html><title>Studio</title>')
+  workspace = new Workspace()
+  const project = workspace.open(path.join(dir, 'site'))
+  const main = await project.createFile('Main')
+  await main.create([{ name: 'Home', html: '<h1>Home</h1>' }])
+  await main.create(
+    [
+      { name: 'A', html: '<h1>A</h1>' },
+      { name: 'B', html: '<h1>B</h1>' },
+    ],
+    'Hero',
+  )
+  messages.length = 0
+  studio = await startStudioServer({
+    workspace,
+    appRoot: app,
+    activity: new ActivityHub(),
+    hubPort: () => 4747,
+    onMessage: (message) => messages.push(message),
+  })
+})
+
+afterEach(async () => {
+  await studio.close()
+  await rm(dir, { recursive: true, force: true })
+})
+
+const call = (route: string, init: RequestInit = {}) =>
+  fetch(new URL(route, studio.url), {
+    ...init,
+    headers: { 'content-type': 'application/json', ...init.headers },
+  })
+
+async function shown() {
+  const state = (await (await call('/api/state')).json()) as {
+    hubPort: number
+    canvases: {
+      key: string
+      file: { key: string; slug: string }
+      files: { slug: string; count: number }[]
+      artboards: { id: string; group?: string; version: string }[]
+    }[]
+  }
+  const project = state.canvases[0]
+  if (!project) throw new Error('no project')
+  return { state, project, file: project.file.key }
+}
+
+describe('Studio server', () => {
+  it('lists the projects with their files and the shown file artboards', async () => {
+    const { state, project } = await shown()
+    expect(state.hubPort).toBe(4747)
+    expect(project.files).toEqual([expect.objectContaining({ slug: 'main', count: 3 })])
+    expect(project.artboards.map((artboard) => artboard.id)).toEqual(['home', 'hero-a', 'hero-b'])
+    expect(studioUrl(studio.url, project.key, 'main')).toBe(
+      `${studio.url}?canvas=${project.key}&file=main`,
+    )
+  })
+
+  it('saves at a version, refuses an unseen change, and accepts one the page saw', async () => {
+    const { file, project } = await shown()
+    const base = project.artboards[0]?.version ?? ''
+    const route = `/api/canvases/${file}/artboards/home`
+    const read = await call(route)
+    expect(read.headers.get('content-type')).toContain('text/plain')
+    expect(read.headers.get('x-version')).toBe(base)
+
+    const first = await call(route, {
+      method: 'PUT',
+      body: JSON.stringify({ html: '<h1>One</h1>', baseVersion: base }),
+    })
+    const { version } = (await first.json()) as { version: string }
+    const stale = await call(route, {
+      method: 'PUT',
+      body: JSON.stringify({ html: '<h1>Two</h1>', baseVersion: base }),
+    })
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ version, html: '<h1>One</h1>' })
+    const seen = await call(route, {
+      method: 'PUT',
+      body: JSON.stringify({ html: '<h1>Two</h1>', baseVersion: base, seen: [version] }),
+    })
+    expect(seen.status).toBe(200)
+    expect(await (await call(route)).text()).toBe('<h1>Two</h1>')
+    expect((await call(`/api/canvases/${file}/artboards/gone`, { method: 'DELETE' })).status).toBe(
+      404,
+    )
+  })
+
+  it('keeps a proposal and restores the others', async () => {
+    const { file } = await shown()
+    const kept = await call(`/api/canvases/${file}/keep`, {
+      method: 'POST',
+      body: JSON.stringify({ id: 'hero-a' }),
+    })
+    const result = (await kept.json()) as { removed: { id: string }[]; trash: string }
+    expect(result.removed.map((artboard) => artboard.id)).toEqual(['hero-b'])
+    expect((await shown()).project.artboards.map((artboard) => artboard.id)).toEqual([
+      'home',
+      'hero-a',
+    ])
+    const restored = await call(`/api/canvases/${file}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ trash: result.trash }),
+    })
+    expect(await restored.json()).toEqual({ restored: ['hero-b'] })
+    expect((await shown()).project.artboards.map((artboard) => artboard.id)).toEqual([
+      'home',
+      'hero-a',
+      'hero-b',
+    ])
+  })
+
+  it('makes, copies, renames and deletes files and artboards', async () => {
+    const { project, file } = await shown()
+    const made = await call(`/api/canvases/${project.key}/files`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Landing' }),
+    })
+    expect(made.status).toBe(201)
+    const taken = await call(`/api/canvases/${project.key}/files`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'landing' }),
+    })
+    expect(taken.status).toBe(409)
+    const renamed = await call(`/api/canvases/${project.key}/files/landing`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Pricing' }),
+    })
+    expect(((await renamed.json()) as { name: string }).name).toBe('Pricing')
+
+    const copy = await call(`/api/canvases/${file}/artboards`, {
+      method: 'POST',
+      body: JSON.stringify({ from: 'hero-a' }),
+    })
+    const created = (await copy.json()) as {
+      id: string
+      name: string
+      group?: string
+      version: string
+    }
+    expect(created).toMatchObject({ name: 'A copy', group: 'Hero' })
+    expect(created.version).toBeTruthy()
+    expect((await shown()).project.artboards.map((artboard) => artboard.id).slice(0, 3)).toEqual([
+      'home',
+      'hero-a',
+      created.id,
+    ])
+    const comments = [{ id: 'c1', body: 'Bigger' }]
+    await call(`/api/canvases/${file}/comments`, {
+      method: 'PUT',
+      body: JSON.stringify({ comments }),
+    })
+    expect(await (await call(`/api/canvases/${file}/comments`)).json()).toEqual({ comments })
+  })
+
+  it('refuses other sites and other host names, and serves the app', async () => {
+    const { file } = await shown()
+    const foreign = await call(`/api/canvases/${file}/artboards/home`, {
+      method: 'DELETE',
+      headers: { origin: 'https://example.com' },
+    })
+    expect(foreign.status).toBe(403)
+    const rebound = await new Promise<number>((resolve) => {
+      import('node:http').then(({ request }) => {
+        const req = request(
+          {
+            host: '127.0.0.1',
+            port: studio.port,
+            path: '/api/state',
+            headers: { host: `evil.test:${studio.port}` },
+          },
+          (res) => resolve(res.statusCode ?? 0),
+        )
+        req.end()
+      })
+    })
+    expect(rebound).toBe(421)
+    const page = await call('/')
+    expect(await page.text()).toContain('<title>Studio</title>')
+    expect((await call('/../package.json')).status).toBe(404)
+    await call('/api/message', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'choice', name: 'A' }),
+    })
+    expect(messages).toEqual([{ type: 'choice', name: 'A' }])
+  })
+})

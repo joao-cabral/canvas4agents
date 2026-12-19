@@ -25,6 +25,9 @@ Options:
                           Default: any localhost origin.
   --http <port>           Serve MCP over streamable HTTP at http://127.0.0.1:<port>/mcp
                           instead of stdio.
+  --allow-host <host>     With --http: another Host header to accept (repeatable), such as a
+                          tunnel's host for clients that only reach servers on the internet.
+                          Anyone who reaches that host can use the server.
   -h, --help              Show this help.
 `
 
@@ -47,6 +50,7 @@ async function main() {
       port: { type: 'string' },
       'allow-origin': { type: 'string', multiple: true },
       http: { type: 'string' },
+      'allow-host': { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -77,7 +81,7 @@ async function main() {
 
   if (values.http) {
     const port = Number(values.http)
-    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`]
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, ...(values['allow-host'] ?? [])]
     const http = createServer(async (request, response) => {
       if (!request.url?.startsWith('/mcp')) {
         response.writeHead(404).end()
@@ -102,7 +106,10 @@ async function main() {
         if (!response.headersSent) response.writeHead(500).end()
       }
     })
-    http.listen(port, '127.0.0.1', () => log(`MCP over HTTP at http://127.0.0.1:${port}/mcp`))
+    http.listen(port, '127.0.0.1', () => {
+      log(`MCP over HTTP at http://127.0.0.1:${port}/mcp`)
+      for (const host of values['allow-host'] ?? []) log(`Also answering requests for ${host}`)
+    })
   } else {
     await create().connect(new StdioServerTransport())
   }

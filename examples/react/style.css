@@ -28,7 +28,10 @@ body {
 }
 
 .demo-hint {
+  overflow: hidden;
   color: #71717a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .demo-spacer {
@@ -37,7 +40,9 @@ body {
 
 .demo-header button,
 .demo-header select {
+  flex-shrink: 0;
   height: 28px;
+  white-space: nowrap;
   padding: 0 10px;
   border: 1px solid #d4d4d8;
   border-radius: 6px;
@@ -233,5 +238,96 @@ body {
     border-color: #f4f4f5;
     background: #f4f4f5;
     color: #18181b;
+  }
+}
+
+.demo-connect {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.demo-clients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.demo-dialog .demo-clients button {
+  border-radius: 999px;
+}
+
+.demo-dialog .demo-clients button[aria-checked="true"] {
+  border-color: #18181b;
+  background: #18181b;
+  color: #ffffff;
+}
+
+.demo-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.demo-code {
+  position: relative;
+  margin-top: 6px;
+}
+
+.demo-code pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px 72px 10px 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #f4f4f5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.demo-dialog .demo-code button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.demo-connect-status {
+  color: #71717a;
+}
+
+.demo-connect-status::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #a1a1aa;
+  vertical-align: 1px;
+}
+
+.demo-connect-status[data-status="connecting"]::before {
+  background: #f59e0b;
+}
+
+.demo-connect-status[data-status="connected"]::before {
+  background: #22c55e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .demo-dialog .demo-clients button[aria-checked="true"] {
+    border-color: #f4f4f5;
+    background: #f4f4f5;
+    color: #18181b;
+  }
+  .demo-code pre {
+    background: #27272a;
   }
 }

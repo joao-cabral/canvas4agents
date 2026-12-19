@@ -17,6 +17,10 @@ Camera API, page mode and a dotted background. No breaking changes.
 - Exports: `CanvasCameraControl`, `CanvasWorldRect`, `CanvasCameraAnimation`, `cameraToShow`,
   `dotTile`, `DOT_GAP`. `CanvasCamera` now comes from the camera module (same shape).
 - The online demo uses the dotted background.
+- `@canvas4agents/mcp`: `--allow-host <host>` (repeatable) accepts another Host header with
+  `--http`, for a tunnel to clients that only reach servers on the internet (ChatGPT).
+- Online demo: **Connect agent** asks which client you use and shows its setup (Claude Code, Claude
+  Desktop, OpenCode, Codex, Cursor, VS Code, Antigravity, Gemini CLI, Windsurf, ChatGPT, other).
 
 ## 0.1.0-alpha.2
 

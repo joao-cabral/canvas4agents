@@ -219,6 +219,36 @@ describe('createCanvasTools', () => {
   })
 })
 
+describe('editor address', () => {
+  it('gives the editor address in create, list and a missing-editor error', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({
+      project,
+      editorUrl: (file) => `http://127.0.0.1:5000/?file=${file.slug}`,
+      options: { editorName: 'the Studio' },
+    })
+    const created = await tool(tools, 'canvas_create').run({
+      file: 'Landing',
+      artboards: [{ name: 'Hero', html: '<h1>Hi</h1>' }],
+    })
+    expect(created.text).toContain(
+      'The user sees them in the Studio at http://127.0.0.1:5000/?file=landing (share this link',
+    )
+    const list = parse((await tool(tools, 'canvas_list').run({})).text)
+    expect(list.editorUrl).toBe('http://127.0.0.1:5000/?file=landing')
+  })
+
+  it('says nothing more without an address', async () => {
+    const { project } = memoryProject({ Main: [] })
+    const tools = createCanvasTools({ project })
+    const created = await tool(tools, 'canvas_create').run({
+      artboards: [{ name: 'Hero', html: '<h1>Hi</h1>' }],
+    })
+    expect(created.text).not.toContain('share this link')
+    expect(parse((await tool(tools, 'canvas_list').run({})).text).editorUrl).toBeUndefined()
+  })
+})
+
 describe('design brief', () => {
   // With a brief the agent is pointed to it and can read it; without one it is told not to invent
   // a style. A project that cannot read one gets no extra tool and no extra text.

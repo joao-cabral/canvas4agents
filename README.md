@@ -160,7 +160,8 @@ claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
 # A project's canvas files on disk (.canvas4agents/ in the current folder), shown live when the editor is open
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
 
-# The same, with the Studio app on this machine (the server prints its address)
+# The same, with the Studio app on this machine: the browser opens on it when the agent first
+# creates artboards, and the tools give the agent its address (--no-open to never open it)
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
 
 # Or the .html files in a folder

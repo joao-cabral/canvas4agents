@@ -3,6 +3,18 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.8
+
+The Studio shows up by itself for any MCP client.
+
+- `canvas4agents/agent`: `CanvasToolsDeps.editorUrl(file)`, the address where the user opens the
+  editor. canvas_create gives it when no live editor shows the file (for the agent to share),
+  canvas_list answers it as `editorUrl`, and the "not connected" errors include it.
+- `@canvas4agents/mcp`: with `--studio`, the browser opens on the Studio (on the file just made)
+  when the agent creates artboards or needs the editor and no Studio is connected, at most once
+  every 30 s; `--no-open` turns it off. The tools give the Studio's address and call it "the
+  Studio". `openBrowser`, `editorOpener` behind it.
+
 ## 0.3.0-alpha.7
 
 The site moves to canvas4agents.dev, with a landing page, and the demo gets a whole project.

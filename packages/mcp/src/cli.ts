@@ -11,7 +11,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
-import { createCanvasMcpServer } from './server.js'
+import { editorOpener, openBrowser } from './open-browser.js'
+import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
 
 const HELP = `canvas4agents-mcp: MCP server for editing HTML documents with version checks.
 
@@ -26,8 +27,11 @@ Options:
   --project [<folder>]    Serve a project's canvas files (default: the current folder).
   --folder <path>         The canvas folder inside the project. Default .canvas4agents.
   --studio [<folder>]     A project with the live editor and the Studio app on this machine
-                          (implies --project and --live); prints the Studio's address.
+                          (implies --project and --live). The agent's tools give the Studio's
+                          address, and the browser opens on it when the agent creates
+                          artboards and no Studio is open.
   --studio-port <n>       The Studio's port. Default: a free one.
+  --no-open               With --studio: never open the browser.
   --dir <folder>          Serve the HTML files under this folder.
   --live                  Open a WebSocket for the browser editor (canvas4agents/react). With
                           --project, the editor is the source of truth for the file it shows.
@@ -61,6 +65,7 @@ async function main() {
       project: { type: 'boolean' },
       studio: { type: 'boolean' },
       'studio-port': { type: 'string' },
+      'no-open': { type: 'boolean' },
       folder: { type: 'string' },
       live: { type: 'boolean' },
       port: { type: 'string' },
@@ -83,6 +88,7 @@ async function main() {
   let project: ToolProject | undefined
   let live: LiveHub | undefined
   let projectKey: string | undefined
+  let hooks: CanvasMcpOptions['hooks']
   if (values.live) {
     const port = values.port ? Number(values.port) : DEFAULT_LIVE_PORT
     live = await startLiveHub({
@@ -108,6 +114,21 @@ async function main() {
         ...(live ? { activity: live.activity } : {}),
       })
       log(`Studio: ${studioUrl(studio.url, opened.key)}`)
+      const urlOf = (file?: string) => studioUrl(studio.url, opened.key, file)
+      const openOnce = editorOpener({
+        connected: () => live?.connected ?? false,
+        open: async (url) => {
+          const opened = await openBrowser(url)
+          log(opened ? `Opened the Studio: ${url}` : `Could not open a browser; open ${url}`)
+          return opened
+        },
+      })
+      hooks = {
+        editorUrl: (file) => urlOf(file.slug),
+        ...(values['no-open']
+          ? {}
+          : { openEditor: async (file) => void (await openOnce(urlOf(file.slug))) }),
+      }
     }
   } else if (values.dir) {
     const directory = resolve(values.dir)
@@ -133,6 +154,8 @@ async function main() {
       ...(project ? { project } : {}),
       ...(live ? { live } : {}),
       ...(projectKey ? { projectKey } : {}),
+      ...(hooks ? { hooks } : {}),
+      ...(values.studio ? { tools: { editorName: 'the Studio' } } : {}),
       version,
     })
 

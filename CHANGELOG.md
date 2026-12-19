@@ -1,7 +1,23 @@
 # Changelog
 
-Both packages (`canvas4agents` and `@canvas4agents/mcp`) are released together with the same
-version.
+The packages (`canvas4agents`, `@canvas4agents/workspace` and `@canvas4agents/mcp`) are released
+together with the same version.
+
+## 0.2.0-alpha.1
+
+A new package, `@canvas4agents/workspace`: a project's canvas on disk. No breaking changes.
+
+- `openProject(directory, { folder })` and `Project`: canvas files in `.canvas4agents/` by
+  default (`files.json`, `files/<slug>/`), create, copy, rename and delete files, the file the
+  editor shows, and the move of an old single canvas into "Main" (renames only, resumable).
+  `Project` is a `CollectionStore`.
+- `CanvasFile`: artboards as HTML files with a manifest (names, groups, widths, order), writes
+  with a version check, comments, and `store()` as a `DocumentStore`.
+- `keep(id)` and `restore(trash)`: "Keep this" on a proposal removes the rest of its group into
+  `.trash/` (the latest 20, on disk, so Undo works after a restart).
+- `projectIndex(project)`: files, artboards (qualified ids) and components for a picker;
+  `indexChanges(message)` says which activity messages change it.
+- `canvas4agents/agent`: `toLiveComments(saved)`.
 
 ## 0.2.0-alpha.0
 

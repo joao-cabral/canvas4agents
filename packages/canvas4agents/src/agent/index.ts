@@ -101,6 +101,7 @@ export {
   PartialJsonReader,
   type PartialNode,
 } from './partial-json.js'
+export { toLiveComments } from './saved-comments.js'
 export {
   createMemoryStore,
   type DocumentInfo,

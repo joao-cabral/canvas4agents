@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "packages/canvas4agents",
+    "packages/workspace",
     "packages/mcp"
   ],
   "engines": {

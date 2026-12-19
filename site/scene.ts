@@ -1,20 +1,25 @@
-// The hero scene: the agent builds a small design system, assembles a page from it, you edit and
-// sketch on the page, and the agent answers. `render(t)` draws any moment from scratch, so the
-// loop, a paused frame and the reduced-motion still are all the same code.
+// The hero scene, in a desktop app window: a chat on the left and the Studio panel on the right.
+// You ask for a landing page; the agent builds a small design system and a page from it on the
+// canvas; you edit the heading, point at the button with Chat and ask for a change; the agent
+// makes it. `render(t)` draws any moment from scratch, so the loop, a paused frame and the
+// reduced-motion still are all the same code. Times below are on the canvas clock (`s`), which
+// starts PRE seconds into the loop, after you send the first message.
 
 type Pt = readonly [number, number]
-type Fx = (t: number) => void
+type Fx = (s: number) => void
 
-export const STAGE_W = 880
-export const STAGE_H = 544
-export const LOOP = 37.6
-/** The composed moment shown without motion. */
-export const FINAL = 35
+const W = 1220
+const H = 672
+const CHAT_W = 300
+const PRE = 2.4
+// The canvas content (the two artboards) sits at OX, OY in the window.
+const OX = 320
+const OY = 112
 
 const C = { x: 0, y: 24, w: 340, h: 520 }
 const HB = { x: 380, y: 24, w: 500, h: 520 }
-const cs = (x: number, y: number): Pt => [C.x + x, C.y + y]
-const hs = (x: number, y: number): Pt => [HB.x + x, HB.y + y]
+const cs = (x: number, y: number): Pt => [OX + C.x + x, OY + C.y + y]
+const hs = (x: number, y: number): Pt => [OX + HB.x + x, OY + HB.y + y]
 
 function bezier(x1: number, y1: number, x2: number, y2: number) {
   const at = (a: number, b: number, t: number) =>
@@ -34,7 +39,6 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
 }
 
 const ease = bezier(0.2, 0.8, 0.2, 1)
-const steady = bezier(0.4, 0, 0.6, 1)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const prog = (t: number, at: number, dur: number) => clamp01((t - at) / dur)
 const ep = (t: number, at: number, dur: number) => ease(prog(t, at, dur))
@@ -112,10 +116,8 @@ function cursor(parent: Element, kind: 'you' | 'agent', name: string, start: Pt)
     `<svg viewBox="0 0 18 22"><path d="${ARROW}" fill="${fill}" stroke="${stroke}" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
   )
   node(el, 's-tag', undefined, name)
-  const status = node(el, 's-status')
   const moves: Move[] = []
   const clicks: number[] = []
-  const statuses: [number, string][] = []
   let shown: Pt = [0, 0]
 
   const pos = (t: number): Pt => {
@@ -131,24 +133,23 @@ function cursor(parent: Element, kind: 'you' | 'agent', name: string, start: Pt)
     }
     return cur
   }
+  const add = (move: Move) => {
+    moves.push(move)
+    moves.sort((a, b) => a.at - b.at)
+  }
 
   return {
     show(from: number, to: number) {
       shown = [from, to]
     },
     move(at: number, dur: number, to: Pt, bend = 0.12) {
-      moves.push({ at, dur, to, bend })
-      moves.sort((a, b) => a.at - b.at)
+      add({ at, dur, to, bend })
     },
     follow(at: number, dur: number, path: (p: number) => Pt) {
-      moves.push({ at, dur, to: path(1), bend: 0, path })
-      moves.sort((a, b) => a.at - b.at)
+      add({ at, dur, to: path(1), bend: 0, path })
     },
     click(...at: number[]) {
       clicks.push(...at)
-    },
-    status(at: number, label: string) {
-      statuses.push([at, label])
     },
     render(t: number, scale: number) {
       const [x, y] = pos(t)
@@ -159,10 +160,6 @@ function cursor(parent: Element, kind: 'you' | 'agent', name: string, start: Pt)
       for (const c of clicks) if (t >= c && t < c + 0.45) k = (t - c) / 0.45
       css(ring, 'opacity', k < 0 ? 0 : 0.7 * (1 - k))
       css(ring, 'transform', `scale(${k < 0 ? 0.4 : 0.4 + ease(k) * 1.2})`)
-      let label = ''
-      for (const [at, value] of statuses) if (t >= at) label = value
-      if (label) text(status, label)
-      css(status, 'opacity', label ? 1 : 0)
     },
   }
 }
@@ -170,53 +167,122 @@ function cursor(parent: Element, kind: 'you' | 'agent', name: string, start: Pt)
 export function createScene(root: HTMLElement) {
   root.textContent = ''
   const stage = node(root, 'stage')
+  stage.style.width = `${W}px`
+  stage.style.height = `${H}px`
   const fx: Fx[] = []
 
   const appear = (el: HTMLElement, at: number, dur = 0.3, dy = 6) => {
-    fx.push((t) => {
-      const k = ep(t, at, dur)
+    fx.push((s) => {
+      const k = ep(s, at, dur)
       css(el, 'opacity', k)
       css(el, 'transform', `translateY(${r2((1 - k) * dy)}px)`)
     })
   }
   const pop = (el: HTMLElement, at: number, dur = 0.32) => {
-    fx.push((t) => {
-      const k = ep(t, at, dur)
+    fx.push((s) => {
+      const k = ep(s, at, dur)
       css(el, 'opacity', clamp01(k * 2))
       css(el, 'transform', `scale(${r2(0.82 + 0.18 * k)})`)
     })
   }
   const typeIn = (el: HTMLElement, value: string, at: number, dur: number) => {
-    fx.push((t) => text(el, value.slice(0, Math.round(prog(t, at, dur) * value.length))))
+    fx.push((s) => text(el, value.slice(0, Math.round(prog(s, at, dur) * value.length))))
   }
-  const fadeOut = (el: HTMLElement, at: number, dur = 0.3) => {
-    fx.push((t) => css(el, 'opacity', 1 - prog(t, at, dur)))
+  // A message in the chat's flow: takes its place when it appears, so the list grows like a chat.
+  const say = (el: HTMLElement, at: number) => {
+    fx.push((s) => {
+      const k = ep(s, at, 0.35)
+      css(el, 'display', s >= at ? '' : 'none')
+      css(el, 'opacity', k)
+      css(el, 'transform', `translateY(${r2((1 - k) * 6)}px)`)
+    })
   }
 
-  // Boards and their placeholders ("Creating Components", as the real canvas shows them)
+  // The window: title bar, the chat column and the Studio panel
+  const win = node(stage, 's-win', [0, 0], undefined, [W, H])
+  const bar = node(win, 's-titlebar', [0, 0], undefined, [W, 36])
+  for (const x of [16, 32, 48]) node(bar, 's-light', [x, 14])
+  node(bar, 's-title', undefined, 'OpenCode')
+  node(win, 's-chatcol', [0, 36], undefined, [CHAT_W, H - 36])
+  const studio = node(win, 's-studio', [CHAT_W, 36], undefined, [W - CHAT_W, H - 36])
+  const head = node(studio, 's-studio-head', [0, 0], undefined, [W - CHAT_W, 36])
+  node(head, 's-file', [16, 0], 'Main')
+  node(head, 's-file-sub', [62, 0], 'Studio')
+  node(head, 's-zoom', [W - CHAT_W - 56, 0], '100%')
+  const glow = node(studio, 's-glow', [0, 36], undefined, [W - CHAT_W, H - 72])
+  const canvas = node(stage, 's-canvas', [OX, OY], undefined, [880, 544])
+
+  // The chat
+  const chat = node(stage, 's-chat', [0, 36], undefined, [CHAT_W, H - 36])
+  node(chat, 's-chat-title', [16, 14], 'Morning Roast landing')
+  node(chat, 's-rule', [0, 44], undefined, [CHAT_W, 1])
+  const list = node(chat, 's-msgs', [16, 58])
+  list.style.width = '268px'
+  const userMsg = (body: string, chip?: string) => {
+    const el = node(list, 's-umsg')
+    if (chip) node(el, 's-chip-sel', undefined, chip)
+    node(el, '', undefined, body)
+    return el
+  }
+  const rows: [HTMLElement, number, number][] = []
+  const row = (label: string, from: number, to: number) => {
+    const el = node(list, 's-row')
+    node(el, 's-row-dot')
+    node(el, '', undefined, label)
+    rows.push([el, from, to])
+    say(el, from)
+  }
+  const reply = (body: string, at: number) => say(node(list, 's-amsg', undefined, body), at)
+
+  const pill = node(chat, 's-pill', [16, 508])
+  const pillDot = document.createElement('span')
+  pillDot.className = 's-pill-dot'
+  const pillText = document.createElement('span')
+  pill.append(pillDot, pillText)
+
+  const composer = node(chat, 's-composer', [16, 540], undefined, [268, 82])
+  const compFlow = node(composer, 'flow s-comp-flow')
+  const compChip = node(compFlow, 's-chip-sel', undefined, '<button> in Home')
+  const compText = node(compFlow, 's-comp-text')
+  const send = node(composer, 's-send', [234, 50], '↑')
+  // Window coordinates of the composer's text and its send button, for your cursor
+  const SEND: Pt = [16 + 234 + 12, 36 + 540 + 50 + 12]
+
+  // The canvas: artboards appear as placeholders first ("Creating Components"), like the Studio
   const board = (rect: typeof C, name: string, at: number) => {
-    const ph = node(stage, 's-ph', [rect.x, rect.y], undefined, [rect.w, rect.h])
+    const ph = node(canvas, 's-ph', [rect.x, rect.y], undefined, [rect.w, rect.h])
     node(ph, '', undefined, `Creating ${name}`)
-    fx.push((t) => css(ph, 'opacity', Math.min(ep(t, at, 0.25), 1 - prog(t, at + 0.95, 0.3))))
-    const label = node(stage, 's-label', [rect.x, rect.y - 20], name)
-    const page = node(stage, 's-board', [rect.x, rect.y], undefined, [rect.w, rect.h])
+    fx.push((s) => css(ph, 'opacity', Math.min(ep(s, at, 0.25), 1 - prog(s, at + 0.95, 0.3))))
+    const label = node(canvas, 's-label', [rect.x, rect.y - 20], name)
+    const page = node(canvas, 's-board', [rect.x, rect.y], undefined, [rect.w, rect.h])
     appear(label, at + 0.9, 0.3, 0)
-    fx.push((t) => {
-      const k = ep(t, at + 0.9, 0.4)
+    fx.push((s) => {
+      const k = ep(s, at + 0.9, 0.4)
       css(page, 'opacity', k)
       css(page, 'transform', `scale(${r2(0.985 + 0.015 * k)})`)
     })
     return page
   }
 
-  const agent = cursor(stage, 'agent', 'Agent', [720, 560])
-  const you = cursor(stage, 'you', 'You', [250, 600])
+  const agent = cursor(stage, 'agent', 'Agent', [1100, 720])
+  const you = cursor(stage, 'you', 'You', [150, 700])
+
+  // 0. You ask in the chat
+  const FIRST = 'Design a landing page for Morning Roast. Start with the components.'
+  you.show(-PRE + 0.1, 99)
+  you.move(-PRE + 0.15, 0.5, [92, 598], -0.1)
+  you.click(-PRE + 0.68)
+  const tSend1 = -0.25
+  you.move(tSend1 - 0.4, 0.32, SEND, 0.08)
+  you.click(tSend1 - 0.05)
+  you.move(tSend1 + 0.3, 0.6, [236, 520], 0.1)
+  say(userMsg(FIRST), tSend1)
 
   // A. The agent builds the Components artboard
   const lib = board(C, 'Components', 0.55)
-  agent.show(0.15, LOOP - 1.2)
-  agent.status(0.3, 'Creating Components')
+  agent.show(0.15, 99)
   agent.move(0.3, 0.85, cs(170, 210), 0.18)
+  const statuses: [number, string][] = [[0.3, 'Creating Components']]
 
   const colors = node(lib, 's-sec', [24, 18], 'Colors')
   appear(colors, 1.8)
@@ -268,16 +334,15 @@ export function createScene(root: HTMLElement) {
       const k = ease(p)
       return cs(x + w * k, y + h * k)
     })
-    fx.push((t) => {
-      const k = ep(t, at, dur)
+    fx.push((s) => {
+      const k = ep(s, at, dur)
       css(box, 'width', `${r2(w * k)}px`)
       css(box, 'height', `${r2(h * k)}px`)
-      css(box, 'opacity', Math.min(prog(t, at - 0.02, 0.05), 1 - prog(t, at + dur + 0.15, 0.3)))
+      css(box, 'opacity', Math.min(prog(s, at - 0.02, 0.05), 1 - prog(s, at + dur + 0.15, 0.3)))
     })
   }
   const chip = (name: string, pos: Pt, at: number) => {
-    const el = node(lib, 's-chip', pos, `data-component="${name}"`)
-    appear(el, at, 0.3, 3)
+    appear(node(lib, 's-chip', pos, `data-component="${name}"`), at, 0.3, 3)
   }
 
   const makeButton = (parent: Element, pos: Pt) => {
@@ -313,18 +378,16 @@ export function createScene(root: HTMLElement) {
     return { el, parts }
   }
 
-  // Button
   const tB = 6.3
   drawBox(24, 248, 120, 40, tB, 0.5)
   const libBtn = makeButton(lib, [24, 248])
-  fx.push((t) => {
-    css(libBtn.el, 'opacity', ep(t, tB + 0.5, 0.25))
-    css(libBtn.el, 'border-radius', `${r2(8 * ep(t, tB + 0.6, 0.35))}px`)
+  fx.push((s) => {
+    css(libBtn.el, 'opacity', ep(s, tB + 0.5, 0.25))
+    css(libBtn.el, 'border-radius', `${r2(8 * ep(s, tB + 0.6, 0.35))}px`)
   })
   typeIn(libBtn.label, 'Get updates', tB + 0.75, 0.4)
   chip('Button', [24, 232], tB + 1.05)
 
-  // Badge
   const tG = 8.1
   agent.move(tG, 0.4, cs(204, 266), 0.1)
   agent.click(tG + 0.42)
@@ -332,7 +395,6 @@ export function createScene(root: HTMLElement) {
   pop(libBadge, tG + 0.4)
   chip('Badge', [176, 232], tG + 0.6)
 
-  // Input
   const tI = 9.4
   drawBox(24, 320, 188, 40, tI, 0.5)
   const libInput = makeInput(lib, [24, 320])
@@ -340,7 +402,6 @@ export function createScene(root: HTMLElement) {
   typeIn(libInput.ph, 'Email address', tI + 0.7, 0.42)
   chip('Input', [24, 304], tI + 0.95)
 
-  // Card
   const tC = 11.05
   drawBox(24, 392, 218, 100, tC, 0.55)
   const libCard = makeCard(
@@ -359,7 +420,8 @@ export function createScene(root: HTMLElement) {
 
   // B. The agent creates Home and places the components on it
   const tH = 12.75
-  agent.status(tH, 'Creating Home')
+  statuses.push([tH, 'Creating Home'])
+  row('Creating Components', 0.3, tH)
   agent.move(tH, 0.75, hs(250, 250), 0.14)
   const home = board(HB, 'Home', tH + 0.2)
   const ready = tH + 1.6
@@ -368,20 +430,20 @@ export function createScene(root: HTMLElement) {
   const links = node(home, 's-links', [334, 25], 'Menu Visit Order')
   links.style.left = 'auto'
   links.style.right = '24px'
-  const rule = node(home, 's-rule', [0, 56], undefined, [500, 1])
+  const rule = node(home, 's-rule-b', [0, 56], undefined, [500, 1])
   appear(brand, ready, 0.35, 4)
   appear(links, ready + 0.05, 0.35, 4)
   appear(rule, ready + 0.05, 0.35, 0)
 
   const OLD_HEAD = 'Small batch coffee,\nroasted at dawn'
   const NEW_HEAD = 'Fresh every morning,\nfrom farms we visit'
-  const head = node(home, 's-h1', [24, 114], undefined, [430, 88])
+  const headEl = node(home, 's-h1', [24, 114], undefined, [430, 88])
   const headText = document.createElement('span')
   headText.className = 's-hl'
   const caret = document.createElement('span')
   caret.className = 's-caret'
-  head.append(headText, caret)
-  appear(head, ready + 0.2, 0.45, 8)
+  headEl.append(headText, caret)
+  appear(headEl, ready + 0.2, 0.45, 8)
 
   const para = node(
     home,
@@ -391,7 +453,7 @@ export function createScene(root: HTMLElement) {
     [300, 44],
   )
   appear(para, ready + 0.4, 0.4, 6)
-  const rule2 = node(home, 's-rule', [0, 470], undefined, [500, 1])
+  const rule2 = node(home, 's-rule-b', [0, 470], undefined, [500, 1])
   const foot = node(home, 's-foot', [24, 486], 'Open daily, 7 am to 3 pm')
   appear(rule2, ready + 0.5, 0.35, 0)
   appear(foot, ready + 0.5, 0.35, 0)
@@ -410,11 +472,11 @@ export function createScene(root: HTMLElement) {
       const [x, y] = place(p)
       return [x + grab[0], y + grab[1]]
     })
-    fx.push((t) => {
-      const p = prog(t, t0, dur)
+    fx.push((s) => {
+      const p = prog(s, t0, dur)
       const [x, y] = place(p)
       const lifted = Math.sin(Math.PI * ease(p))
-      css(el, 'opacity', t >= at + 0.47 ? 1 : 0)
+      css(el, 'opacity', s >= at + 0.47 ? 1 : 0)
       css(el, 'transform', `translate(${r2(x - dst[0])}px,${r2(y - dst[1])}px)`)
       css(
         el,
@@ -454,186 +516,183 @@ export function createScene(root: HTMLElement) {
   fly(card1.el, cs(24, 392), hs(24, 344), [110, 50], tF + 3.75)
   fly(card2.el, cs(24, 392), hs(258, 344), [110, 50], tF + 5.0)
   const done = tF + 6.35
-  agent.status(done, '')
+  row('Creating Home', tH, done)
+  reply(
+    'Components and Home are on the canvas. Home reuses the Badge, Input, Button and Card.',
+    done + 0.2,
+  )
   agent.move(done, 0.8, hs(330, 452), 0.16)
 
-  // C. You select the heading, rewrite it, then sketch on the button
+  // C. You rewrite the heading by hand, then point at the button with Chat
   const tY = done + 0.5
-  you.show(tY, LOOP - 1.2)
-  you.move(tY, 0.9, hs(270, 150), -0.14)
-  const tSel = tY + 0.95
+  you.move(tY, 1.1, hs(270, 150), -0.1)
+  const tSel = tY + 1.15
   you.click(tSel)
-  const sel = node(stage, 's-sel', hs(18, 108), undefined, [442, 100])
-  for (const [hx, hy] of [
-    [-5, -5],
-    [436, -5],
-    [-5, 94],
-    [436, 94],
-  ] as const)
-    node(sel, 's-handle', [hx - 1.5, hy - 1.5])
-  node(sel, 's-sel-tag', undefined, 'h1')
+  const selBox = (pos: Pt, size: Pt, tag: string) => {
+    const el = node(stage, 's-sel', pos, undefined, size)
+    for (const [hx, hy] of [
+      [-5, -5],
+      [size[0] - 6, -5],
+      [-5, size[1] - 6],
+      [size[0] - 6, size[1] - 6],
+    ] as const)
+      node(el, 's-handle', [hx - 1.5, hy - 1.5])
+    node(el, 's-sel-tag', undefined, tag)
+    return el
+  }
+  const sel = selBox(hs(18, 108), [442, 100], 'h1')
   const tDbl = tSel + 0.55
   you.click(tDbl, tDbl + 0.16)
   const tType = tDbl + 0.6
   const typeDur = 1.5
   const tEditEnd = tType + typeDur + 0.45
-  fx.push((t) => {
-    css(sel, 'opacity', Math.min(ep(t, tSel + 0.02, 0.15), 1 - prog(t, tEditEnd + 0.1, 0.25)))
-    if (t < tType) {
+  fx.push((s) => {
+    css(sel, 'opacity', Math.min(ep(s, tSel + 0.02, 0.15), 1 - prog(s, tEditEnd + 0.1, 0.25)))
+    if (s < tType) {
       text(headText, OLD_HEAD)
-      css(headText, 'background', t >= tDbl + 0.2 ? 'rgb(59 130 246 / .22)' : 'transparent')
+      css(headText, 'background', s >= tDbl + 0.2 ? 'rgb(59 130 246 / .22)' : 'transparent')
     } else {
-      text(headText, NEW_HEAD.slice(0, Math.round(prog(t, tType, typeDur) * NEW_HEAD.length)))
+      text(headText, NEW_HEAD.slice(0, Math.round(prog(s, tType, typeDur) * NEW_HEAD.length)))
       css(headText, 'background', 'transparent')
     }
-    const editing = t >= tDbl + 0.2 && t < tEditEnd
-    const blink = t < tType + typeDur || Math.floor((t - tType - typeDur) * 3.2) % 2 === 0
-    css(caret, 'opacity', editing && blink && t >= tType ? 1 : 0)
+    const editing = s >= tDbl + 0.2 && s < tEditEnd
+    const blink = s < tType + typeDur || Math.floor((s - tType - typeDur) * 3.2) % 2 === 0
+    css(caret, 'opacity', editing && blink && s >= tType ? 1 : 0)
   })
 
-  const svgNS = 'http://www.w3.org/2000/svg'
-  const pen = document.createElementNS(svgNS, 'svg')
-  pen.setAttribute('class', 's-pen')
-  pen.setAttribute('viewBox', `0 0 ${HB.w} ${HB.h}`)
-  pen.setAttribute('width', String(HB.w))
-  pen.setAttribute('height', String(HB.h))
-  pen.style.left = '0'
-  pen.style.top = '0'
-  home.append(pen)
-  const stroke = (d: string) => {
-    const path = document.createElementNS(svgNS, 'path')
-    path.setAttribute('d', d)
-    pen.append(path)
-    return path
-  }
+  const tBtn = tEditEnd + 0.2
+  you.move(tBtn, 0.6, hs(300, 300), 0.1)
+  const tPick = tBtn + 0.62
+  you.click(tPick)
+  const selBtn = selBox(hs(220, 268), [128, 48], 'button')
+  const bubble = node(stage, 's-bubble', hs(220, 226))
+  const chatBtn = document.createElement('span')
+  chatBtn.className = 's-bubble-chat'
+  chatBtn.textContent = 'Chat'
+  bubble.append(chatBtn)
+  you.move(tBtn + 1.0, 0.4, hs(246, 240), 0.08)
+  const tChat = tBtn + 1.45
+  you.click(tChat)
+  const SECOND = 'Make it darker and say “Join the list”'
+  you.move(tChat + 0.2, 0.7, [120, 624], -0.12)
+  you.click(tChat + 0.92)
+  const tType2 = tChat + 1.0
+  you.move(tType2 + 1.3, 0.3, SEND, 0.08)
+  const tSend = tType2 + 1.65
+  you.click(tSend - 0.05)
+  you.move(tSend + 0.3, 0.6, [236, 520], 0.1)
+  say(userMsg(SECOND, '<button> in Home'), tSend)
 
-  const ring = (p: number): Pt => {
-    const a = 2.75 - p * Math.PI * 2 * 1.07
-    const r = 1 + 0.035 * Math.sin(3 * a + 1) + 0.04 * p
-    const x = Math.cos(a) * 82 * r
-    const y = Math.sin(a) * 31 * r
-    const tilt = -0.06
-    return [
-      284 + x * Math.cos(tilt) - y * Math.sin(tilt),
-      292 + x * Math.sin(tilt) + y * Math.cos(tilt),
-    ]
-  }
-  const ringPts = Array.from({ length: 81 }, (_, i) => ring(i / 80))
-  const ringPath = stroke(
-    ringPts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(''),
-  )
-  const A0: Pt = [416, 266]
-  const A1: Pt = [410, 292]
-  const A2: Pt = [370, 291]
-  const arrowAt = (p: number): Pt => {
-    const u = 1 - p
-    return [
-      u * u * A0[0] + 2 * u * p * A1[0] + p * p * A2[0],
-      u * u * A0[1] + 2 * u * p * A1[1] + p * p * A2[1],
-    ]
-  }
-  const arrowPath = stroke(`M${A0[0]} ${A0[1]}Q${A1[0]} ${A1[1]} ${A2[0]} ${A2[1]}`)
-  const dir = Math.atan2(A2[1] - A1[1], A2[0] - A1[0])
-  const wing = (s: number) =>
-    `${(A2[0] - Math.cos(dir + s) * 10).toFixed(1)} ${(A2[1] - Math.sin(dir + s) * 10).toFixed(1)}`
-  const headPath = stroke(`M${wing(0.5)}L${A2[0]} ${A2[1]}L${wing(-0.5)}`)
-
-  const notes: [string, Pt, number][] = [
-    ['darker +', [380, 214], 64],
-    ['Join the list', [380, 238], 100],
-  ]
-  const noteEls = notes.map(([value, pos]) => node(home, 's-note', pos, value))
-
-  const toHome = (p: Pt): Pt => hs(p[0], p[1])
-  const tPen = tEditEnd + 0.15
-  you.move(tPen, 0.6, toHome(ring(0)), 0.12)
-  const tRing = tPen + 0.7
-  you.click(tRing - 0.02)
-  you.follow(tRing, 1.1, (p) => toHome(ring(steady(p))))
-  const tNote = tRing + 1.25
-  you.move(tNote - 0.25, 0.25, hs(380, 232), 0.05)
-  you.follow(tNote, 0.45, (p) => hs(380 + 64 * p, 232))
-  you.move(tNote + 0.45, 0.2, hs(380, 256), 0.05)
-  you.follow(tNote + 0.65, 0.6, (p) => hs(380 + 100 * p, 256))
-  const tArrow = tNote + 1.55
-  you.move(tArrow - 0.25, 0.25, toHome(A0), 0.05)
-  you.follow(tArrow, 0.35, (p) => toHome(arrowAt(steady(p))))
-  const tAway = tArrow + 0.7
-  you.move(tAway, 0.7, cs(262, 436), -0.12)
-
-  const draw = (path: SVGPathElement, at: number, dur: number) => {
-    const len = path.getTotalLength() + 1
-    path.style.strokeDasharray = `${len}`
-    fx.push((t) => {
-      const k = prog(t, at, dur)
-      css(path, 'opacity', k > 0 ? 1 : 0)
-      css(path, 'stroke-dashoffset', r2(len * (1 - steady(k))))
-    })
-  }
-  draw(ringPath, tRing, 1.1)
-  draw(arrowPath, tArrow, 0.35)
-  draw(headPath, tArrow + 0.33, 0.16)
-  const reveal = (el: HTMLElement, at: number, dur: number) => {
-    fx.push((t) => css(el, 'clip-path', `inset(-6px ${r2(100 - prog(t, at, dur) * 100)}% -6px 0)`))
-  }
-  const [note1, note2] = noteEls
-  if (note1) reveal(note1, tNote, 0.45)
-  if (note2) reveal(note2, tNote + 0.65, 0.6)
-
-  // D. The agent answers: reads the page, changes the button, removes the sketch
-  const tA = tAway + 0.3
-  agent.status(tA, 'Looking at Home')
+  // D. The agent looks at Home and changes the button
+  const tA = tSend + 0.4
+  statuses.push([tA, 'Looking at Home'])
   agent.move(tA + 0.1, 0.8, hs(306, 304), 0.12)
   const tEdit = tA + 1.15
-  agent.status(tEdit, 'Editing the button (+1)')
+  statuses.push([tEdit, 'Editing the button'])
+  row('Looking at Home', tA, tEdit)
   agent.click(tEdit + 0.1)
   const from = [0xc2, 0x41, 0x0c]
   const to = [0x1c, 0x19, 0x17]
-  fx.push((t) => {
-    const k = ep(t, tEdit + 0.2, 0.45)
+  fx.push((s) => {
+    const k = ep(s, tEdit + 0.2, 0.45)
     const rgb = from.map((c, i) => Math.round(lerp(c, to[i] ?? c, k)))
     css(homeBtn.el, 'background', `rgb(${rgb.join(' ')})`)
     const OLD = 'Get updates'
     const NEW = 'Join the list'
-    if (t < tEdit + 0.3) text(homeBtn.label, OLD)
-    else if (t < tEdit + 0.5)
-      text(homeBtn.label, OLD.slice(0, Math.round((1 - prog(t, tEdit + 0.3, 0.2)) * OLD.length)))
-    else text(homeBtn.label, NEW.slice(0, Math.round(prog(t, tEdit + 0.5, 0.4) * NEW.length)))
+    if (s < tEdit + 0.3) text(homeBtn.label, OLD)
+    else if (s < tEdit + 0.5)
+      text(homeBtn.label, OLD.slice(0, Math.round((1 - prog(s, tEdit + 0.3, 0.2)) * OLD.length)))
+    else text(homeBtn.label, NEW.slice(0, Math.round(prog(s, tEdit + 0.5, 0.4) * NEW.length)))
   })
-  const tClean = tEdit + 0.95
-  fx.push((t) => css(pen, 'opacity', 1 - prog(t, tClean, 0.4)))
-  for (const el of noteEls) fadeOut(el, tClean, 0.4)
-
+  const tToast = tEdit + 0.9
+  row('Editing the button', tEdit, tToast)
+  reply('Edited Home: the button is darker and says “Join the list”.', tToast + 0.3)
+  agent.move(tToast + 0.8, 0.8, hs(384, 302), 0.14)
   const toast = node(stage, 's-toast', hs(340, 477))
   toast.innerHTML = '<i></i>applied <b>· 9c41e0 → 3fa7d2</b>'
-  const tToast = tClean + 0.2
-  agent.status(tToast + 0.6, '')
-  agent.move(tToast + 0.8, 0.8, hs(384, 302), 0.14)
+
+  const END = tToast + 4.2
+  const working: Pt[] = [
+    [0.3, done],
+    [tA, tToast],
+  ]
+  const isWorking = (s: number) => working.some(([a, b]) => s >= a && s < b)
+  const selected = (s: number) => s >= tPick && s < tEdit + 0.4
+
+  fx.push((s) => {
+    // Your two selections and the element bar
+    css(selBtn, 'opacity', Math.min(ep(s, tPick + 0.02, 0.15), 1 - prog(s, tEdit + 0.1, 0.3)))
+    css(bubble, 'opacity', Math.min(ep(s, tPick + 0.1, 0.25), 1 - prog(s, tChat + 0.35, 0.25)))
+    css(chatBtn, 'background', s >= tChat - 0.05 ? '#3b82f6' : 'transparent')
+    css(chatBtn, 'color', s >= tChat - 0.05 ? '#fff' : '')
+    // The composer: the first message, then the element note and the second message
+    const first = s >= -PRE + 0.75 && s < tSend1
+    const second = s >= tChat + 0.1 && s < tSend
+    css(compChip, 'display', second ? '' : 'none')
+    if (first) text(compText, FIRST.slice(0, Math.round(prog(s, -PRE + 0.75, 1.2) * FIRST.length)))
+    else if (second)
+      text(compText, SECOND.slice(0, Math.round(prog(s, tType2, 1.2) * SECOND.length)))
+    else text(compText, '')
+    css(send, 'background', first || (second && s >= tType2) ? '#f4f4f5' : '#27272a')
+    // Status rows: lime while running, then grey
+    for (const [el, a, b] of rows) el.classList.toggle('is-on', s >= a && s < b)
+    // The pill above the chat and the one on the canvas
+    const busy = isWorking(s)
+    let label = ''
+    for (const [at, value] of statuses) if (s >= at) label = value
+    text(
+      pillText,
+      busy ? 'Agent working' : selected(s) ? 'Canvas · Main · 1 selected' : 'Canvas · Main',
+    )
+    css(pillDot, 'background', busy ? '#c6f135' : '#52525b')
+    css(pill, 'opacity', ep(s, 0.6, 0.3))
+    css(statusPill, 'opacity', busy ? 1 : 0)
+    if (busy) text(statusText, label)
+    css(glow, 'opacity', busy ? 1 : 0)
+  })
+
+  const statusPill = node(stage, 's-status-pill', [OX + 440, 80])
+  const statusDot = document.createElement('i')
+  const statusText = document.createElement('span')
+  const statusStop = document.createElement('b')
+  statusStop.textContent = 'Stop'
+  statusPill.append(statusDot, statusText, statusStop)
+
+  agent.show(0.15, END - 1.2)
+  you.show(-PRE + 0.1, END - 1.2)
 
   // Cursors and the toast keep a readable size on screen whatever the stage's scale
   let scale = 1
   const render = (t: number) => {
-    for (const f of fx) f(t)
-    const k = ep(t, tToast, 0.35)
-    const out = prog(t, LOOP - 1.6, 0.3)
+    const s = t - PRE
+    for (const f of fx) f(s)
+    const k = ep(s, tToast, 0.35)
+    const out = prog(s, END - 1.6, 0.3)
     css(toast, 'opacity', Math.min(k, 1 - out))
     css(toast, 'transform', `translate(-50%, ${r2((1 - k) * 8)}px) scale(${r2(scale)})`)
-    agent.render(t, scale)
-    you.render(t, scale)
-    css(stage, 'opacity', 1 - prog(t, LOOP - 1.0, 0.6))
+    agent.render(s, scale)
+    you.render(s, scale)
+    const fade = 1 - prog(s, END - 1.0, 0.6)
+    css(canvas, 'opacity', fade)
+    css(list, 'opacity', fade)
   }
 
+  let compact = false
   const layout = () => {
     const width = root.clientWidth
-    // As large as the width allows, but the whole scene in the first screen when it can be.
+    // Narrow screens show the Studio panel only: the chat column is left out of the frame.
+    compact = width < 720
+    const shownW = compact ? W - CHAT_W : W
     const top = root.getBoundingClientRect().top + window.scrollY
-    const fit = (window.innerHeight - top - 36) / STAGE_H
-    const s = Math.min(width / STAGE_W, 1.15, Math.max(fit, 0.85))
+    const fit = (window.innerHeight - top - 36) / H
+    const s = compact ? width / shownW : Math.min(width / shownW, 1.1, Math.max(fit, 0.82))
     const screen = s < 1 ? Math.max(0.8, s) : 1
     scale = screen / s
-    root.style.height = `${Math.round(STAGE_H * s)}px`
-    css(stage, 'transform', `translateX(${r2((width - STAGE_W * s) / 2)}px) scale(${r2(s)})`)
+    root.style.height = `${Math.round(H * s)}px`
+    const left = compact ? -CHAT_W * s : (width - W * s) / 2
+    css(stage, 'transform', `translateX(${r2(left)}px) scale(${r2(s)})`)
+    root.classList.toggle('is-compact', compact)
   }
 
-  return { render, layout }
+  return { render, layout, loop: END + PRE, final: PRE + tToast + 1.6 }
 }

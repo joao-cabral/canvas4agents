@@ -1,7 +1,7 @@
-import { createScene, FINAL, LOOP } from './scene'
+import { createScene } from './scene'
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-  const code = button.parentElement?.querySelector('code')
+  const code = button.closest('[data-code]')?.querySelector('code')
   if (!code || !navigator.clipboard) continue
   button.hidden = false
   button.setAttribute('aria-label', `Copy ${code.textContent ?? ''}`)
@@ -25,6 +25,8 @@ const toggle = document.getElementById('scene-toggle')
 
 if (root) {
   const scene = createScene(root)
+  const LOOP = scene.loop
+  const FINAL = scene.final
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   // ?t=12.5 holds the scene at one moment (for screenshots and reviews).
   const params = new URLSearchParams(location.search)

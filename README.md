@@ -189,6 +189,13 @@ import { useAgentSession } from 'canvas4agents/react'
 const agent = useAgentSession({ editor, comments }) // agent.status: 'connecting' | 'connected' …
 ```
 
+Several tabs can stay connected at once: the agent's requests go to the tab used last, and a
+write reaches every tab that has the artboard at the same version. If your app groups artboards
+in collections (canvas files, page sets) and shows one at a time, pass the one it shows with
+`useAgentSession({ editor, collection: 'landing' })`: the agent then sees its artboards as
+`landing:<id>`. Collections are also a store interface (`CollectionStore`, with
+`qualifyId`, `splitId` and `createMemoryCollections` in `canvas4agents/agent`).
+
 The same contract works without MCP, in Node, browsers and Workers:
 
 ```ts

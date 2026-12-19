@@ -20,6 +20,12 @@ export type AgentSessionOptions = {
   url?: string
   /** Connect only while `true`. Default `true`. */
   enabled?: boolean
+  /**
+   * Collection the artboards belong to (a canvas file, a page set), `[a-z0-9-]`. The agent then
+   * sees them as `<collection>:<id>`; an app that shows one collection at a time passes the one
+   * it shows. Default: none.
+   */
+  collection?: string
   /** Shares the comments with the agent and lets it reply (e.g. `useLocalComments()`). */
   comments?: {
     comments: readonly CanvasComment[]
@@ -27,7 +33,11 @@ export type AgentSessionOptions = {
   }
 }
 
-export type AgentSession = { status: LiveStatus | 'off' }
+export type AgentSession = {
+  status: LiveStatus | 'off'
+  /** Why the agent server refused the editor (another protocol version), if it did. */
+  error?: string
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -46,6 +56,7 @@ export function useAgentSession({
   editor,
   url,
   enabled = true,
+  collection,
   comments,
 }: AgentSessionOptions): AgentSession {
   const editorRef = useRef(editor)
@@ -57,13 +68,17 @@ export function useAgentSession({
   const versions = useRef(new Map<string, { html: string; version: string }>())
   const sessionRef = useRef<LiveSession | undefined>(undefined)
   const [status, setStatus] = useState<LiveStatus | 'off'>('off')
+  const [error, setError] = useState<string>()
   const hasComments = Boolean(comments)
 
   useEffect(() => {
+    setError(undefined)
     if (!enabled) {
       setStatus('off')
       return
     }
+    const inCollection = (options?: { collection?: string }) =>
+      (options?.collection ?? undefined) === (collection || undefined)
 
     const versionOf = (id: string, html: string) => {
       const cached = versions.current.get(id)
@@ -80,6 +95,7 @@ export function useAgentSession({
       const html = current.htmlOf(id)
       return {
         id,
+        ...(collection ? { collection } : {}),
         name: artboard.name,
         html,
         version: versionOf(id, html),
@@ -104,9 +120,9 @@ export function useAgentSession({
 
     const capture = async (
       id: string,
-      { rect, width }: { rect?: LiveRect; width?: number },
+      { rect, width, ...target }: { rect?: LiveRect; width?: number; collection?: string },
     ): Promise<LiveCapture> => {
-      if (!documentOf(id)) throw new Error(`No artboard "${id}".`)
+      if (!inCollection(target) || !documentOf(id)) throw new Error(`No artboard "${id}".`)
       const result = await sendAwake(id, {
         type: 'thumbnail',
         width: width ?? 1024,
@@ -147,12 +163,13 @@ export function useAgentSession({
     }
 
     const source: LiveSource = {
+      ...(collection ? { shown: () => collection } : {}),
       documents: () =>
         editorRef.current.artboards
           .map((artboard) => documentOf(artboard.id))
           .filter((document): document is LiveDocument => Boolean(document)),
-      write: async (id, html, baseVersion) => {
-        if (!documentOf(id)) return { ok: false }
+      write: async (id, html, baseVersion, target) => {
+        if (!inCollection(target) || !documentOf(id)) return { ok: false }
         // A text edit in progress only reaches the document when it ends: close it first, so the
         // version check sees it.
         await editorRef.current.settle(id)
@@ -177,6 +194,7 @@ export function useAgentSession({
               (commentsRef.current?.comments ?? []).map((comment) => ({
                 id: comment.id,
                 documentId: comment.artboardId,
+                ...(collection ? { collection } : {}),
                 nodeId: comment.path,
                 target: { tag: comment.target.tag, text: comment.target.text },
                 body: comment.body,
@@ -199,14 +217,30 @@ export function useAgentSession({
         : {}),
     }
 
-    const session = connectLiveSession({ ...(url ? { url } : {}), source, onStatus: setStatus })
+    const session = connectLiveSession({
+      ...(url ? { url } : {}),
+      source,
+      onStatus: setStatus,
+      onError: setError,
+    })
     sessionRef.current = session
     setStatus(session.status)
+    // With several tabs connected, the agent's requests go to the one a person used last.
+    const focus = () => session.focus()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') focus()
+    }
+    window.addEventListener('focus', focus)
+    window.addEventListener('pointerdown', focus, true)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('pointerdown', focus, true)
+      document.removeEventListener('visibilitychange', onVisible)
       session.close()
       if (sessionRef.current === session) sessionRef.current = undefined
     }
-  }, [enabled, url, hasComments])
+  }, [enabled, url, hasComments, collection])
 
   // Every edit, undo or new artboard (and comment) goes out to the agent.
   const revision = editor.revision
@@ -219,5 +253,5 @@ export function useAgentSession({
     sessionRef.current?.publish()
   }, [revision, artboards, commentList])
 
-  return { status }
+  return error ? { status, error } : { status }
 }

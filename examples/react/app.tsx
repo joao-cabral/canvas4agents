@@ -169,7 +169,7 @@ export function App() {
         </header>
         {live && agent.status !== 'connected' && !connecting ? (
           <div className="demo-banner">
-            <span>Waiting for your agent on ws://localhost:4747.</span>
+            <span>{agent.error ?? 'Waiting for your agent on ws://localhost:4747.'}</span>
             <button onClick={() => setConnecting(true)} type="button">
               Setup instructions
             </button>

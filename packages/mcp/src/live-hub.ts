@@ -1,16 +1,23 @@
 /// <reference types="node" />
 import type { IncomingMessage } from 'node:http'
 import {
+  type CollectionInfo,
+  type CollectionStore,
   DEFAULT_LIVE_PORT,
   type DocumentStore,
   documentInfo,
+  findCollection,
+  LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
+  LIVE_PROTOCOLS,
   type LiveCapture,
   type LiveClientMessage,
   type LiveComment,
   type LiveDocument,
   type LiveRect,
+  type LiveServerError,
   type LiveServerMessage,
+  qualifyId,
   type StoredDocument,
 } from 'canvas4agents/agent'
 import { type WebSocket, WebSocketServer } from 'ws'
@@ -31,19 +38,34 @@ export type LiveHubOptions = {
 }
 
 /**
- * The documents open in a browser editor, seen as a {@link DocumentStore}: reads come from what the
- * editor published, writes are sent to the editor, which applies them only when the document is
+ * The documents open in browser editors, seen as a {@link DocumentStore}: reads come from what the
+ * editors published, writes are sent to the editor, which applies them only when the document is
  * still at `baseVersion` (the editor is the source of truth).
+ *
+ * Several editors (tabs) can connect at once. A request goes to the editor used last that has the
+ * document (the last one focused or edited); a write also reaches the other editors that have the
+ * document at the same version, so open tabs stay alike.
+ *
+ * A document in a collection has the qualified id `<collection>:<id>` here; `collection(ref)` gives
+ * one collection's documents with their own ids.
  */
-export type LiveHub = DocumentStore & {
-  readonly connected: boolean
-  readonly port: number
-  readonly capabilities: { capture: boolean; comments: boolean }
-  capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
-  comments(): LiveComment[]
-  replyComment(commentId: string, body: string): Promise<boolean>
-  close(): Promise<void>
-}
+export type LiveHub = DocumentStore &
+  CollectionStore & {
+    /** Some editor is connected. */
+    readonly connected: boolean
+    /** Number of editors connected. */
+    readonly editors: number
+    /** Collection the editor used last shows, if it has collections. */
+    readonly shown: string | undefined
+    readonly port: number
+    /** What any connected editor can do. */
+    readonly capabilities: { capture: boolean; comments: boolean }
+    capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+    /** Comments of every editor; `documentId` is qualified like the documents' ids. */
+    comments(): LiveComment[]
+    replyComment(commentId: string, body: string): Promise<boolean>
+    close(): Promise<void>
+  }
 
 /** A server message before it gets its `requestId`. */
 type Outgoing = LiveServerMessage extends infer M
@@ -52,10 +74,25 @@ type Outgoing = LiveServerMessage extends infer M
     : never
   : never
 
+type Reply = Extract<LiveClientMessage, { type: 'reply' }>
+
 type Pending = {
-  resolve: (message: Extract<LiveClientMessage, { type: 'reply' }>) => void
+  socket: WebSocket
+  resolve: (message: Reply) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+}
+
+/** One connected editor (a tab), after its `hello`. */
+type Editor = {
+  socket: WebSocket
+  /** By qualified id. */
+  documents: Map<string, LiveDocument>
+  comments: LiveComment[]
+  capabilities: { capture: boolean; comments: boolean }
+  shown: string | undefined
+  /** When a person last used it (hello, focus, an edit): requests go to the latest first. */
+  usedAt: number
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -69,18 +106,26 @@ function localOrigin(origin: string | undefined): boolean {
   }
 }
 
+const byQualifiedId = (documents: readonly LiveDocument[]) =>
+  new Map(documents.map((document) => [qualifyId(document.collection, document.id), document]))
+
 export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHub> {
   const host = options.host ?? '127.0.0.1'
   const timeoutMs = options.timeoutMs ?? 15_000
   const log = options.log ?? (() => undefined)
   const allowed = options.allowedOrigins
 
-  let editor: WebSocket | undefined
-  let documents = new Map<string, LiveDocument>()
-  let comments: LiveComment[] = []
-  let capabilities = { capture: false, comments: false }
+  const editors = new Map<WebSocket, Editor>()
   let nextRequest = 1
+  let clock = 0
   const pending = new Map<number, Pending>()
+
+  /** Editors, the one used last first. */
+  const ordered = () => [...editors.values()].sort((a, b) => b.usedAt - a.usedAt)
+  const touch = (editor: Editor) => {
+    editor.usedAt = ++clock
+  }
+  const holders = (ref: string) => ordered().filter((editor) => editor.documents.has(ref))
 
   const server = new WebSocketServer({
     host,
@@ -103,11 +148,10 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
   })
 
   const dropEditor = (socket: WebSocket) => {
-    if (editor !== socket) return
-    editor = undefined
-    documents = new Map()
-    comments = []
+    if (!editors.delete(socket)) return
+    log(`Editor disconnected (${editors.size} left).`)
     for (const [id, request] of pending) {
+      if (request.socket !== socket) continue
       clearTimeout(request.timer)
       request.reject(new Error('The editor disconnected.'))
       pending.delete(id)
@@ -115,13 +159,6 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
   }
 
   server.on('connection', (socket) => {
-    if (editor) {
-      log('A new editor connected; the previous one is replaced.')
-      const previous = editor
-      dropEditor(previous)
-      previous.close(4000, 'replaced')
-    }
-    editor = socket
     socket.on('message', (raw) => {
       let message: LiveClientMessage
       try {
@@ -129,90 +166,220 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       } catch {
         return
       }
+      const editor = editors.get(socket)
       if (message.type === 'hello') {
-        if (message.protocol !== LIVE_PROTOCOL) {
-          socket.close(4001, 'protocol')
+        if (!LIVE_PROTOCOLS.includes(message.protocol)) {
+          const refusal: LiveServerError = {
+            type: 'error',
+            code: 'protocol',
+            message: `This agent server speaks ${LIVE_PROTOCOL}; the editor sent ${String(message.protocol)}. Update canvas4agents and @canvas4agents/mcp to the same version.`,
+          }
+          socket.send(JSON.stringify(refusal))
+          socket.close(LIVE_CLOSE_PROTOCOL, 'protocol')
           return
         }
-        capabilities = message.capabilities
-        documents = new Map(message.documents.map((document) => [document.id, document]))
-        log(`Editor connected with ${documents.size} document(s).`)
-      } else if (message.type === 'documents') {
-        documents = new Map(message.documents.map((document) => [document.id, document]))
-      } else if (message.type === 'comments') {
-        comments = message.comments
-      } else if (message.type === 'reply') {
+        const next: Editor = {
+          socket,
+          documents: byQualifiedId(message.documents),
+          comments: [],
+          capabilities: message.capabilities,
+          shown: message.shown,
+          usedAt: 0,
+        }
+        touch(next)
+        editors.set(socket, next)
+        log(`Editor connected with ${next.documents.size} document(s) (${editors.size} editor(s)).`)
+        return
+      }
+      if (message.type === 'reply') {
         const request = pending.get(message.requestId)
-        if (!request) return
+        if (!request || request.socket !== socket) return
         clearTimeout(request.timer)
         pending.delete(message.requestId)
         request.resolve(message)
+        return
+      }
+      if (!editor) return
+      if (message.type === 'documents') {
+        editor.documents = byQualifiedId(message.documents)
+        editor.shown = message.shown
+        touch(editor)
+      } else if (message.type === 'comments') {
+        editor.comments = message.comments
+      } else if (message.type === 'focus') {
+        touch(editor)
       }
     })
-    socket.on('close', () => {
-      if (editor === socket) log('Editor disconnected.')
-      dropEditor(socket)
-    })
+    socket.on('close', () => dropEditor(socket))
   })
 
-  const request = (message: Outgoing) => {
-    const socket = editor
-    if (!socket) return Promise.reject(new Error(notConnected))
+  const request = (editor: Editor, message: Outgoing) => {
     const requestId = nextRequest++
-    return new Promise<Extract<LiveClientMessage, { type: 'reply' }>>((resolvePromise, reject) => {
+    return new Promise<Reply>((resolvePromise, reject) => {
       const timer = setTimeout(() => {
         pending.delete(requestId)
         reject(new Error('The editor did not answer in time.'))
       }, timeoutMs)
-      pending.set(requestId, { resolve: resolvePromise, reject, timer })
-      socket.send(JSON.stringify({ ...message, requestId }))
+      pending.set(requestId, { socket: editor.socket, resolve: resolvePromise, reject, timer })
+      editor.socket.send(JSON.stringify({ ...message, requestId }))
     })
   }
 
-  const stored = (document: LiveDocument): StoredDocument => ({ ...document })
+  /** As a store gives it: the qualified id, the document's own fields. */
+  const stored = (ref: string, document: LiveDocument): StoredDocument => {
+    const { collection: _collection, ...rest } = document
+    return { ...rest, id: ref }
+  }
+
+  const list = () => {
+    const seen = new Map<string, LiveDocument>()
+    for (const editor of ordered()) {
+      for (const [ref, document] of editor.documents) if (!seen.has(ref)) seen.set(ref, document)
+    }
+    return seen
+  }
+
+  const get = async (ref: string) => {
+    const document = holders(ref)[0]?.documents.get(ref)
+    return document ? stored(ref, document) : undefined
+  }
+
+  const put: DocumentStore['put'] = async (ref, html, { baseVersion }) => {
+    if (!editors.size) throw new Error(notConnected)
+    const [first, ...others] = holders(ref)
+    const document = first?.documents.get(ref)
+    if (!first || !document) return { ok: false }
+    const target = {
+      id: document.id,
+      ...(document.collection ? { collection: document.collection } : {}),
+    }
+    const reply = await request(first, { type: 'write', ...target, html, baseVersion })
+    if (reply.ok && reply.version) {
+      first.documents.set(ref, { ...document, html, version: reply.version, editedBy: 'agent' })
+      // The other tabs with the same document at the same version take the write too.
+      for (const other of others) {
+        const copy = other.documents.get(ref)
+        if (copy?.version !== baseVersion) continue
+        request(other, { type: 'write', ...target, html, baseVersion }).then(
+          (answer) => {
+            if (answer.ok && answer.version) {
+              other.documents.set(ref, {
+                ...copy,
+                html,
+                version: answer.version,
+                editedBy: 'agent',
+              })
+            }
+          },
+          () => undefined,
+        )
+      }
+      return { ok: true, version: reply.version }
+    }
+    if (reply.current) first.documents.set(ref, reply.current)
+    else if (reply.error === 'not_found') first.documents.delete(ref)
+    else throw new Error(reply.error ?? 'The editor refused the write.')
+    return { ok: false, ...(reply.current ? { current: stored(ref, reply.current) } : {}) }
+  }
+
+  /** One collection's documents, with their own ids. */
+  const scoped = (slug: string): DocumentStore => ({
+    list: async () =>
+      [...list()]
+        .filter(([, document]) => document.collection === slug)
+        .map(([ref, document]) => ({ ...documentInfo(stored(ref, document)), id: document.id })),
+    get: async (id) => {
+      const document = await get(qualifyId(slug, id))
+      return document ? { ...document, id } : undefined
+    },
+    put: async (id, html, putOptions) => {
+      const result = await put(qualifyId(slug, id), html, putOptions)
+      return !result.ok && result.current
+        ? { ok: false, current: { ...result.current, id } }
+        : result
+    },
+  })
+
+  const collections = (): CollectionInfo[] => {
+    const counts = new Map<string, number>()
+    for (const document of list().values()) {
+      if (document.collection) {
+        counts.set(document.collection, (counts.get(document.collection) ?? 0) + 1)
+      }
+    }
+    for (const editor of editors.values()) {
+      if (editor.shown && !counts.has(editor.shown)) counts.set(editor.shown, 0)
+    }
+    return [...counts].map(([slug, count]) => ({ slug, name: slug, count }))
+  }
 
   return {
     get connected() {
-      return Boolean(editor)
+      return editors.size > 0
+    },
+    get editors() {
+      return editors.size
+    },
+    get shown() {
+      return ordered()[0]?.shown
     },
     get port() {
       const address = server.address()
       return typeof address === 'object' && address ? address.port : (options.port ?? 0)
     },
     get capabilities() {
-      return capabilities
-    },
-    list: async () => [...documents.values()].map((document) => documentInfo(stored(document))),
-    get: async (id) => {
-      const document = documents.get(id)
-      return document ? stored(document) : undefined
-    },
-    put: async (id, html, { baseVersion }) => {
-      const reply = await request({ type: 'write', id, html, baseVersion })
-      if (reply.ok && reply.version) {
-        const previous = documents.get(id)
-        documents.set(id, {
-          id,
-          ...(previous?.name ? { name: previous.name } : {}),
-          html,
-          version: reply.version,
-          editedBy: 'agent',
-        })
-        return { ok: true, version: reply.version }
+      const all = [...editors.values()]
+      return {
+        capture: all.some((editor) => editor.capabilities.capture),
+        comments: all.some((editor) => editor.capabilities.comments),
       }
-      if (reply.current) documents.set(id, reply.current)
-      else if (reply.error === 'not_found') documents.delete(id)
-      else throw new Error(reply.error ?? 'The editor refused the write.')
-      return { ok: false, ...(reply.current ? { current: stored(reply.current) } : {}) }
     },
-    capture: async (id, captureOptions = {}) => {
-      const reply = await request({ type: 'capture', id, ...captureOptions })
+    list: async () => [...list()].map(([ref, document]) => documentInfo(stored(ref, document))),
+    get,
+    put,
+    collections: async () => collections(),
+    collection: async (ref) => {
+      const found = findCollection(collections(), ref)
+      return found ? scoped(found.slug) : undefined
+    },
+    capture: async (ref, captureOptions = {}) => {
+      const editor = holders(ref).find((entry) => entry.capabilities.capture)
+      const document = editor?.documents.get(ref)
+      if (!editor || !document) {
+        if (!editors.size) throw new Error(notConnected)
+        throw new Error(`No document "${ref}" in an editor that can capture.`)
+      }
+      const reply = await request(editor, {
+        type: 'capture',
+        id: document.id,
+        ...(document.collection ? { collection: document.collection } : {}),
+        ...captureOptions,
+      })
       if (!reply.ok || !reply.capture) throw new Error(reply.error ?? 'Capture failed.')
       return reply.capture
     },
-    comments: () => comments,
+    comments: () => {
+      const seen = new Map<string, LiveComment>()
+      for (const editor of ordered()) {
+        for (const comment of editor.comments) {
+          if (seen.has(comment.id)) continue
+          seen.set(comment.id, {
+            ...comment,
+            documentId: qualifyId(comment.collection, comment.documentId),
+          })
+        }
+      }
+      return [...seen.values()]
+    },
     replyComment: async (commentId, body) => {
-      const reply = await request({ type: 'replyComment', commentId, body })
+      const editor = ordered().find((entry) =>
+        entry.comments.some((comment) => comment.id === commentId),
+      )
+      if (!editor) {
+        if (!editors.size) throw new Error(notConnected)
+        return false
+      }
+      const reply = await request(editor, { type: 'replyComment', commentId, body })
       return reply.ok
     },
     close: async () => {

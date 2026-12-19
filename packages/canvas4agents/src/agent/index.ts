@@ -19,6 +19,16 @@ export {
   thingOf,
 } from './activity.js'
 export {
+  type CollectionInfo,
+  type CollectionStore,
+  collectionSlug,
+  createMemoryCollections,
+  findCollection,
+  type MemoryCollections,
+  qualifyId,
+  splitId,
+} from './collections.js'
+export {
   addedHtml,
   COMPONENT_NAME,
   type ComponentVariant,
@@ -54,12 +64,15 @@ export { ELEMENT_HTML_LIMIT, elementAt } from './element.js'
 export {
   connectLiveSession,
   DEFAULT_LIVE_PORT,
+  LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
+  LIVE_PROTOCOLS,
   type LiveCapture,
   type LiveClientMessage,
   type LiveComment,
   type LiveDocument,
   type LiveRect,
+  type LiveServerError,
   type LiveServerMessage,
   type LiveSession,
   type LiveSessionOptions,

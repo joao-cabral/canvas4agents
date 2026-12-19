@@ -46,4 +46,5 @@ export {
   type ProjectIndexOptions,
   projectIndex,
 } from './project-index.js'
+export { type ToolProjectOptions, toolProject } from './tool-project.js'
 export { TRASH_LIMIT, Trash, type TrashEntry, type TrashItem } from './trash.js'

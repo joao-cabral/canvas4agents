@@ -1,0 +1,247 @@
+import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
+import { DEFAULT_COMPONENTS_COLLECTION } from '../components.js'
+import { OPERATION_TYPES } from '../operations.js'
+
+export type CanvasToolName =
+  | 'canvas_create'
+  | 'canvas_list'
+  | 'canvas_read'
+  | 'canvas_describe'
+  | 'canvas_apply'
+  | 'canvas_capture'
+  | 'canvas_comments'
+  | 'canvas_reply_comment'
+  | 'canvas_components'
+
+export type ToolTextOptions = {
+  /**
+   * `2`: a new screen or a significant change is 2 proposals in one call, and people keep one
+   * ("Keep this"). `1` (default): one design per screen unless people ask for options.
+   */
+  proposals?: 1 | 2
+  /** How the tools name the editor people see, such as "the Studio panel". Default "the editor". */
+  editorName?: string
+  /** The canvas file of the project's components. Default "Components". */
+  componentsFile?: string
+  /** The editor's insert limit (`maxInsertHtml`). Default 4000. */
+  insertLimit?: number
+  /** Sentences added at the end of a tool's description (a design brief, a check). */
+  notes?: Partial<Record<CanvasToolName, string>>
+}
+
+/** The tools' descriptions for these options. */
+export function toolDescriptions(options: ToolTextOptions = {}): Record<CanvasToolName, string> {
+  const editor = options.editorName ?? 'the editor'
+  const components = options.componentsFile ?? DEFAULT_COMPONENTS_COLLECTION
+  const limit = options.insertLimit ?? DEFAULT_MAX_INSERT_HTML
+  const proposals = options.proposals ?? 1
+  const workflow = `The canvas shows the artboards of this project to the user, who edits them by hand in ${editor} while you work.`
+  const files = `A project has canvas files (such as "Main", "Landing", "${components}"), each with its own artboards and comments. Pass \`file\` (name or slug) to work in one; without it a tool uses the file open in ${editor}, else the default one. Artboard ids may be qualified by file as \`<file>:<id>\` (canvas_list gives them so).`
+  const drafts = `Elements with a lowercase \`data-component\` attribute (navbar, hero, pricing, card, text-input, shape-rectangle, sticky-note…) were placed by the user from the editor's component library: a wireframe draft of their intent. Build on it: keep its structure, order and text unless asked otherwise, then design it properly; a sticky-note holds instructions for you, shapes sketch layout, and images with a \`data:image/svg+xml\` src are placeholders.`
+  const reuse = `Reuse the project's components first: canvas_components lists them (elements marked \`data-component="<Name>"\`, uppercase first letter, on the "${components}" file) with reference HTML to copy, keeping the marks. If something new is needed, add it to the "${components}" file too.`
+  const rule =
+    proposals === 2
+      ? `For a NEW screen or a significant visual change, make 2 proposals in one call: \`group\` named after the screen, artboards named "Proposal A" and "Proposal B", different in a way that matters (layout, hierarchy or style), not in details. The user keeps one with "Keep this" and you get a note saying which; continue from that one. Small or exactly described changes are a single artboard or canvas_apply.`
+      : 'Make one design per screen unless the user asks for options; pass 2 to 4 variations with a `group` only then.'
+  const note = (name: CanvasToolName) => (options.notes?.[name] ? ` ${options.notes[name]}` : '')
+  return {
+    canvas_create:
+      [
+        'Create artboards on the canvas of this project: pages or components as complete, self-contained HTML documents (inline CSS, no external files except web fonts and images by https URL).',
+        'Pass one artboard, or 2 to 4 variations of the same thing with a `group` name: they are placed next to each other so the user can compare them, edit any of them and delete the ones they do not want.',
+        rule,
+        `\`file\` names the canvas file (created when new, such as a new "Onboarding" flow); without it the artboards go to the file open in ${editor}, else the default one. ${reuse} The result warns when new HTML looks like a project component without reusing it.`,
+        'To change an existing artboard use canvas_apply, never create it again.',
+        "After creating, stop and wait: the user's edits, selections and comments arrive in their next message.",
+      ].join(' ') + note('canvas_create'),
+    canvas_list: `${workflow} ${files} List the canvas files and their artboards: id (qualified by file), name, group, version, size, and who edited each last ("human" or "agent"). \`file\` lists one file only.${note('canvas_list')}`,
+    canvas_read: `${workflow} Return an artboard's current HTML exactly as it is now, including the user's hand edits, and the \`version\` to send as \`baseVersion\` to canvas_apply. HTML from earlier in the conversation may be stale: read or describe before every change and after a conflict. Never rewrite an artboard from memory. ${files} ${drafts}${note('canvas_read')}`,
+    canvas_describe: `${workflow} Return a short outline of an artboard and its current \`version\`: one line per element with its id in brackets, tag, #id/.classes, useful attributes and short text. Use the ids as \`nodeId\` in canvas_apply (the nodeId in a selected-element note from the user is the same id). Cheaper than canvas_read for finding targets; when the outline is truncated, describe a subtree with \`root\`. ${files} ${drafts}${note('canvas_describe')}`,
+    canvas_apply: `Change part of an artboard. Operations run in order on its CURRENT HTML; everything you do not target, including the user's hand edits, stays byte for byte. All or nothing: if one operation fails, nothing is saved.
+
+Target each element by \`selector\` (CSS: prefer #id, [data-*] or a class unique to it) or by \`nodeId\` (from canvas_describe, or from a selected-element note). A target must match exactly one element unless \`all: true\`; otherwise nothing is saved and the error lists what matched.
+
+Ops: replace (element to \`content\` HTML), setHtml (children to \`content\` HTML), setText (children to \`content\` as plain text), setAttributes (\`attributes\`; null removes one), remove, insertBefore / insertAfter / prepend / append (\`content\` HTML), appendCss (\`content\` CSS in a new <style> at the end of <head>; no target).
+
+\`baseVersion\` is required: the version from your latest canvas_read or canvas_describe, or from your last successful canvas_apply. Apply only the change that was asked. \`conflict\` means the artboard changed after that version (by hand when editedBy is "human"): nothing was saved; read it again and reapply only your change on the current HTML with the new version. Never resend older HTML: it would erase the user's edits.
+
+The artboard is \`id\` in \`file\` (or a qualified id \`<file>:<id>\`); without either, the file open in ${editor}. ${reuse} The result warns when added HTML looks like a project component without reusing it.${proposals === 2 ? ' A significant visual change of a screen is 2 new proposals made with canvas_create (see its description), not a rewrite here.' : ''}${note('canvas_apply')}`,
+    canvas_capture: `Return an image of an artboard as ${editor} renders it now; \`rect\` crops a part of the page (page px from the top-left). Use it to check a change visually.${note('canvas_capture')}`,
+    canvas_comments: `List the comments the user pinned to elements of the artboards: artboard id (qualified by file), \`nodeId\` of the element, text and replies. Every file unless \`file\` or a qualified \`artboard\` is given. Resolved ones are left out unless asked.${note('canvas_comments')}`,
+    canvas_reply_comment: `Reply to a comment as the assistant, for example to say what you changed for it. Apply the change with canvas_apply first.${note('canvas_reply_comment')}`,
+    canvas_components: `List the project's components so you reuse them before inventing new ones: each element marked \`data-component="<Name>"\` (uppercase first letter, like a component in code) with \`data-variant\` on the artboards of the canvas file "${components}", with its variants, the artboard it is on and its reference HTML. Copy the reference HTML into new artboards keeping both attributes; the user also inserts them from the editor's Insert panel (up to ${limit} characters each).
+
+To build or update the ${components} file from the code: read the repo's tokens (CSS variables, Tailwind config or theme) and its components (React or other component files: props, variants, states), then make one artboard per component or family with canvas_create (\`file: "${components}"\`) or change them with canvas_apply. Show every variant and state (default, hover, disabled, error…) as its own element with \`data-component\` and \`data-variant\` (such as "primary", "secondary-disabled"), self-contained: inline styles with the token values (CSS variables with literal fallbacks), so a copy looks right on any artboard. Keep each under ${limit} characters when you can. The user may edit or add marked elements there by hand: anything marked counts.${note('canvas_components')}`,
+  }
+}
+
+/** JSON Schema of a tool's input, as MCP and most agent hosts take it. */
+export type JsonSchema = { readonly [key: string]: unknown }
+
+const ID = {
+  type: 'string',
+  description:
+    'Artboard id from canvas_list, such as "landing:home" (file:id) or "home" with `file`',
+} as const
+const FILE = {
+  type: 'string',
+  maxLength: 200,
+  description: 'Canvas file name or slug, such as "Landing"; default: the file open in the editor',
+} as const
+
+const OPERATION = {
+  type: 'object',
+  properties: {
+    op: { type: 'string', enum: [...OPERATION_TYPES] },
+    selector: {
+      type: 'string',
+      maxLength: 2000,
+      description: 'CSS selector of the target element',
+    },
+    nodeId: {
+      type: 'string',
+      maxLength: 500,
+      description: 'Element id from canvas_describe, such as 1.0.2',
+    },
+    content: {
+      type: 'string',
+      description:
+        'HTML for replace/setHtml/insertBefore/insertAfter/prepend/append, plain text for setText, CSS for appendCss',
+    },
+    attributes: {
+      type: 'object',
+      additionalProperties: { type: ['string', 'null'] },
+      description: 'setAttributes: name to value; null removes the attribute',
+    },
+    all: { type: 'boolean', description: 'Change every element the selector matches' },
+  },
+  required: ['op'],
+  additionalProperties: false,
+} as const
+
+const RECT = {
+  type: 'object',
+  properties: {
+    x: { type: 'number', minimum: 0 },
+    y: { type: 'number', minimum: 0 },
+    width: { type: 'number', exclusiveMinimum: 0 },
+    height: { type: 'number', exclusiveMinimum: 0 },
+  },
+  required: ['x', 'y', 'width', 'height'],
+  additionalProperties: false,
+} as const
+
+/** The tools' input schemas. */
+export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
+  canvas_create: {
+    type: 'object',
+    properties: {
+      file: {
+        ...FILE,
+        description:
+          'Canvas file name, such as "Landing" or "Components"; made when new. Default: the file open in the editor, else the default one',
+      },
+      group: {
+        type: 'string',
+        description:
+          'Name shared by variations of the same thing, such as "Pricing card". Required for 2 or more.',
+      },
+      artboards: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 4,
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Short name, such as Home or Bold' },
+            html: { type: 'string', description: 'Full HTML document' },
+            width: {
+              type: 'integer',
+              minimum: 240,
+              maximum: 3840,
+              description:
+                'Desktop width in px; default 1280. Use about 480 for a single component.',
+            },
+          },
+          required: ['name', 'html'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['artboards'],
+    additionalProperties: false,
+  },
+  canvas_list: { type: 'object', properties: { file: FILE }, additionalProperties: false },
+  canvas_read: {
+    type: 'object',
+    properties: { id: ID, file: FILE },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  canvas_describe: {
+    type: 'object',
+    properties: {
+      id: ID,
+      file: FILE,
+      root: { type: 'string', description: 'Outline only this element id and what is inside it' },
+      maxNodes: { type: 'integer', minimum: 10, maximum: 2000, description: 'Default 250' },
+      maxDepth: { type: 'integer', minimum: 0, maximum: 80 },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  canvas_apply: {
+    type: 'object',
+    properties: {
+      id: ID,
+      file: FILE,
+      baseVersion: {
+        type: 'string',
+        minLength: 1,
+        description: 'Version you last read the artboard at',
+      },
+      operations: { type: 'array', minItems: 1, maxItems: 50, items: OPERATION },
+    },
+    required: ['id', 'baseVersion', 'operations'],
+    additionalProperties: false,
+  },
+  canvas_capture: {
+    type: 'object',
+    properties: {
+      id: ID,
+      file: FILE,
+      rect: RECT,
+      width: {
+        type: 'integer',
+        minimum: 64,
+        maximum: 1024,
+        description: 'Image width; default 1024',
+      },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  canvas_comments: {
+    type: 'object',
+    properties: {
+      artboard: { type: 'string', description: 'Only the comments of this artboard id' },
+      file: { ...FILE, description: 'Only the comments of this canvas file; default: every file' },
+      includeResolved: { type: 'boolean' },
+    },
+    additionalProperties: false,
+  },
+  canvas_reply_comment: {
+    type: 'object',
+    properties: {
+      commentId: { type: 'string' },
+      body: { type: 'string', minLength: 1, maxLength: 4000 },
+      file: {
+        ...FILE,
+        description: 'The canvas file of the comment; found by its id without it',
+      },
+    },
+    required: ['commentId', 'body'],
+    additionalProperties: false,
+  },
+  canvas_components: { type: 'object', properties: {}, additionalProperties: false },
+}

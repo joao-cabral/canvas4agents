@@ -143,8 +143,11 @@ selector-based operations and version checks, so the agent changes only what it 
 never wipes an edit made by hand.
 
 ```sh
-# Documents open in the browser editor (the React example with ?live=1, or your app with useAgentSession)
+# Artboards open in the browser editor (the React example with ?live=1, or your app with useAgentSession)
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
+
+# A project's canvas files on disk (.canvas4agents/ in the current folder), shown live when the editor is open
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
 
 # Or the .html files in a folder
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
@@ -168,9 +171,10 @@ Cursor (`.cursor/mcp.json`) and other clients with a JSON config:
 }
 ```
 
-Tools: `list_documents`, `read_document`, `describe_document` (a short outline with element ids),
-`apply_operations` (needs `baseVersion`; all or nothing) and, in live mode, `capture`,
-`list_comments` and `reply_comment`. Then ask: _"Change the coffee shop headline to 'Fresh every
+Tools: `canvas_list`, `canvas_read`, `canvas_describe` (a short outline with element ids),
+`canvas_apply` (needs `baseVersion`; all or nothing), `canvas_create` (new artboards, 2 to 4
+variations with a `group`), `canvas_comments`, `canvas_components` and, with the live editor,
+`canvas_capture` and `canvas_reply_comment`. Then ask: _"Change the coffee shop headline to 'Fresh every
 morning'"_. The agent describes the artboard, sends
 `{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
@@ -196,6 +200,11 @@ in collections (canvas files, page sets) and shows one at a time, pass the one i
 `useAgentSession({ editor, collection: 'landing' })`: the agent then sees its artboards as
 `landing:<id>`. Collections are also a store interface (`CollectionStore`, with
 `qualifyId`, `splitId` and `createMemoryCollections` in `canvas4agents/agent`).
+
+The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`
+gives their names, descriptions, JSON schemas and handlers, to register in any agent host (an SDK's
+tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`
+give them something to work on.
 
 The same contract works without MCP, in Node, browsers and Workers:
 

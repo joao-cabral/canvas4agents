@@ -5,6 +5,7 @@
 //   node examples/agent-client/client.mjs edit --live        # needs the React example with ?live=1
 //   node examples/agent-client/client.mjs conflict --live
 //   node examples/agent-client/client.mjs edit --dir ./pages
+//   node examples/agent-client/client.mjs edit --project ./my-app   # canvas files in .canvas4agents
 //
 // `edit`: list → describe → apply (changes the first <h1>) → capture (live).
 // `conflict`: reads a document, waits for a hand edit in the editor, applies with the old
@@ -20,6 +21,7 @@ const { values, positionals } = parseArgs({
   options: {
     live: { type: 'boolean' },
     dir: { type: 'string' },
+    project: { type: 'string' },
     port: { type: 'string' },
     document: { type: 'string' },
     title: { type: 'string', default: 'Edited by an agent, live' },
@@ -27,9 +29,11 @@ const { values, positionals } = parseArgs({
   },
 })
 const scenario = positionals[0] ?? 'edit'
-const serverArgs = values.live
-  ? ['--live', ...(values.port ? ['--port', values.port] : [])]
-  : ['--dir', values.dir ?? '.']
+const serverArgs = [
+  ...(values.project ? ['--project', values.project] : []),
+  ...(values.live ? ['--live', ...(values.port ? ['--port', values.port] : [])] : []),
+  ...(!values.project && !values.live ? ['--dir', values.dir ?? '.'] : []),
+]
 
 const cli = new URL('../../packages/mcp/dist/cli.js', import.meta.url).pathname
 const client = new Client({ name: 'canvas4agents-test-client', version: '0.0.0' })
@@ -51,15 +55,29 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function documents() {
   for (let attempt = 0; attempt < 60; attempt++) {
-    const { result, json } = await call('list_documents')
-    if (!result.isError && json().documents.length) return json().documents
+    const { result, json } = await call('canvas_list')
+    const artboards = result.isError ? [] : json().files.flatMap((file) => file.artboards)
+    if (artboards.length) return artboards
+    if (values.project && !values.live && attempt === 0) {
+      step('canvas_create (the project has no artboard yet)')
+      const created = await call('canvas_create', {
+        artboards: [
+          {
+            name: 'Home',
+            html: '<!doctype html><html><body><h1>Small batch coffee</h1></body></html>',
+          },
+        ],
+      })
+      console.log(created.text)
+      continue
+    }
     if (attempt === 0) console.log('Waiting for the editor to connect…')
     await sleep(1000)
   }
   throw new Error('No documents: is the editor open with ?live=1?')
 }
 
-step('list_documents')
+step('canvas_list')
 const list = await documents()
 for (const document of list) {
   console.log(
@@ -69,15 +87,15 @@ for (const document of list) {
 const target = list.find((document) => document.id === values.document) ?? list[0]
 
 if (scenario === 'edit') {
-  step(`describe_document ${target.id}`)
-  const described = await call('describe_document', { id: target.id, maxNodes: 40 })
+  step(`canvas_describe ${target.id}`)
+  const described = await call('canvas_describe', { id: target.id, maxNodes: 40 })
   console.log(described.text)
   const version = /version: (\S+)/.exec(described.text)?.[1]
   const h1 = /\[([\d.]+)\] h1/.exec(described.text)?.[1]
   if (!h1) throw new Error('No <h1> in the outline')
 
-  step(`apply_operations: setText on nodeId ${h1}`)
-  const applied = await call('apply_operations', {
+  step(`canvas_apply: setText on nodeId ${h1}`)
+  const applied = await call('canvas_apply', {
     id: target.id,
     baseVersion: version,
     operations: [{ op: 'setText', nodeId: h1, content: values.title }],
@@ -85,15 +103,15 @@ if (scenario === 'edit') {
   console.log(applied.text)
 
   if (values.live) {
-    step('capture')
+    step('canvas_capture')
     await sleep(800)
-    const captured = await call('capture', {
+    const captured = await call('canvas_capture', {
       id: target.id,
       rect: { x: 0, y: 0, width: 1280, height: 720 },
     })
     const image = captured.result.content.find((part) => part.type === 'image')
     if (image) {
-      const file = join(values.out, `capture-${target.id}.png`)
+      const file = join(values.out, `capture-${target.id.replace(/[:/]/g, '-')}.png`)
       await writeFile(file, Buffer.from(image.data, 'base64'))
       console.log(`${text(captured.result)} → ${file}`)
     } else {
@@ -101,29 +119,29 @@ if (scenario === 'edit') {
     }
   }
 } else if (scenario === 'conflict') {
-  step(`read_document ${target.id}`)
-  const first = (await call('read_document', { id: target.id })).json()
+  step(`canvas_read ${target.id}`)
+  const first = (await call('canvas_read', { id: target.id })).json()
   console.log(`version ${first.version}, edited by ${first.editedBy}`)
   console.log('Now edit this document by hand in the editor (waiting up to 3 minutes)…')
   let current = first
   for (let attempt = 0; attempt < 180 && current.version === first.version; attempt++) {
     await sleep(1000)
-    current = (await call('read_document', { id: target.id })).json()
+    current = (await call('canvas_read', { id: target.id })).json()
   }
   if (current.version === first.version) throw new Error('No hand edit arrived')
   console.log(`The document changed: version ${current.version}, edited by ${current.editedBy}`)
 
-  step('apply_operations with the OLD baseVersion')
-  const stale = await call('apply_operations', {
+  step('canvas_apply with the OLD baseVersion')
+  const stale = await call('canvas_apply', {
     id: target.id,
     baseVersion: first.version,
     operations: [{ op: 'setText', selector: 'h1', content: 'Written from a stale read' }],
   })
   console.log(stale.text)
 
-  step('read_document again, then apply on the new version')
-  const fresh = (await call('read_document', { id: target.id })).json()
-  const retried = await call('apply_operations', {
+  step('canvas_read again, then apply on the new version')
+  const fresh = (await call('canvas_read', { id: target.id })).json()
+  const retried = await call('canvas_apply', {
     id: target.id,
     baseVersion: fresh.version,
     operations: [{ op: 'setText', selector: 'h1', content: values.title }],

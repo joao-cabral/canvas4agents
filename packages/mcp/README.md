@@ -7,8 +7,11 @@ checks, so the agent changes only what it was asked and never wipes an edit made
 **Status: alpha.** APIs may change before 1.0.
 
 ```sh
-# Documents open in the browser editor (canvas4agents/react with useAgentSession)
+# Artboards open in the browser editor (canvas4agents/react with useAgentSession)
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
+
+# A project's canvas files on disk (@canvas4agents/workspace), shown live when the editor is open
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
 
 # Or the .html files in a folder
 claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
@@ -24,8 +27,8 @@ Other clients with a JSON config:
 }
 ```
 
-Run `npx -y @canvas4agents/mcp --help` for all options (`--port`, `--allow-origin`, `--http`,
-`--allow-host`).
+Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--port`, `--allow-origin`,
+`--http`, `--allow-host`).
 
 Clients that only reach servers on the internet (ChatGPT) need a tunnel: serve over HTTP and accept
 the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
@@ -36,8 +39,9 @@ npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
 # then add https://<tunnel host>/mcp as a custom MCP server
 ```
 
-Tools: `list_documents`, `read_document`, `describe_document`, `apply_operations` (needs
-`baseVersion`; all or nothing) and, in live mode, `capture`, `list_comments` and `reply_comment`.
+Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
+or nothing), `canvas_create`, `canvas_comments`, `canvas_components` and, with the live editor,
+`canvas_capture` and `canvas_reply_comment` (from `createCanvasTools` in `canvas4agents/agent`).
 
 ## As a library
 
@@ -47,6 +51,22 @@ import { createCanvasMcpServer, createDirectoryStore } from '@canvas4agents/mcp'
 
 const server = createCanvasMcpServer({ store: createDirectoryStore('./pages') })
 await server.connect(new StdioServerTransport())
+```
+
+Or a project with the live editor and your own hooks:
+
+```ts
+import { openProject, toolProject } from '@canvas4agents/workspace'
+import { createCanvasMcpServer, startLiveHub } from '@canvas4agents/mcp'
+
+const project = toolProject(await openProject(process.cwd()))
+const live = await startLiveHub()
+const server = createCanvasMcpServer({
+  project,
+  live,
+  tools: { proposals: 2, editorName: 'the canvas tab' },
+  hooks: { openEditor: async (file) => openMyEditor(file.slug) },
+})
 ```
 
 ## License

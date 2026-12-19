@@ -1,0 +1,183 @@
+import type { CollectionStore } from '../collections.js'
+import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
+import type { DocumentStore } from '../store.js'
+
+/** An artboard as the tools list it: its place in the file's order, name and group. */
+export type ToolArtboard = { id: string; name: string; group?: string }
+
+export type ToolArtboardInput = { name: string; html: string; width?: number }
+
+/**
+ * One canvas file (a collection of artboards) as the tools see it. `@canvas4agents/workspace`
+ * gives one per file on disk (`toolProject`); `storeProject` and `liveProject` wrap a plain store
+ * or a live editor.
+ */
+export interface ToolFile {
+  /** `[a-z0-9-]`; artboard ids are qualified with it (`<slug>:<id>`). */
+  readonly slug: string
+  readonly name: string
+  /** `false`: ids are not qualified (a project with one unnamed file). Default `true`. */
+  readonly qualified?: boolean
+  /** The artboards, with their HTML and versions (the files', or the live editor's). */
+  readonly store: DocumentStore
+  /**
+   * Its collection in the live editor, when one may show it. Default: `slug`. `null`: the
+   * editor's documents without a collection.
+   */
+  readonly liveCollection?: string | null
+  /** `store` is the live editor already (no files behind it). */
+  readonly liveOnly?: boolean
+  /** Where it lives, said in the create result (a folder). */
+  readonly location?: string
+  /** Order, names and groups. */
+  artboards(): Promise<readonly ToolArtboard[]>
+  /** New artboards after the others (variations share `group`). Without it, no canvas_create. */
+  create?(inputs: readonly ToolArtboardInput[], group?: string): Promise<ToolArtboard[]>
+  /**
+   * Writes HTML without a version check, after the live editor took the write, so it survives
+   * the editor closing before it saves.
+   */
+  save?(id: string, html: string): Promise<void>
+  /** The comments saved with the file (used when no live editor shows it). */
+  comments?(): Promise<LiveComment[]>
+}
+
+/** The canvas files the tools work on. */
+export interface ToolProject {
+  files(): Promise<readonly ToolFile[]>
+  /** By slug or name (any case). */
+  file(ref: string): Promise<ToolFile | undefined>
+  /** A new file; without it `file` must name an existing one. */
+  createFile?(name: string): Promise<ToolFile>
+  /** The file to use when none is named and no live editor shows one. */
+  defaultFile(): Promise<ToolFile>
+  /** Remembers the file an editor should show next. */
+  setOpen?(slug: string): Promise<void>
+  /** `false`: no file takes new artboards (no canvas_create). Default `true`. */
+  readonly canCreate?: boolean
+}
+
+/**
+ * The documents open in live editors (`startLiveHub` in `@canvas4agents/mcp`): what the tools
+ * need of them.
+ */
+export interface LiveEditors extends DocumentStore, CollectionStore {
+  readonly connected: boolean
+  /** Collection the editor used last shows. */
+  readonly shown: string | undefined
+  readonly capabilities: { capture: boolean; comments: boolean }
+  capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+  comments(): LiveComment[]
+  replyComment(commentId: string, body: string): Promise<boolean>
+}
+
+/**
+ * A plain {@link DocumentStore} as a project of one file whose ids are not qualified (a folder of
+ * HTML files, a database table). `create` makes canvas_create available.
+ */
+export function storeProject(
+  store: DocumentStore,
+  options: {
+    name?: string
+    slug?: string
+    location?: string
+    create?: ToolFile['create']
+    comments?: ToolFile['comments']
+  } = {},
+): ToolProject {
+  const file: ToolFile = {
+    slug: options.slug ?? 'main',
+    name: options.name ?? 'Main',
+    qualified: false,
+    store,
+    liveCollection: null,
+    ...(options.location ? { location: options.location } : {}),
+    artboards: async () =>
+      (await store.list()).map((document) => ({
+        id: document.id,
+        name: document.name ?? document.id,
+      })),
+    ...(options.create ? { create: options.create } : {}),
+    ...(options.comments ? { comments: options.comments } : {}),
+  }
+  return {
+    canCreate: Boolean(options.create),
+    files: async () => [file],
+    file: async (ref) =>
+      [file.slug, file.name.toLowerCase()].includes(ref.trim().toLowerCase()) ? file : undefined,
+    defaultFile: async () => file,
+  }
+}
+
+/**
+ * The documents of live editors as a project: one file per collection the editors publish, or
+ * one unnamed file for documents without a collection. Nothing to create: artboards come from
+ * the editor.
+ */
+export function liveProject(
+  live: LiveEditors,
+  options: { notConnected?: string } = {},
+): ToolProject {
+  const notConnected =
+    options.notConnected ?? 'No editor is connected: open the editor with its live session on.'
+  const loose = (): ToolFile => {
+    const store: DocumentStore = {
+      list: async () => (await live.list()).filter((document) => !document.id.includes(':')),
+      get: (id) => live.get(id),
+      put: (id, html, putOptions) => live.put(id, html, putOptions),
+    }
+    return {
+      slug: 'main',
+      name: 'Main',
+      qualified: false,
+      liveOnly: true,
+      liveCollection: null,
+      store,
+      artboards: async () =>
+        (await store.list()).map((document) => ({
+          id: document.id,
+          name: document.name ?? document.id,
+        })),
+    }
+  }
+  const files = async (): Promise<ToolFile[]> => {
+    if (!live.connected) throw new Error(notConnected)
+    const list: ToolFile[] = []
+    for (const info of await live.collections()) {
+      const store = await live.collection(info.slug)
+      if (!store) continue
+      list.push({
+        slug: info.slug,
+        name: info.name,
+        liveOnly: true,
+        store,
+        artboards: async () =>
+          (await store.list()).map((document) => ({
+            id: document.id,
+            name: document.name ?? document.id,
+          })),
+      })
+    }
+    const plain = loose()
+    if (!list.length || (await plain.store.list()).length) list.unshift(plain)
+    return list
+  }
+  const find = async (ref: string) => {
+    const wanted = ref.trim().toLowerCase()
+    const list = await files()
+    return (
+      list.find((file) => file.slug === wanted) ??
+      list.find((file) => file.name.toLowerCase() === wanted)
+    )
+  }
+  return {
+    canCreate: false,
+    files,
+    file: find,
+    defaultFile: async () => {
+      const list = await files()
+      const shown = live.shown ? list.find((file) => file.slug === live.shown) : undefined
+      return shown ?? (list[0] as ToolFile)
+    },
+  }
+}

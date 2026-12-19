@@ -3,6 +3,38 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace` and `@canvas4agents/mcp`) are released
 together with the same version.
 
+## 0.3.0-alpha.0
+
+The canvas tools are a portable contract, and the MCP server serves them under new names.
+**Breaking** for MCP users: the tools are renamed (no aliases):
+
+| Before              | Now                                       |
+| ------------------- | ----------------------------------------- |
+| `list_documents`    | `canvas_list` (files and their artboards) |
+| `read_document`     | `canvas_read`                             |
+| `describe_document` | `canvas_describe`                         |
+| `apply_operations`  | `canvas_apply`                            |
+| `capture`           | `canvas_capture`                          |
+| `list_comments`     | `canvas_comments`                         |
+| `reply_comment`     | `canvas_reply_comment`                    |
+| –                   | `canvas_create`, `canvas_components`      |
+
+- `canvas4agents/agent`: `createCanvasTools({ project, live, openEditor, onActivity, onCreated,
+  check, options })` returns the tools (name, description, JSON schema, handler) for any agent
+  host. A call resolves its file (by `file`, a qualified id `<file>:<id>`, or the one file that
+  has the id), reads and writes through the live editor when it shows the file (and saves the
+  file too), warns when new HTML ignores a project component, and emits start and end activity
+  events. Options: `proposals`, `editorName`, `componentsFile`, `insertLimit`, `notes`,
+  `maxHtmlBytes`, `openTimeoutMs`.
+- `ToolProject` and `ToolFile`, with `storeProject(store)` (a plain store, plain ids) and
+  `liveProject(live)` (what the editors show); `toolDescriptions`, `TOOL_INPUTS`,
+  `parseCreateInput`, `validateInput`.
+- `@canvas4agents/workspace`: `toolProject(project, { liveCollection })`.
+- `@canvas4agents/mcp`: `createCanvasMcpServer({ project | store | live, tools, hooks })`; the CLI
+  gains `--project [folder]` (with `--folder`), alone or with `--live`. `--dir` can create
+  artboards (new `.html` files); `createDirectoryStore` gains `create`.
+- `examples/agent-client` uses the new names and `--project`.
+
 ## 0.2.0-alpha.1
 
 A new package, `@canvas4agents/workspace`: a project's canvas on disk. No breaking changes.

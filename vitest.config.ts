@@ -10,6 +10,10 @@ export default defineConfig({
       { find: 'canvas4agents/react', replacement: core('react/index.ts') },
       { find: 'canvas4agents/agent', replacement: core('agent/index.ts') },
       { find: /^canvas4agents$/, replacement: core('index.ts') },
+      {
+        find: '@canvas4agents/workspace',
+        replacement: fileURLToPath(new URL('./packages/workspace/src/index.ts', import.meta.url)),
+      },
     ],
   },
   test: {

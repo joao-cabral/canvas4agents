@@ -3,6 +3,16 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace` and `@canvas4agents/mcp`) are released
 together with the same version.
 
+## 0.3.0-alpha.2
+
+"Keep this" on an agent's proposals, with undo.
+
+- `canvas4agents/react`: `CanvasArtboard.group` (optional); `useKeepProposal({ editor, artboards,
+  onKeep })` with `canKeep`, `ask`, the `dialog` to render, `busy` and `last` (with its `undo`);
+  `KeepProposalDialog`, `KeepProposalButton` (for `renderArtboardActions`); `proposalSiblings`,
+  and `keepProposal`/`restoreProposals` for artboards held in memory (undo puts each one back in
+  its place). Texts in the `proposals` copy (en, pt, es).
+
 ## 0.3.0-alpha.1
 
 The agent shows up in the editor: a cursor on the element each tool works on, a status pill with

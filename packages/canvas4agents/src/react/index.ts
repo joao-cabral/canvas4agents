@@ -132,6 +132,18 @@ export {
   useActivityState,
   useActivityStream,
 } from './presence/use-activity-stream.js'
+export {
+  KeepProposalButton,
+  KeepProposalDialog,
+  type KeepProposalOptions,
+  type KeepProposalState,
+  type KeepRequest,
+  type KeptProposal,
+  keepProposal,
+  proposalSiblings,
+  restoreProposals,
+  useKeepProposal,
+} from './proposals/keep-proposal.js'
 export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
 export {
   type BubbleKind,

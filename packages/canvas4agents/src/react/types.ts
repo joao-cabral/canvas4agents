@@ -20,6 +20,8 @@ export type CanvasArtboard = {
   width?: number
   /** Fixed height in px; without it the artboard grows with its content. */
   height?: number
+  /** Variations made together (an agent's proposals) share a group: "Keep this" keeps one of them. */
+  group?: string
 }
 
 export type ArtboardStyleOptions = {

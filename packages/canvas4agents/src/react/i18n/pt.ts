@@ -329,6 +329,15 @@ export const canvasPt: CanvasDictionary = {
     placing: 'Clique onde vai {{item}}. Shift + clique coloca mais, Esc cancela.',
     unavailable: 'indisponível',
   },
+  proposals: {
+    keep: 'Manter esta',
+    keepTitle: 'Manter esta proposta e apagar as outras do grupo',
+    dialogLabel: 'Manter esta proposta',
+    title: 'Manter {{artboard}} de {{group}}?',
+    textOne: 'A outra proposta ({{others}}) é apagada. Dá para desfazer logo depois.',
+    textMany: 'As outras propostas ({{others}}) são apagadas. Dá para desfazer logo depois.',
+    cancel: 'Cancelar',
+  },
   presence: {
     working: '{{agent}} está trabalhando',
     creating: '{{agent}} está criando {{item}}',

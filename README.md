@@ -219,6 +219,12 @@ events instead (`serveActivity` in `@canvas4agents/workspace`, read with
 `useActivityStream(url)`), and feed it from `ActivityHub` and `DraftTracker` in
 `canvas4agents/agent`.
 
+When an agent makes variations together (`canvas_create` with a `group`), give your artboards
+their `group` and let people keep one: `useKeepProposal({ editor, artboards, onKeep })` asks
+first (`KeepProposalDialog`), `KeepProposalButton` goes in `renderArtboardActions`, and `onKeep`
+returns an undo. `keepProposal` and `restoreProposals` do it on a list in memory;
+`CanvasFile.keep(id)` and `restore(trash)` in `@canvas4agents/workspace` on disk.
+
 The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`
 gives their names, descriptions, JSON schemas and handlers, to register in any agent host (an SDK's
 tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`

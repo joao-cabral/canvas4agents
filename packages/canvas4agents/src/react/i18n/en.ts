@@ -330,6 +330,15 @@ export const canvasEn = {
     placing: 'Click where the {{item}} goes. Shift + click places more, Esc cancels.',
     unavailable: 'unavailable',
   },
+  proposals: {
+    keep: 'Keep this',
+    keepTitle: 'Keep this proposal and delete the others of its group',
+    dialogLabel: 'Keep this proposal',
+    title: 'Keep {{artboard}} of {{group}}?',
+    textOne: 'The other proposal ({{others}}) is deleted. You can undo right after.',
+    textMany: 'The other proposals ({{others}}) are deleted. You can undo right after.',
+    cancel: 'Cancel',
+  },
   presence: {
     working: '{{agent}} is working',
     creating: '{{agent}} is creating {{item}}',

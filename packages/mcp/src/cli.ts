@@ -13,6 +13,7 @@ import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { editorOpener, openBrowser } from './open-browser.js'
 import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
+import { installSkillCommand } from './skill.js'
 
 const HELP = `canvas4agents-mcp: MCP server for editing HTML documents with version checks.
 
@@ -22,6 +23,8 @@ Usage:
   canvas4agents-mcp --studio [<folder>]   the same, with the Studio app to see and edit them
   canvas4agents-mcp --live [--port 4747]  artboards open in the browser editor
   canvas4agents-mcp --dir <folder>        the .html files in the folder
+  canvas4agents-mcp install-skill [--claude] [--codex] [--project] [--dir <skills folder>]
+                                          copy the canvas4agents-design skill to an agent
 
 Options:
   --project [<folder>]    Serve a project's canvas files (default: the current folder).
@@ -44,6 +47,10 @@ Options:
                           tunnel's host for clients that only reach servers on the internet.
                           Anyone who reaches that host can use the server.
   -h, --help              Show this help.
+
+install-skill copies the design skill into Claude Code's (~/.claude/skills) or Codex's
+(~/.agents/skills) skills folder, the project's with --project (.claude/skills, .agents/skills),
+or any --dir; --force replaces a copy. With none of them it prints where it would go.
 `
 
 const log = (message: string) => process.stderr.write(`[canvas4agents] ${message}\n`)
@@ -72,9 +79,25 @@ async function main() {
       'allow-origin': { type: 'string', multiple: true },
       http: { type: 'string' },
       'allow-host': { type: 'string', multiple: true },
+      claude: { type: 'boolean' },
+      codex: { type: 'boolean' },
+      force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
+  if (positionals[0] === 'install-skill') {
+    const code = await installSkillCommand(
+      {
+        ...(values.dir ? { dir: values.dir } : {}),
+        claude: Boolean(values.claude),
+        codex: Boolean(values.codex),
+        project: Boolean(values.project),
+        force: Boolean(values.force),
+      },
+      (line) => process.stdout.write(`${line}\n`),
+    )
+    process.exit(code)
+  }
   if (values.studio) {
     values.project = true
     values.live = true

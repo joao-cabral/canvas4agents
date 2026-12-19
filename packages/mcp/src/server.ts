@@ -3,6 +3,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import {
   CallToolRequestSchema,
   type CallToolResult,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import {
@@ -18,6 +20,7 @@ import {
   validateInput,
 } from 'canvas4agents/agent'
 import { type LiveHub, notConnected } from './live-hub.js'
+import { SKILL_NAME, skillDescription, skillText } from './skill.js'
 
 export type CanvasMcpOptions = {
   /** The canvas files: a workspace project (`toolProject` in `@canvas4agents/workspace`) or your own. */
@@ -25,8 +28,8 @@ export type CanvasMcpOptions = {
   /** A plain store as a project of one file (`storeProject`), when there is no `project`. */
   store?: DocumentStore
   /**
-   * Live editors: the source of truth for the files they show; adds canvas_capture and
-   * canvas_reply_comment. Alone (no project or store), the tools work on what the editors show.
+   * Live editors: the source of truth for the files they show; canvas_capture needs them.
+   * Alone (no project or store), the tools work on what the editors show.
    */
   live?: LiveHub
   /** Tool texts and limits (proposals, the editor's name, the insert limit…). */
@@ -40,6 +43,11 @@ export type CanvasMcpOptions = {
   projectKey?: string
   /** More hooks for the tools (open the editor, a design check…); `onActivity` replaces `activity`. */
   hooks?: Omit<CanvasToolsDeps, 'project' | 'live' | 'options'>
+  /**
+   * Serves the design skill as the MCP prompt `canvas4agents-design`, for clients without
+   * skills. Default `true`.
+   */
+  skillPrompt?: boolean
   name?: string
   version?: string
 }
@@ -80,8 +88,8 @@ export function projectOf(
 /**
  * An MCP server with the canvas tools (`createCanvasTools` in `canvas4agents/agent`):
  * canvas_create, canvas_list, canvas_read, canvas_describe, canvas_apply (with the version
- * check), canvas_comments, canvas_components and, with live editors, canvas_capture and
- * canvas_reply_comment. Connect it to any transport.
+ * check), canvas_comments, canvas_reply_comment, canvas_components and canvas_capture (which
+ * needs a live editor), and the design skill as a prompt. Connect it to any transport.
  */
 export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
   const activity = options.activity ?? options.live?.activity
@@ -97,8 +105,24 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
   })
   const server = new Server(
     { name: options.name ?? 'canvas4agents', version: options.version ?? '0.0.0' },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {}, ...(options.skillPrompt === false ? {} : { prompts: {} }) } },
   )
+  if (options.skillPrompt !== false) {
+    server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+      prompts: [
+        { name: SKILL_NAME, title: 'Design on the canvas', description: skillDescription() },
+      ],
+    }))
+    server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+      if (request.params.name !== SKILL_NAME) {
+        throw new Error(`No prompt "${request.params.name}".`)
+      }
+      return {
+        description: skillDescription(),
+        messages: [{ role: 'user', content: { type: 'text', text: skillText() } }],
+      }
+    })
+  }
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: tools.map((tool) => ({
       name: tool.name,

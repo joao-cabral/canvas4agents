@@ -46,6 +46,16 @@ editor always there.
 - `@canvas4agents/studio`: `GET /api/state` answers the projects as `projects` (was `canvases`)
   and takes `?project=<key>` (`?canvas=` still accepted); `httpStudioApi` sends and reads the new
   names, so update the server and the page together. The page's own address keeps `?canvas=`.
+- The design skill moves into the core: `@canvas4agents/mcp` ships `canvas4agents-design` at
+  `skills/canvas4agents-design` (`SKILL.md` and `references/craft-adapter.md`, exported as
+  `@canvas4agents/mcp/skills/*`), host-neutral ("the Studio", the Design menu only when the
+  Studio has one, a relative link to its adapter). `canvas4agents-mcp install-skill [--claude]
+  [--codex] [--project] [--dir <folder>] [--force]` copies it to Claude Code's or Codex's skills
+  folder (or prints where it would go), never replacing a copy without `--force`; the MCP server
+  serves it as the prompt `canvas4agents-design` (`skillPrompt: false` turns it off).
+  `installSkill`, `installSkillCommand`, `skillsFolder`, `skillText`, `SKILL_DIR`. A host can load
+  the skill from the package and drop its own copy. Credits: the adapter follows the format of
+  Craft's adapters (MIT) and guides Impeccable's commands (Apache-2.0).
 
 ## 0.3.0-alpha.8
 

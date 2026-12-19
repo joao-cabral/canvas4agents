@@ -28,6 +28,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./skills/*": "./skills/*",
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -36,7 +37,8 @@
     "canvas4agents-mcp": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "engines": {
     "node": ">=22"

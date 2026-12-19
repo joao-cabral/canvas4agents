@@ -297,6 +297,30 @@ It also has what a host needs around the agent:
 - `AgentEvent`, `Draft`, `editLabel`, `callLabel`: what an agent is doing, in a few words.
 - `toLiveComments(saved)`: comments as an editor saved them, in the shape an agent reads.
 
+## Design skill
+
+`@canvas4agents/mcp` ships an agent skill, `canvas4agents-design` (Agent Skills format), that
+tells the agent how to design on the canvas: read the project's brief, reuse its components, fix
+the design check, and use the Craft and Impeccable design skills with the canvas tools when the
+user has them. Copy it into your agent's skills folder:
+
+```sh
+npx -y @canvas4agents/mcp install-skill --claude   # Claude Code: ~/.claude/skills/
+npx -y @canvas4agents/mcp install-skill --codex    # Codex: ~/.agents/skills/
+npx -y @canvas4agents/mcp install-skill --claude --project   # this project: .claude/skills/
+npx -y @canvas4agents/mcp install-skill --dir <skills folder> # any other agent
+```
+
+It never replaces a copy without `--force`; with no target it prints where it would go. A host
+can load it from the package (`node_modules/@canvas4agents/mcp/skills/canvas4agents-design`,
+exported as `@canvas4agents/mcp/skills/*`), and clients without skills get it as the MCP prompt
+`canvas4agents-design`.
+
+The skill's Craft adapter (`references/craft-adapter.md`) follows the format of the adapters of
+[Craft](https://github.com/diego3g/craft) (MIT) and also guides the commands of
+[Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0). Both are third-party skills the
+user installs; canvas4agents ships neither.
+
 ## Workspace
 
 `@canvas4agents/workspace` keeps a project's canvas on disk, in `.canvas4agents/` by default:

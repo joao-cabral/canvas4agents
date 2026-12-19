@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!node_modules", "!**/package-lock.json"]
+    "includes": ["**", "!**/dist", "!node_modules", "!**/package-lock.json", "!packages/mcp/skills"]
   },
   "formatter": {
     "indentStyle": "space",

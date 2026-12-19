@@ -12,6 +12,7 @@ export type CanvasToolName =
   | 'canvas_comments'
   | 'canvas_reply_comment'
   | 'canvas_components'
+  | 'canvas_design_context'
 
 export type ToolTextOptions = {
   /**
@@ -25,7 +26,14 @@ export type ToolTextOptions = {
   componentsFile?: string
   /** The editor's insert limit (`maxInsertHtml`). Default 4000. */
   insertLimit?: number
-  /** Sentences added at the end of a tool's description (a design brief, a check). */
+  /**
+   * The project has a design brief to follow (DESIGN.md, PRODUCT.md): the descriptions point to
+   * canvas_design_context. Default: when the project can read one (`ToolProject.designContext`).
+   */
+  designBrief?: boolean
+  /** How the agent can write a missing DESIGN.md (a skill it has), said when there is none. */
+  briefSetup?: string
+  /** Sentences added at the end of a tool's description (a check, a host's own rules). */
   notes?: Partial<Record<CanvasToolName, string>>
 }
 
@@ -43,13 +51,16 @@ export function toolDescriptions(options: ToolTextOptions = {}): Record<CanvasTo
     proposals === 2
       ? `For a NEW screen or a significant visual change, make 2 proposals in one call: \`group\` named after the screen, artboards named "Proposal A" and "Proposal B", different in a way that matters (layout, hierarchy or style), not in details. The user keeps one with "Keep this" and you get a note saying which; continue from that one. Small or exactly described changes are a single artboard or canvas_apply.`
       : 'Make one design per screen unless the user asks for options; pass 2 to 4 variations with a `group` only then.'
+  const brief = options.designBrief
+    ? ` Follow the project's DESIGN.md (and PRODUCT.md) at its root: canvas_design_context returns their summary. With none, do not invent a style: ${options.briefSetup ? `suggest setting one up first (${options.briefSetup}) or ` : ''}ask the user for the brand.`
+    : ''
   const note = (name: CanvasToolName) => (options.notes?.[name] ? ` ${options.notes[name]}` : '')
   return {
     canvas_create:
       [
         'Create artboards on the canvas of this project: pages or components as complete, self-contained HTML documents (inline CSS, no external files except web fonts and images by https URL).',
         'Pass one artboard, or 2 to 4 variations of the same thing with a `group` name: they are placed next to each other so the user can compare them, edit any of them and delete the ones they do not want.',
-        rule,
+        rule + brief,
         `\`file\` names the canvas file (created when new, such as a new "Onboarding" flow); without it the artboards go to the file open in ${editor}, else the default one. ${reuse} The result warns when new HTML looks like a project component without reusing it.`,
         'To change an existing artboard use canvas_apply, never create it again.',
         "After creating, stop and wait: the user's edits, selections and comments arrive in their next message.",
@@ -71,7 +82,8 @@ The artboard is \`id\` in \`file\` (or a qualified id \`<file>:<id>\`); without 
     canvas_reply_comment: `Reply to a comment as the assistant, for example to say what you changed for it. Apply the change with canvas_apply first.${note('canvas_reply_comment')}`,
     canvas_components: `List the project's components so you reuse them before inventing new ones: each element marked \`data-component="<Name>"\` (uppercase first letter, like a component in code) with \`data-variant\` on the artboards of the canvas file "${components}", with its variants, the artboard it is on and its reference HTML. Copy the reference HTML into new artboards keeping both attributes; the user also inserts them from the editor's Insert panel (up to ${limit} characters each).
 
-To build or update the ${components} file from the code: read the repo's tokens (CSS variables, Tailwind config or theme) and its components (React or other component files: props, variants, states), then make one artboard per component or family with canvas_create (\`file: "${components}"\`) or change them with canvas_apply. Show every variant and state (default, hover, disabled, error…) as its own element with \`data-component\` and \`data-variant\` (such as "primary", "secondary-disabled"), self-contained: inline styles with the token values (CSS variables with literal fallbacks), so a copy looks right on any artboard. Keep each under ${limit} characters when you can. The user may edit or add marked elements there by hand: anything marked counts.${note('canvas_components')}`,
+To build or update the ${components} file from the code: ${options.designBrief ? "read the project's DESIGN.md first (canvas_design_context; its tokens and component rules are the brief), then " : ''}read the repo's tokens (CSS variables, Tailwind config or theme) and its components (React or other component files: props, variants, states), then make one artboard per component or family with canvas_create (\`file: "${components}"\`) or change them with canvas_apply. Show every variant and state (default, hover, disabled, error…) as its own element with \`data-component\` and \`data-variant\` (such as "primary", "secondary-disabled"), self-contained: inline styles with the token values (CSS variables with literal fallbacks), so a copy looks right on any artboard. Keep each under ${limit} characters when you can. The user may edit or add marked elements there by hand: anything marked counts.${options.designBrief ? ' Where the code and DESIGN.md disagree, the code wins: note it for the user.' : ''}${note('canvas_components')}`,
+    canvas_design_context: `Return the project's design brief: the path and a short summary of DESIGN.md (the design system: tokens in its frontmatter, colors, typography, components, rules, decisions) and PRODUCT.md (product, users, voice) at the project root. Call it before designing a new screen or building the ${components} file, and follow what it says. With no DESIGN.md, do not invent a style: ${options.briefSetup ? `suggest ${options.briefSetup} first, or ` : ''}ask the user for the brand.${note('canvas_design_context')}`,
   }
 }
 
@@ -244,4 +256,5 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
     additionalProperties: false,
   },
   canvas_components: { type: 'object', properties: {}, additionalProperties: false },
+  canvas_design_context: { type: 'object', properties: {}, additionalProperties: false },
 }

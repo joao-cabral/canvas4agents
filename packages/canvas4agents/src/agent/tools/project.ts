@@ -1,4 +1,5 @@
 import type { CollectionStore } from '../collections.js'
+import type { DesignContext } from '../design-brief.js'
 import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
 import type { DocumentStore } from '../store.js'
 
@@ -55,6 +56,12 @@ export interface ToolProject {
   setOpen?(slug: string): Promise<void>
   /** `false`: no file takes new artboards (no canvas_create). Default `true`. */
   readonly canCreate?: boolean
+  /**
+   * The project's design brief (`findDesignContext` in @canvas4agents/workspace). With it the tools
+   * point the agent to it and canvas_design_context returns it. `extra` goes into that result as
+   * is (the design skills a host found, whether its design check runs).
+   */
+  designContext?(): Promise<DesignContext & { extra?: Record<string, unknown> }>
 }
 
 /**

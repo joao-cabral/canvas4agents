@@ -1,10 +1,16 @@
 import type { ToolFile, ToolProject } from 'canvas4agents/agent'
 import type { CanvasFile } from './canvas-file.js'
+import { findDesignContext } from './design-context.js'
 import type { Project } from './project.js'
 
 export type ToolProjectOptions = {
   /** A file's collection in the live editor. Default: its slug. */
   liveCollection?: (file: CanvasFile) => string
+  /**
+   * The design brief: `true` (default) reads DESIGN.md and PRODUCT.md at the project folder,
+   * `false` leaves it out, a function gives your own (with `extra` for canvas_design_context).
+   */
+  designContext?: boolean | ToolProject['designContext']
 }
 
 /**
@@ -50,6 +56,13 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
     }
     return tool
   }
+  const brief = options.designContext ?? true
+  const designContext =
+    typeof brief === 'function'
+      ? brief
+      : brief
+        ? () => findDesignContext(project.directory)
+        : undefined
   return {
     files: async () => {
       await project.sync()
@@ -68,5 +81,6 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
     setOpen: async (slug) => {
       await project.setOpen(slug)
     },
+    ...(designContext ? { designContext } : {}),
   }
 }

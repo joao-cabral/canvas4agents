@@ -3,6 +3,21 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.4
+
+The agent follows the project's design brief.
+
+- `canvas4agents/agent`: `summarizeBrief(file, text)` (the frontmatter tokens and visual sections
+  of a DESIGN.md first, capped), `briefLine(context, { setup })`, `DesignContext`, `BRIEF_FILES`.
+- Tool contract: `ToolProject.designContext()` (optional). With it, `canvas_design_context` returns
+  the summaries of DESIGN.md and PRODUCT.md (plus the host's `extra`), `canvas_create` and
+  `canvas_components` tell the agent to follow the brief, and a create in a project without
+  DESIGN.md says not to invent a style. Options `designBrief`, `briefSetup` (how to write one).
+  The `check` hook (since 0.3.0-alpha.0) is the place for a design linter.
+- `@canvas4agents/workspace`: `findDesignContext(directory)`; `toolProject` reads the brief at the
+  project folder (`designContext: false` to leave it out, or a function of your own). So
+  `canvas4agents-mcp --project` and `--studio` have `canvas_design_context`.
+
 ## 0.3.0-alpha.3
 
 The Studio: a whole editor for a project's canvas files with an agent, and its local server.

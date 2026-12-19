@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { randomBytes } from 'node:crypto'
-import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import {
   contentVersion,
@@ -22,10 +22,15 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'build'])
  * a hash of the file, so an edit made in any text editor shows up as a new version; writes go to
  * a temporary file renamed over the original (atomic on the same disk).
  */
+export type DirectoryStore = DocumentStore & {
+  /** A new `.html` file at the folder's top, named after `name` (made unique). */
+  create(name: string, html: string): Promise<StoredDocument>
+}
+
 export function createDirectoryStore(
   directory: string,
   options: DirectoryStoreOptions = {},
-): DocumentStore {
+): DirectoryStore {
   const root = resolve(directory)
   const extensions = (options.extensions ?? ['.html', '.htm']).map((ext) => ext.toLowerCase())
   // Version each file had after this process wrote it: anything else was edited by a person.
@@ -85,7 +90,46 @@ export function createDirectoryStore(
     return next
   }
 
+  const writeAtomic = async (path: string, html: string) => {
+    const temporary = join(
+      dirname(path),
+      `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`,
+    )
+    try {
+      await writeFile(temporary, html, 'utf8')
+      await rename(temporary, path)
+    } catch (error) {
+      await rm(temporary, { force: true })
+      throw error
+    }
+  }
+
   return {
+    create: async (name, html) => {
+      const base =
+        name
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60) || 'page'
+      const extension = extensions[0] ?? '.html'
+      await mkdir(root, { recursive: true })
+      for (let count = 1; ; count++) {
+        const id = `${count === 1 ? base : `${base}-${count}`}${extension}`
+        const path = pathOf(id) as string
+        try {
+          // `wx`: never over a file that exists.
+          await writeFile(path, '', { flag: 'wx' })
+        } catch {
+          continue
+        }
+        await writeAtomic(path, html)
+        writtenByAgent.set(id, contentVersion(html))
+        return (await load(id)) as StoredDocument
+      }
+    },
     list: async () => {
       const ids = (await walk(root)).sort()
       const documents = await Promise.all(ids.map(load))
@@ -100,18 +144,7 @@ export function createDirectoryStore(
         if (!current || current.version !== baseVersion) {
           return { ok: false, ...(current ? { current } : {}) }
         }
-        const path = pathOf(id) as string
-        const temporary = join(
-          dirname(path),
-          `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`,
-        )
-        try {
-          await writeFile(temporary, html, 'utf8')
-          await rename(temporary, path)
-        } catch (error) {
-          await rm(temporary, { force: true })
-          throw error
-        }
+        await writeAtomic(pathOf(id) as string, html)
         const version = contentVersion(html)
         if (editedBy === 'agent') writtenByAgent.set(id, version)
         else writtenByAgent.delete(id)

@@ -1,11 +1,13 @@
 /**
- * MCP server for canvas4agents (Node). Serves the agent contract over documents in a folder
- * (`createDirectoryStore`) or open in a browser editor (`startLiveHub`). The CLI is
- * `canvas4agents-mcp`.
+ * MCP server for canvas4agents (Node). Serves the canvas tools (`createCanvasTools` in
+ * `canvas4agents/agent`) over a project's canvas files (`@canvas4agents/workspace`), the HTML
+ * files of a folder (`createDirectoryStore`) or what a browser editor shows (`startLiveHub`). The
+ * CLI is `canvas4agents-mcp`.
  */
 export {
   createDirectoryStore,
+  type DirectoryStore,
   type DirectoryStoreOptions,
 } from './directory-store.js'
 export { type LiveHub, type LiveHubOptions, startLiveHub } from './live-hub.js'
-export { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
+export { type CanvasMcpOptions, createCanvasMcpServer, projectOf } from './server.js'

@@ -1,9 +1,9 @@
 {
   "name": "@canvas4agents/mcp",
-  "version": "0.2.0-alpha.1",
+  "version": "0.3.0-alpha.0",
   "description": "MCP server for canvas4agents: any agent edits HTML with selector-based operations and version checks.",
   "license": "MIT",
-  "author": "João Cabral",
+  "author": "Jo\u00e3o Cabral",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
@@ -49,8 +49,9 @@
     "prepack": "cp ../../LICENSE ."
   },
   "dependencies": {
+    "@canvas4agents/workspace": "0.3.0-alpha.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "canvas4agents": "0.2.0-alpha.1",
+    "canvas4agents": "0.3.0-alpha.0",
     "ws": "^8.23.1",
     "zod": "^4.6.7"
   }

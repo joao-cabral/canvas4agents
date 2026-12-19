@@ -2,7 +2,7 @@
 // A test MCP client: starts `canvas4agents-mcp` over stdio and walks through what an agent does.
 //
 //   npm run build
-//   node examples/agent-client/client.mjs edit --live        # needs the React example with ?live=1
+//   node examples/agent-client/client.mjs edit --live        # needs the demo (or examples/react) with ?live=1
 //   node examples/agent-client/client.mjs conflict --live
 //   node examples/agent-client/client.mjs edit --dir ./pages
 //   node examples/agent-client/client.mjs edit --project ./my-app   # canvas files in .canvas4agents

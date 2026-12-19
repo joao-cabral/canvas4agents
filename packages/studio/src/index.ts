@@ -27,5 +27,5 @@ export {
   memoryStudioApi,
 } from './ui/memory-api.js'
 export { type MountStudioOptions, mountStudio } from './ui/mount.js'
-export { StudioApp, type StudioAppProps } from './ui/studio-app.js'
+export { StudioApp, type StudioAppProps, type StudioView } from './ui/studio-app.js'
 export { type StudioArtboards, useStudioArtboards } from './ui/use-studio-artboards.js'

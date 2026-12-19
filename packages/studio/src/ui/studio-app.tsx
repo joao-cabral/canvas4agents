@@ -1,8 +1,10 @@
 import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
 import {
   AgentPresenceLayer,
+  type AgentSession,
   ArtboardCanvas,
   type CanvasComment,
+  type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
   CommentsPanel,
@@ -81,6 +83,25 @@ export type StudioAppProps = {
   liveUrl?: string
   /** How often the state is read, in ms. Default 1000. */
   pollInterval?: number
+  /**
+   * What the canvas asks of the page around it: images (`pickImage`, `uploadMedia`), links,
+   * fonts, the color picker. The assistant's name comes from `agentName`.
+   */
+  canvasHost?: Omit<CanvasHost, 'assistant'>
+  /** The file and artboard shown, and the agent session's status, as they change. */
+  onViewChange?: (view: StudioView) => void
+}
+
+/** What the Studio shows, for the page around it (an export button, a connect button). */
+export type StudioView = {
+  project: string
+  file: StudioFile
+  /** The artboard selected (or shown in the page view). */
+  artboard?: { id: string; name: string }
+  /** The live agent session; `off` without a live URL. */
+  agent: AgentSession['status']
+  /** Why the live session stopped (another protocol version). */
+  agentError?: string
 }
 
 const POLL_MS = 1000
@@ -294,6 +315,8 @@ function StudioCanvas({
   agentName = 'Agent',
   renderArtboardActions,
   liveUrl,
+  canvasHost,
+  onViewChange,
 }: CanvasProps & { initialComments: CanvasComment[] }) {
   const file = project.file
   const copy = useMemo(
@@ -784,9 +807,22 @@ function StudioCanvas({
   // Empty once the state lists none: not while the artboards of a full file load.
   const empty = !files.artboards.length && !project.artboards.length
   const showPresence = Boolean(api.activity) || Boolean(url)
+  const shownId = page ?? activeArtboard?.id
+  const shownName = files.artboards.find((artboard) => artboard.id === shownId)?.name
+  const viewChange = useRef(onViewChange)
+  viewChange.current = onViewChange
+  useEffect(() => {
+    viewChange.current?.({
+      project: project.key,
+      file: { key: file.key, slug: file.slug, name: file.name },
+      ...(shownId && shownName ? { artboard: { id: shownId, name: shownName } } : {}),
+      agent: agent.status,
+      ...(agent.error ? { agentError: agent.error } : {}),
+    })
+  }, [project.key, file.key, file.slug, file.name, shownId, shownName, agent.status, agent.error])
 
   return (
-    <CanvasHostProvider assistant={assistant}>
+    <CanvasHostProvider {...canvasHost} assistant={assistant}>
       <div className="c4a-root c4a-studio">
         <main className="c4a-studio-main" data-view={view.mode} ref={main}>
           {empty ? <p className="c4a-studio-hint">{EMPTY_HINT}</p> : null}

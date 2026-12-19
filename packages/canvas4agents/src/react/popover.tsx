@@ -1,9 +1,11 @@
 import {
   type CSSProperties,
+  createContext,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -30,6 +32,13 @@ export function isOverlayEvent(event: Event) {
 
 const GAP = 6
 const MARGIN = 8
+
+/**
+ * A popover opened from inside another (a color picker from a color field in a popover): it is
+ * rendered in `document.body` too, so the outer one must not take a click in it for an outside
+ * click and close.
+ */
+const NestedPopovers = createContext<((content: HTMLElement) => () => void) | null>(null)
 
 type Side = 'top' | 'bottom'
 type Align = 'start' | 'center' | 'end'
@@ -92,6 +101,25 @@ export function Popover({
   const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' })
   const onOpenChangeRef = useRef(onOpenChange)
   onOpenChangeRef.current = onOpenChange
+  const nested = useRef(new Set<HTMLElement>())
+  const registerInParent = useContext(NestedPopovers)
+  // Every level up learns about it: a click two levels in is inside for all of them.
+  const registerNested = useCallback(
+    (element: HTMLElement) => {
+      nested.current.add(element)
+      const unregisterUp = registerInParent?.(element)
+      return () => {
+        nested.current.delete(element)
+        unregisterUp?.()
+      }
+    },
+    [registerInParent],
+  )
+  useEffect(() => {
+    const element = content.current
+    if (!open || !registerInParent || !element) return
+    return registerInParent(element)
+  }, [open, registerInParent])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -118,6 +146,7 @@ export function Popover({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null
       if (target && (content.current?.contains(target) || anchor.current?.contains(target))) return
+      if (target && [...nested.current].some((element) => element.contains(target))) return
       onOpenChangeRef.current(false)
     }
     // Focus moving into an artboard: the page swallows the click, so outside clicks never arrive.
@@ -169,7 +198,7 @@ export function Popover({
       style={style}
       {...{ [OVERLAY_ATTRIBUTE]: '' }}
     >
-      {children}
+      <NestedPopovers.Provider value={registerNested}>{children}</NestedPopovers.Provider>
     </div>,
     document.body,
   )

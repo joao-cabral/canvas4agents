@@ -29,6 +29,7 @@ import {
   UndoIcon,
 } from '../icons.js'
 import { insertableLabel } from '../insert/insertables.js'
+import { ColorFieldContext } from '../inspector/color-picker.js'
 import {
   isOverlayEvent,
   MenuItem,
@@ -38,6 +39,7 @@ import {
   usePopover,
 } from '../popover.js'
 import { SelectionBubble } from '../selection/selection-bubble.js'
+import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasViewport } from '../types.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -557,435 +559,448 @@ export function ArtboardCanvas({
   const editable = editor.editable
   const toolbarInsertables = editor.insertables.filter((insertable) => insertable.toolbar !== false)
 
+  useCanvasTooltips()
+  const colorArtboard = selection?.artboardId ?? activeArtboardId
+  const { htmlOf } = editor
+  const colorScope = useMemo(
+    () => ({
+      copy: t.colorPicker,
+      pageHtml: () => (colorArtboard ? htmlOf(colorArtboard) : ''),
+    }),
+    [t.colorPicker, colorArtboard, htmlOf],
+  )
+
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it.
-    <div
-      className={['c4a-root c4a-canvas', className].filter(Boolean).join(' ')}
-      onKeyDown={editor.onRootKeyDown}
-      onKeyUp={editor.onRootKeyUp}
-      ref={root}
-      tabIndex={-1}
-    >
-      {/* biome-ignore lint/a11y/useSemanticElements: the canvas is a div so the editor's ref type stays HTMLDivElement. */}
+    <ColorFieldContext.Provider value={colorScope}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it. */}
       <div
-        aria-label={t.canvas}
-        className="c4a-viewport"
-        data-commenting={commentMode || undefined}
-        data-panning={panMode || undefined}
-        onPointerCancel={endPan}
-        onPointerDown={(event) => {
-          if (
-            event.target !== event.currentTarget &&
-            event.target !== event.currentTarget.firstChild
-          )
-            return
-          root.current?.focus()
-          editor.setSelection(undefined)
-          startPan(event)
-        }}
-        onPointerMove={movePan}
-        onPointerUp={endPan}
-        ref={viewportBox}
-        role="region"
-        style={
-          commentMode
-            ? { cursor: COMMENT_CURSOR }
-            : insertMode
-              ? { cursor: 'crosshair' }
-              : panMode
-                ? { cursor: panning ? 'grabbing' : 'grab' }
-                : undefined
-        }
-        {...{ [CANVAS_VIEWPORT_ATTRIBUTE]: '' }}
+        className={['c4a-root c4a-canvas', className].filter(Boolean).join(' ')}
+        onKeyDown={editor.onRootKeyDown}
+        onKeyUp={editor.onRootKeyUp}
+        ref={root}
+        tabIndex={-1}
       >
-        {artboards.length ? (
-          <div
-            className="c4a-world"
-            style={{
-              transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
-              width: worldWidth,
-            }}
-          >
-            {layout.map((item) => {
-              const { artboard } = item
-              const live = liveIds.has(artboard.id)
-              // Only a still of the current content (same screen, HTML and height).
-              const still = freshStills.has(artboard.id) ? stills[artboard.id] : undefined
-              const selectedHere =
-                selection?.artboardId === artboard.id ? selection.node : undefined
-              const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
-              const tools = !panMode && !commentMode && !insertMode
-              return (
-                <ArtboardFrame
-                  actions={
-                    <>
-                      {onOpenSettings ? (
-                        <button
-                          aria-label={t.openSettings}
-                          className="c4a-icon-button"
-                          onClick={() => onOpenSettings(artboard.id)}
-                          title={t.openSettings}
-                          type="button"
-                        >
-                          <SlidersIcon size={14} />
-                        </button>
-                      ) : null}
-                      {renderArtboardActions?.(artboard.id)}
-                    </>
-                  }
-                  bridge={editor.bridge}
-                  drop={
-                    drop?.artboardId === artboard.id
-                      ? { rect: drop.rect, kind: drop.kind, guides: drop.guides }
-                      : undefined
-                  }
-                  frameHtml={item.frameHtml}
-                  frameKey={item.frameKey}
-                  height={item.height}
-                  hover={
-                    hoverHere
-                      ? { ...editor.outline(hoverHere.rect, hoverHere), emphasis: commentMode }
-                      : undefined
-                  }
-                  id={artboard.id}
-                  key={artboard.id}
-                  left={item.left}
-                  live={live}
-                  name={artboard.name}
-                  nameHint={t.artboardHint}
-                  onEvent={editor.onFrameEvent}
-                  onFocusArtboard={focusArtboard}
-                  onPin={(commentId) => {
-                    if (commentId !== 'draft') editor.openCommentThread(commentId)
-                  }}
-                  onHandleHover={onHandleHover}
-                  onResizeFit={
-                    selectedHere && editable && !selectedHere.locked
-                      ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
-                      : undefined
-                  }
-                  onResizeStart={
-                    selectedHere &&
-                    editable &&
-                    !selectedHere.locked &&
-                    selectedHere.tag !== 'body' &&
-                    tools
-                      ? (event, handle) =>
-                          editor.startResize(event, artboard.id, selectedHere, handle)
-                      : undefined
-                  }
-                  onSelectArtboard={(artboardId) => {
-                    editor.selectArtboard(artboardId)
-                    root.current?.focus()
-                  }}
-                  onWake={() => wakeArtboard(artboard.id)}
-                  pins={editor.pinsFor(artboard.id)}
-                  register={editor.register}
-                  selected={artboard.id === activeArtboardId}
-                  selection={
-                    selectedHere ? editor.outline(selectedHere.rect, selectedHere) : undefined
-                  }
-                  selectionBar={
-                    selectedHere && tools ? (
-                      <SelectionBubble
-                        commands={editor.commandsCache(artboard.id)}
-                        copy={t}
-                        editable={editable}
-                        node={selectedHere}
-                        onAskAssistant={
-                          editor.commentsAvailable && editor.canSendToAssistant
-                            ? () => editor.startComment(artboard.id, selectedHere, true)
-                            : undefined
-                        }
-                        onComment={
-                          editor.commentsAvailable
-                            ? () => editor.startComment(artboard.id, selectedHere, false)
-                            : undefined
-                        }
-                        onDragStart={
-                          editable
-                            ? (event) =>
-                                editor.startElementDrag(event, artboard.id, selectedHere.nodeId)
-                            : undefined
-                        }
-                        onOpenProperties={
-                          onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
-                        }
-                        actions={
-                          renderBubbleActions && selection?.artboardId === artboard.id
-                            ? renderBubbleActions(selection)
-                            : undefined
-                        }
-                        openImage={editor.imageRequest === selectedHere.nodeId}
-                        revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
-                        scope={viewport === 'mobile' ? 'mobile' : 'base'}
-                      />
-                    ) : undefined
-                  }
-                  still={still}
-                  title={t.frame.replace('{{artboard}}', artboard.name)}
-                  viewport={viewport}
-                  wakeLabel={t.wake.replace('{{artboard}}', artboard.name)}
-                  width={item.width}
-                  zoom={camera.zoom}
-                />
-              )
-            })}
-          </div>
-        ) : (
-          <p className="c4a-empty">{t.empty}</p>
-        )}
-        {panMode || panning ? (
-          // Drag layer: covers the artboards so the iframes do not swallow the gesture.
-          <div
-            aria-hidden
-            className="c4a-drag-layer"
-            onPointerCancel={endPan}
-            onPointerDown={startPan}
-            onPointerMove={movePan}
-            onPointerUp={endPan}
-            style={{ cursor: panning ? 'grabbing' : 'grab' }}
-          />
-        ) : null}
-
-        <div className="c4a-toolbar c4a-view-bar" role="toolbar" aria-label={t.viewBar}>
-          {onPlay ? (
-            <button
-              aria-label={t.play}
-              className="c4a-tool"
-              disabled={!activeArtboardId}
-              onClick={() => activeArtboardId && onPlay(activeArtboardId)}
-              title={t.play}
-              type="button"
-            >
-              <PlayIcon />
-            </button>
-          ) : null}
-          {onOpenSettings ? (
-            <button
-              aria-label={t.settings}
-              aria-pressed={settingsOpen}
-              className="c4a-tool"
-              disabled={!activeArtboardId}
-              onClick={() => activeArtboardId && onOpenSettings(activeArtboardId)}
-              title={t.settings}
-              type="button"
-            >
-              <SlidersIcon />
-            </button>
-          ) : null}
-          <button
-            aria-expanded={zoomMenu.open}
-            aria-haspopup="menu"
-            aria-label={t.zoomMenu}
-            className="c4a-tool c4a-zoom"
-            onClick={() => zoomMenu.setOpen(!zoomMenu.open)}
-            ref={zoomMenu.anchor}
-            title={t.zoomMenu}
-            type="button"
-          >
-            {Math.round(camera.zoom * 100)}%
-            <ChevronDownIcon size={12} />
-          </button>
-          <Popover
-            align="end"
-            anchor={zoomMenu.anchor}
-            label={t.zoomMenu}
-            onOpenChange={zoomMenu.setOpen}
-            open={zoomMenu.open}
-            role="menu"
-          >
-            <MenuItem icon={<PlusIcon />} onSelect={() => zoomAt(ZOOM_STEP)} shortcut="⌘+">
-              {t.zoomIn}
-            </MenuItem>
-            <MenuItem icon={<MinusIcon />} onSelect={() => zoomAt(1 / ZOOM_STEP)} shortcut="⌘−">
-              {t.zoomOut}
-            </MenuItem>
-            <MenuItem
-              icon={<FitIcon />}
-              onSelect={() => {
-                setManualCamera(null)
-                zoomMenu.setOpen(false)
+        {/* biome-ignore lint/a11y/useSemanticElements: the canvas is a div so the editor's ref type stays HTMLDivElement. */}
+        <div
+          aria-label={t.canvas}
+          className="c4a-viewport"
+          data-commenting={commentMode || undefined}
+          data-panning={panMode || undefined}
+          onPointerCancel={endPan}
+          onPointerDown={(event) => {
+            if (
+              event.target !== event.currentTarget &&
+              event.target !== event.currentTarget.firstChild
+            )
+              return
+            root.current?.focus()
+            editor.setSelection(undefined)
+            startPan(event)
+          }}
+          onPointerMove={movePan}
+          onPointerUp={endPan}
+          ref={viewportBox}
+          role="region"
+          style={
+            commentMode
+              ? { cursor: COMMENT_CURSOR }
+              : insertMode
+                ? { cursor: 'crosshair' }
+                : panMode
+                  ? { cursor: panning ? 'grabbing' : 'grab' }
+                  : undefined
+          }
+          {...{ [CANVAS_VIEWPORT_ATTRIBUTE]: '' }}
+        >
+          {artboards.length ? (
+            <div
+              className="c4a-world"
+              style={{
+                transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
+                width: worldWidth,
               }}
-              shortcut="⇧1"
             >
-              {t.zoomFit}
-            </MenuItem>
-            {ZOOM_PRESETS.map((preset) => (
-              <MenuItem
-                key={preset}
-                onSelect={() => {
-                  zoomAt(preset / cameraRef.current.zoom)
-                  zoomMenu.setOpen(false)
-                }}
-                shortcut={preset === 1 ? '⇧0' : undefined}
-              >
-                {`${Math.round(preset * 100)}%`}
-              </MenuItem>
-            ))}
-            <MenuSeparator />
-            <MenuLabel>{t.viewport}</MenuLabel>
-            {(['desktop', 'mobile'] as const).map((option) => (
-              <MenuItem
-                checked={viewport === option}
-                icon={option === 'mobile' ? <PhoneIcon /> : <MonitorIcon />}
-                key={option}
-                onSelect={() => {
-                  switchViewport(option)
-                  zoomMenu.setOpen(false)
-                }}
-                shortcut={viewport === option ? '✓' : undefined}
-              >
-                {option === 'mobile' ? t.mobile : t.desktop}
-              </MenuItem>
-            ))}
-          </Popover>
-        </div>
-
-        <div className="c4a-toolbar c4a-tool-bar" role="toolbar" aria-label={t.tools}>
-          <button
-            aria-label={t.selectTool}
-            aria-pressed={editor.tool === 'select' && !editor.spaceHeld}
-            className="c4a-tool"
-            onClick={() => editor.setTool('select')}
-            title={t.selectTool}
-            type="button"
-          >
-            <PointerIcon />
-          </button>
-          <button
-            aria-label={t.handTool}
-            aria-pressed={panMode}
-            className="c4a-tool"
-            onClick={() => editor.setTool('hand')}
-            title={t.handTool}
-            type="button"
-          >
-            <HandIcon />
-          </button>
-          {editable && toolbarInsertables.length ? (
-            <>
-              <span className="c4a-toolbar-separator" />
-              {toolbarInsertables.map((insertable) => {
-                const label = insertableLabel(insertable, t)
+              {layout.map((item) => {
+                const { artboard } = item
+                const live = liveIds.has(artboard.id)
+                // Only a still of the current content (same screen, HTML and height).
+                const still = freshStills.has(artboard.id) ? stills[artboard.id] : undefined
+                const selectedHere =
+                  selection?.artboardId === artboard.id ? selection.node : undefined
+                const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
+                const tools = !panMode && !commentMode && !insertMode
                 return (
-                  <button
-                    aria-label={label}
-                    aria-pressed={insertMode && editor.insertKind === insertable.kind}
-                    className="c4a-tool"
-                    disabled={!activeArtboardId}
-                    draggable
-                    key={insertable.kind}
-                    onClick={() => editor.toggleInsert(insertable.kind)}
-                    // Dragging the icon onto an artboard: the mode turns on at the start and the
-                    // bridge shows the spot and inserts on drop.
-                    onDragEnd={(event) => {
-                      if (event.dataTransfer.dropEffect === 'none') editor.setTool('select')
+                  <ArtboardFrame
+                    actions={
+                      <>
+                        {onOpenSettings ? (
+                          <button
+                            aria-label={t.openSettings}
+                            className="c4a-icon-button"
+                            onClick={() => onOpenSettings(artboard.id)}
+                            title={t.openSettings}
+                            type="button"
+                          >
+                            <SlidersIcon size={14} />
+                          </button>
+                        ) : null}
+                        {renderArtboardActions?.(artboard.id)}
+                      </>
+                    }
+                    bridge={editor.bridge}
+                    drop={
+                      drop?.artboardId === artboard.id
+                        ? { rect: drop.rect, kind: drop.kind, guides: drop.guides }
+                        : undefined
+                    }
+                    frameHtml={item.frameHtml}
+                    frameKey={item.frameKey}
+                    height={item.height}
+                    hover={
+                      hoverHere
+                        ? { ...editor.outline(hoverHere.rect, hoverHere), emphasis: commentMode }
+                        : undefined
+                    }
+                    id={artboard.id}
+                    key={artboard.id}
+                    left={item.left}
+                    live={live}
+                    name={artboard.name}
+                    nameHint={t.artboardHint}
+                    onEvent={editor.onFrameEvent}
+                    onFocusArtboard={focusArtboard}
+                    onPin={(commentId) => {
+                      if (commentId !== 'draft') editor.openCommentThread(commentId)
                     }}
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData('text/plain', insertable.kind)
-                      event.dataTransfer.effectAllowed = 'copy'
-                      editor.toggleInsert(insertable.kind, true)
+                    onHandleHover={onHandleHover}
+                    onResizeFit={
+                      selectedHere && editable && !selectedHere.locked
+                        ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
+                        : undefined
+                    }
+                    onResizeStart={
+                      selectedHere &&
+                      editable &&
+                      !selectedHere.locked &&
+                      selectedHere.tag !== 'body' &&
+                      tools
+                        ? (event, handle) =>
+                            editor.startResize(event, artboard.id, selectedHere, handle)
+                        : undefined
+                    }
+                    onSelectArtboard={(artboardId) => {
+                      editor.selectArtboard(artboardId)
+                      root.current?.focus()
                     }}
-                    title={label}
-                    type="button"
-                  >
-                    {insertable.icon ?? label.slice(0, 1)}
-                  </button>
+                    onWake={() => wakeArtboard(artboard.id)}
+                    pins={editor.pinsFor(artboard.id)}
+                    register={editor.register}
+                    selected={artboard.id === activeArtboardId}
+                    selection={
+                      selectedHere ? editor.outline(selectedHere.rect, selectedHere) : undefined
+                    }
+                    selectionBar={
+                      selectedHere && tools ? (
+                        <SelectionBubble
+                          commands={editor.commandsCache(artboard.id)}
+                          copy={t}
+                          editable={editable}
+                          node={selectedHere}
+                          onAskAssistant={
+                            editor.commentsAvailable && editor.canSendToAssistant
+                              ? () => editor.startComment(artboard.id, selectedHere, true)
+                              : undefined
+                          }
+                          onComment={
+                            editor.commentsAvailable
+                              ? () => editor.startComment(artboard.id, selectedHere, false)
+                              : undefined
+                          }
+                          onDragStart={
+                            editable
+                              ? (event) =>
+                                  editor.startElementDrag(event, artboard.id, selectedHere.nodeId)
+                              : undefined
+                          }
+                          onOpenProperties={
+                            onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
+                          }
+                          actions={
+                            renderBubbleActions && selection?.artboardId === artboard.id
+                              ? renderBubbleActions(selection)
+                              : undefined
+                          }
+                          openImage={editor.imageRequest === selectedHere.nodeId}
+                          revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
+                          scope={viewport === 'mobile' ? 'mobile' : 'base'}
+                        />
+                      ) : undefined
+                    }
+                    still={still}
+                    title={t.frame.replace('{{artboard}}', artboard.name)}
+                    viewport={viewport}
+                    wakeLabel={t.wake.replace('{{artboard}}', artboard.name)}
+                    width={item.width}
+                    zoom={camera.zoom}
+                  />
                 )
               })}
-            </>
+            </div>
+          ) : (
+            <p className="c4a-empty">{t.empty}</p>
+          )}
+          {panMode || panning ? (
+            // Drag layer: covers the artboards so the iframes do not swallow the gesture.
+            <div
+              aria-hidden
+              className="c4a-drag-layer"
+              onPointerCancel={endPan}
+              onPointerDown={startPan}
+              onPointerMove={movePan}
+              onPointerUp={endPan}
+              style={{ cursor: panning ? 'grabbing' : 'grab' }}
+            />
           ) : null}
-          {editable && toolbarHistory === 'toolbar' ? (
-            <>
-              <span className="c4a-toolbar-separator" />
+
+          <div className="c4a-toolbar c4a-view-bar" role="toolbar" aria-label={t.viewBar}>
+            {onPlay ? (
               <button
-                aria-label={t.undo}
+                aria-label={t.play}
                 className="c4a-tool"
-                disabled={!activeEntry?.undo.length}
-                onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'undo')}
-                title={t.undo}
+                disabled={!activeArtboardId}
+                onClick={() => activeArtboardId && onPlay(activeArtboardId)}
+                title={t.play}
                 type="button"
               >
-                <UndoIcon />
+                <PlayIcon />
               </button>
+            ) : null}
+            {onOpenSettings ? (
               <button
-                aria-label={t.redo}
+                aria-label={t.settings}
+                aria-pressed={settingsOpen}
                 className="c4a-tool"
-                disabled={!activeEntry?.redo.length}
-                onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'redo')}
-                title={t.redo}
+                disabled={!activeArtboardId}
+                onClick={() => activeArtboardId && onOpenSettings(activeArtboardId)}
+                title={t.settings}
                 type="button"
               >
-                <RedoIcon />
+                <SlidersIcon />
               </button>
-            </>
+            ) : null}
+            <button
+              aria-expanded={zoomMenu.open}
+              aria-haspopup="menu"
+              aria-label={t.zoomMenu}
+              className="c4a-tool c4a-zoom"
+              onClick={() => zoomMenu.setOpen(!zoomMenu.open)}
+              ref={zoomMenu.anchor}
+              title={t.zoomMenu}
+              type="button"
+            >
+              {Math.round(camera.zoom * 100)}%
+              <ChevronDownIcon size={12} />
+            </button>
+            <Popover
+              align="end"
+              anchor={zoomMenu.anchor}
+              label={t.zoomMenu}
+              onOpenChange={zoomMenu.setOpen}
+              open={zoomMenu.open}
+              role="menu"
+            >
+              <MenuItem icon={<PlusIcon />} onSelect={() => zoomAt(ZOOM_STEP)} shortcut="⌘+">
+                {t.zoomIn}
+              </MenuItem>
+              <MenuItem icon={<MinusIcon />} onSelect={() => zoomAt(1 / ZOOM_STEP)} shortcut="⌘−">
+                {t.zoomOut}
+              </MenuItem>
+              <MenuItem
+                icon={<FitIcon />}
+                onSelect={() => {
+                  setManualCamera(null)
+                  zoomMenu.setOpen(false)
+                }}
+                shortcut="⇧1"
+              >
+                {t.zoomFit}
+              </MenuItem>
+              {ZOOM_PRESETS.map((preset) => (
+                <MenuItem
+                  key={preset}
+                  onSelect={() => {
+                    zoomAt(preset / cameraRef.current.zoom)
+                    zoomMenu.setOpen(false)
+                  }}
+                  shortcut={preset === 1 ? '⇧0' : undefined}
+                >
+                  {`${Math.round(preset * 100)}%`}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuLabel>{t.viewport}</MenuLabel>
+              {(['desktop', 'mobile'] as const).map((option) => (
+                <MenuItem
+                  checked={viewport === option}
+                  icon={option === 'mobile' ? <PhoneIcon /> : <MonitorIcon />}
+                  key={option}
+                  onSelect={() => {
+                    switchViewport(option)
+                    zoomMenu.setOpen(false)
+                  }}
+                  shortcut={viewport === option ? '✓' : undefined}
+                >
+                  {option === 'mobile' ? t.mobile : t.desktop}
+                </MenuItem>
+              ))}
+            </Popover>
+          </div>
+
+          <div className="c4a-toolbar c4a-tool-bar" role="toolbar" aria-label={t.tools}>
+            <button
+              aria-label={t.selectTool}
+              aria-pressed={editor.tool === 'select' && !editor.spaceHeld}
+              className="c4a-tool"
+              onClick={() => editor.setTool('select')}
+              title={t.selectTool}
+              type="button"
+            >
+              <PointerIcon />
+            </button>
+            <button
+              aria-label={t.handTool}
+              aria-pressed={panMode}
+              className="c4a-tool"
+              onClick={() => editor.setTool('hand')}
+              title={t.handTool}
+              type="button"
+            >
+              <HandIcon />
+            </button>
+            {editable && toolbarInsertables.length ? (
+              <>
+                <span className="c4a-toolbar-separator" />
+                {toolbarInsertables.map((insertable) => {
+                  const label = insertableLabel(insertable, t)
+                  return (
+                    <button
+                      aria-label={label}
+                      aria-pressed={insertMode && editor.insertKind === insertable.kind}
+                      className="c4a-tool"
+                      disabled={!activeArtboardId}
+                      draggable
+                      key={insertable.kind}
+                      onClick={() => editor.toggleInsert(insertable.kind)}
+                      // Dragging the icon onto an artboard: the mode turns on at the start and the
+                      // bridge shows the spot and inserts on drop.
+                      onDragEnd={(event) => {
+                        if (event.dataTransfer.dropEffect === 'none') editor.setTool('select')
+                      }}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/plain', insertable.kind)
+                        event.dataTransfer.effectAllowed = 'copy'
+                        editor.toggleInsert(insertable.kind, true)
+                      }}
+                      title={label}
+                      type="button"
+                    >
+                      {insertable.icon ?? label.slice(0, 1)}
+                    </button>
+                  )
+                })}
+              </>
+            ) : null}
+            {editable && toolbarHistory === 'toolbar' ? (
+              <>
+                <span className="c4a-toolbar-separator" />
+                <button
+                  aria-label={t.undo}
+                  className="c4a-tool"
+                  disabled={!activeEntry?.undo.length}
+                  onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'undo')}
+                  title={t.undo}
+                  type="button"
+                >
+                  <UndoIcon />
+                </button>
+                <button
+                  aria-label={t.redo}
+                  className="c4a-tool"
+                  disabled={!activeEntry?.redo.length}
+                  onClick={() => activeArtboardId && editor.stepFromBar(activeArtboardId, 'redo')}
+                  title={t.redo}
+                  type="button"
+                >
+                  <RedoIcon />
+                </button>
+              </>
+            ) : null}
+            {toolbarExtras}
+            {editor.commentsAvailable ? (
+              <>
+                <span className="c4a-toolbar-separator" />
+                <CommentToolSlot
+                  commenting={editor.tool === 'comment'}
+                  copy={t.comments}
+                  onShowAll={() => onToggleCommentsPanel?.()}
+                  onToggle={editor.toggleCommentMode}
+                  onTogglePins={() => editor.setShowPins((current) => !current)}
+                  openCount={editor.openComments.length}
+                  panelOpen={commentsPanelOpen}
+                  showPins={editor.showPins}
+                />
+              </>
+            ) : null}
+          </div>
+          {editor.resizeCursorValue ? (
+            <div
+              aria-hidden
+              className="c4a-drag-layer"
+              style={{ cursor: editor.resizeCursorValue, zIndex: 20 }}
+            />
           ) : null}
-          {toolbarExtras}
-          {editor.commentsAvailable ? (
-            <>
-              <span className="c4a-toolbar-separator" />
-              <CommentToolSlot
-                commenting={editor.tool === 'comment'}
-                copy={t.comments}
-                onShowAll={() => onToggleCommentsPanel?.()}
-                onToggle={editor.toggleCommentMode}
-                onTogglePins={() => editor.setShowPins((current) => !current)}
-                openCount={editor.openComments.length}
-                panelOpen={commentsPanelOpen}
-                showPins={editor.showPins}
-              />
-            </>
+          {editor.resizeLabel ? (
+            <span
+              className="c4a-resize-label"
+              style={{ left: editor.resizeLabel.x, top: editor.resizeLabel.y }}
+            >
+              {editor.resizeLabel.text}
+            </span>
+          ) : null}
+          {commentDraft ? (
+            <CommentComposer
+              artboardName={artboardName(commentDraft.artboardId)}
+              at={canvasPointOf(commentDraft.artboardId, commentDraft.node.rect)}
+              busy={editor.commentBusy}
+              canSendToAssistant={editor.canSendToAssistant}
+              copy={t.comments}
+              initialToAssistant={commentDraft.toAssistant}
+              key={String(commentDraft.toAssistant)}
+              label={commentDraft.label}
+              onCancel={() => editor.setCommentDraft(undefined)}
+              onSubmit={(input) => void editor.submitComment(input)}
+              text={commentDraft.node.text}
+              typed={editor.composerTyped}
+            />
+          ) : null}
+          {thread && threadComment ? (
+            <CommentThread
+              at={canvasPointOf(threadComment.artboardId, editor.commentRect(threadComment))}
+              busy={editor.commentBusy}
+              canSendToAssistant={editor.canSendToAssistant}
+              canWrite
+              comment={threadComment}
+              copy={t.comments}
+              onClose={() => editor.setThread(undefined)}
+              onDelete={() => editor.removeComment(threadComment.id)}
+              onEdit={(body) => editor.editComment(threadComment.id, body)}
+              onReply={(input) => void editor.replyToThread(input)}
+              onResolve={(resolved) => editor.resolveComment(threadComment.id, resolved)}
+              openRequest={thread}
+            />
           ) : null}
         </div>
-        {editor.resizeCursorValue ? (
-          <div
-            aria-hidden
-            className="c4a-drag-layer"
-            style={{ cursor: editor.resizeCursorValue, zIndex: 20 }}
-          />
-        ) : null}
-        {editor.resizeLabel ? (
-          <span
-            className="c4a-resize-label"
-            style={{ left: editor.resizeLabel.x, top: editor.resizeLabel.y }}
-          >
-            {editor.resizeLabel.text}
-          </span>
-        ) : null}
-        {commentDraft ? (
-          <CommentComposer
-            artboardName={artboardName(commentDraft.artboardId)}
-            at={canvasPointOf(commentDraft.artboardId, commentDraft.node.rect)}
-            busy={editor.commentBusy}
-            canSendToAssistant={editor.canSendToAssistant}
-            copy={t.comments}
-            initialToAssistant={commentDraft.toAssistant}
-            key={String(commentDraft.toAssistant)}
-            label={commentDraft.label}
-            onCancel={() => editor.setCommentDraft(undefined)}
-            onSubmit={(input) => void editor.submitComment(input)}
-            text={commentDraft.node.text}
-            typed={editor.composerTyped}
-          />
-        ) : null}
-        {thread && threadComment ? (
-          <CommentThread
-            at={canvasPointOf(threadComment.artboardId, editor.commentRect(threadComment))}
-            busy={editor.commentBusy}
-            canSendToAssistant={editor.canSendToAssistant}
-            canWrite
-            comment={threadComment}
-            copy={t.comments}
-            onClose={() => editor.setThread(undefined)}
-            onDelete={() => editor.removeComment(threadComment.id)}
-            onEdit={(body) => editor.editComment(threadComment.id, body)}
-            onReply={(input) => void editor.replyToThread(input)}
-            onResolve={(resolved) => editor.resolveComment(threadComment.id, resolved)}
-            openRequest={thread}
-          />
-        ) : null}
       </div>
-    </div>
+    </ColorFieldContext.Provider>
   )
 }

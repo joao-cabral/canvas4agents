@@ -172,6 +172,7 @@ export function App() {
         ) : null}
         <main className="demo-main">
           <ArtboardCanvas
+            background="dots"
             canvasId="demo"
             commentsPanelOpen={panel === 'comments'}
             editor={editor}

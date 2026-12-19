@@ -1,25 +1,24 @@
-// The hero scene, in a desktop app window: a chat on the left and the Studio panel on the right.
-// You ask for a landing page; the agent builds a small design system and a page from it on the
-// canvas; you edit the heading, point at the button with Chat and ask for a change; the agent
-// makes it. `render(t)` draws any moment from scratch, so the loop, a paused frame and the
+// The hero scene. Two frames share it: 'opencode' (one app window: the chat on the left, the
+// Studio panel on the right) and 'terminal' (a terminal with your agent on the left, and the
+// browser that opens on the Studio by itself after the agent's first canvas_create). You ask for a
+// landing page; the agent builds a small design system and a page from it on the canvas; you edit
+// the heading, then point at the button (Chat in OpenCode, a pen sketch in the Studio) and ask for
+// a change; the agent makes it. `render(t)` draws any moment from scratch, so the loop, a paused frame and the
 // reduced-motion still are all the same code. Times below are on the canvas clock (`s`), which
 // starts PRE seconds into the loop, after you send the first message.
 
 type Pt = readonly [number, number]
 type Fx = (s: number) => void
 
-const W = 1220
+export type Frame = 'opencode' | 'terminal'
+
 const H = 672
-const CHAT_W = 300
 const PRE = 2.4
-// The canvas content (the two artboards) sits at OX, OY in the window.
-const OX = 320
+// The canvas content (the two artboards) sits at OX, OY in the stage.
 const OY = 112
 
 const C = { x: 0, y: 24, w: 340, h: 520 }
 const HB = { x: 380, y: 24, w: 500, h: 520 }
-const cs = (x: number, y: number): Pt => [OX + C.x + x, OY + C.y + y]
-const hs = (x: number, y: number): Pt => [OX + HB.x + x, OY + HB.y + y]
 
 function bezier(x1: number, y1: number, x2: number, y2: number) {
   const at = (a: number, b: number, t: number) =>
@@ -39,6 +38,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
 }
 
 const ease = bezier(0.2, 0.8, 0.2, 1)
+const steady = bezier(0.4, 0, 0.6, 1)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const prog = (t: number, at: number, dur: number) => clamp01((t - at) / dur)
 const ep = (t: number, at: number, dur: number) => ease(prog(t, at, dur))
@@ -164,7 +164,16 @@ function cursor(parent: Element, kind: 'you' | 'agent', name: string, start: Pt)
   }
 }
 
-export function createScene(root: HTMLElement) {
+export function createScene(root: HTMLElement, frame: Frame = 'opencode') {
+  const term = frame === 'terminal'
+  const pick = <T>(opencode: T, terminal: T) => (term ? terminal : opencode)
+  const W = pick(1220, 1280)
+  // The left pane (chat or terminal) and where the Studio starts
+  const LEFT_W = pick(300, 340)
+  const STUDIO_X = pick(300, 360)
+  const OX = STUDIO_X + 20
+  const cs = (x: number, y: number): Pt => [OX + C.x + x, OY + C.y + y]
+  const hs = (x: number, y: number): Pt => [OX + HB.x + x, OY + HB.y + y]
   root.textContent = ''
   const stage = node(root, 'stage')
   stage.style.width = `${W}px`
@@ -198,26 +207,40 @@ export function createScene(root: HTMLElement) {
     })
   }
 
-  // The window: title bar, the chat column and the Studio panel
-  const win = node(stage, 's-win', [0, 0], undefined, [W, H])
-  const bar = node(win, 's-titlebar', [0, 0], undefined, [W, 36])
-  for (const x of [16, 32, 48]) node(bar, 's-light', [x, 14])
-  node(bar, 's-title', undefined, 'OpenCode')
-  node(win, 's-chatcol', [0, 36], undefined, [CHAT_W, H - 36])
-  const studio = node(win, 's-studio', [CHAT_W, 36], undefined, [W - CHAT_W, H - 36])
-  const head = node(studio, 's-studio-head', [0, 0], undefined, [W - CHAT_W, 36])
+  // The windows: one OpenCode window, or a terminal and a browser side by side
+  const titlebar = (parent: Element, width: number, title: string) => {
+    const bar = node(parent, 's-titlebar', [0, 0], undefined, [width, 36])
+    for (const x of [16, 32, 48]) node(bar, 's-light', [x, 14])
+    node(bar, title.startsWith('127.') ? 's-title s-address' : 's-title', undefined, title)
+  }
+  const studioW = W - STUDIO_X
+  let browser: HTMLElement | undefined
+  let studio: HTMLElement
+  if (term) {
+    const shell = node(stage, 's-win s-term', [0, 0], undefined, [LEFT_W, H])
+    titlebar(shell, LEFT_W, 'claude · ~/morning-roast')
+    browser = node(stage, 's-win', [STUDIO_X, 0], undefined, [studioW, H])
+    titlebar(browser, studioW, '127.0.0.1 · Studio')
+    studio = node(browser, 's-studio', [0, 36], undefined, [studioW, H - 36])
+  } else {
+    const win = node(stage, 's-win', [0, 0], undefined, [W, H])
+    titlebar(win, W, 'OpenCode')
+    node(win, 's-chatcol', [0, 36], undefined, [LEFT_W, H - 36])
+    studio = node(win, 's-studio', [STUDIO_X, 36], undefined, [studioW, H - 36])
+  }
+  const head = node(studio, 's-studio-head', [0, 0], undefined, [studioW, 36])
   node(head, 's-file', [16, 0], 'Main')
   node(head, 's-file-sub', [62, 0], 'Studio')
-  node(head, 's-zoom', [W - CHAT_W - 56, 0], '100%')
-  const glow = node(studio, 's-glow', [0, 36], undefined, [W - CHAT_W, H - 72])
+  node(head, 's-zoom', [studioW - 56, 0], '100%')
+  const glow = node(studio, 's-glow', [0, 36], undefined, [studioW, H - 72])
   const canvas = node(stage, 's-canvas', [OX, OY], undefined, [880, 544])
 
-  // The chat
-  const chat = node(stage, 's-chat', [0, 36], undefined, [CHAT_W, H - 36])
-  node(chat, 's-chat-title', [16, 14], 'Morning Roast landing')
-  node(chat, 's-rule', [0, 44], undefined, [CHAT_W, 1])
+  // The left pane: the chat, or your agent in the terminal
+  const chat = node(stage, 's-chat', [0, 36], undefined, [LEFT_W, H - 36])
+  node(chat, 's-chat-title', [16, 14], pick('Morning Roast landing', '~/morning-roast $ claude'))
+  node(chat, 's-rule', [0, 44], undefined, [LEFT_W, 1])
   const list = node(chat, 's-msgs', [16, 58])
-  list.style.width = '268px'
+  list.style.width = `${LEFT_W - 32}px`
   const userMsg = (body: string, chip?: string) => {
     const el = node(list, 's-umsg')
     if (chip) node(el, 's-chip-sel', undefined, chip)
@@ -239,14 +262,17 @@ export function createScene(root: HTMLElement) {
   pillDot.className = 's-pill-dot'
   const pillText = document.createElement('span')
   pill.append(pillDot, pillText)
+  if (term) pill.style.display = 'none'
 
-  const composer = node(chat, 's-composer', [16, 540], undefined, [268, 82])
+  const composer = node(chat, 's-composer', [16, 540], undefined, [LEFT_W - 32, 82])
   const compFlow = node(composer, 'flow s-comp-flow')
   const compChip = node(compFlow, 's-chip-sel', undefined, '<button> in Home')
   const compText = node(compFlow, 's-comp-text')
-  const send = node(composer, 's-send', [234, 50], '↑')
-  // Window coordinates of the composer's text and its send button, for your cursor
-  const SEND: Pt = [16 + 234 + 12, 36 + 540 + 50 + 12]
+  const send = node(composer, 's-send', [LEFT_W - 66, 50], '↑')
+  if (term) send.style.display = 'none'
+  // Stage coordinates of the composer's text and its send button, for your cursor
+  const SEND: Pt = [16 + LEFT_W - 66 + 12, 36 + 540 + 50 + 12]
+  const INPUT: Pt = [pick(120, 110), pick(624, 600)]
 
   // The canvas: artboards appear as placeholders first ("Creating Components"), like the Studio
   const board = (rect: typeof C, name: string, at: number) => {
@@ -264,25 +290,28 @@ export function createScene(root: HTMLElement) {
     return page
   }
 
-  const agent = cursor(stage, 'agent', 'Agent', [1100, 720])
-  const you = cursor(stage, 'you', 'You', [150, 700])
+  const agent = cursor(stage, 'agent', 'Agent', [W - 120, 720])
+  const you = cursor(stage, 'you', 'You', pick<Pt>([150, 700], [200, 640]))
 
-  // 0. You ask in the chat
+  // 0. You ask in the chat, or type it to your agent in the terminal
   const FIRST = 'Design a landing page for Morning Roast. Start with the components.'
-  you.show(-PRE + 0.1, 99)
-  you.move(-PRE + 0.15, 0.5, [92, 598], -0.1)
-  you.click(-PRE + 0.68)
   const tSend1 = -0.25
-  you.move(tSend1 - 0.4, 0.32, SEND, 0.08)
-  you.click(tSend1 - 0.05)
-  you.move(tSend1 + 0.3, 0.6, [236, 520], 0.1)
+  if (!term) {
+    you.move(-PRE + 0.15, 0.5, [92, 598], -0.1)
+    you.click(-PRE + 0.68)
+    you.move(tSend1 - 0.4, 0.32, SEND, 0.08)
+    you.click(tSend1 - 0.05)
+    you.move(tSend1 + 0.3, 0.6, [236, 520], 0.1)
+  }
   say(userMsg(FIRST), tSend1)
 
   // A. The agent builds the Components artboard
   const lib = board(C, 'Components', 0.55)
-  agent.show(0.15, 99)
   agent.move(0.3, 0.85, cs(170, 210), 0.18)
   const statuses: [number, string][] = [[0.3, 'Creating Components']]
+  // The browser opens on the Studio by itself after the agent's first canvas_create
+  const tOpen = 0.2
+  if (term) reply('⎿  Opened the Studio in your browser', tOpen + 0.1)
 
   const colors = node(lib, 's-sec', [24, 18], 'Colors')
   appear(colors, 1.8)
@@ -421,7 +450,7 @@ export function createScene(root: HTMLElement) {
   // B. The agent creates Home and places the components on it
   const tH = 12.75
   statuses.push([tH, 'Creating Home'])
-  row('Creating Components', 0.3, tH)
+  row(pick('Creating Components', 'canvas_create  Components'), 0.3, tH)
   agent.move(tH, 0.75, hs(250, 250), 0.14)
   const home = board(HB, 'Home', tH + 0.2)
   const ready = tH + 1.6
@@ -516,7 +545,7 @@ export function createScene(root: HTMLElement) {
   fly(card1.el, cs(24, 392), hs(24, 344), [110, 50], tF + 3.75)
   fly(card2.el, cs(24, 392), hs(258, 344), [110, 50], tF + 5.0)
   const done = tF + 6.35
-  row('Creating Home', tH, done)
+  row(pick('Creating Home', 'canvas_create  Home'), tH, done)
   reply(
     'Components and Home are on the canvas. Home reuses the Badge, Input, Button and Card.',
     done + 0.2,
@@ -560,28 +589,139 @@ export function createScene(root: HTMLElement) {
     css(caret, 'opacity', editing && blink && s >= tType ? 1 : 0)
   })
 
-  const tBtn = tEditEnd + 0.2
-  you.move(tBtn, 0.6, hs(300, 300), 0.1)
-  const tPick = tBtn + 0.62
-  you.click(tPick)
-  const selBtn = selBox(hs(220, 268), [128, 48], 'button')
-  const bubble = node(stage, 's-bubble', hs(220, 226))
-  const chatBtn = document.createElement('span')
-  chatBtn.className = 's-bubble-chat'
-  chatBtn.textContent = 'Chat'
-  bubble.append(chatBtn)
-  you.move(tBtn + 1.0, 0.4, hs(246, 240), 0.08)
-  const tChat = tBtn + 1.45
-  you.click(tChat)
-  const SECOND = 'Make it darker and say “Join the list”'
-  you.move(tChat + 0.2, 0.7, [120, 624], -0.12)
-  you.click(tChat + 0.92)
-  const tType2 = tChat + 1.0
-  you.move(tType2 + 1.3, 0.3, SEND, 0.08)
-  const tSend = tType2 + 1.65
-  you.click(tSend - 0.05)
-  you.move(tSend + 0.3, 0.6, [236, 520], 0.1)
-  say(userMsg(SECOND, '<button> in Home'), tSend)
+  // Your pen sketch on Home (P in the Studio): a ring around the button, a note and an arrow.
+  // The agent reads it with canvas_describe as instructions on what lies under it.
+  const drawSketch = (at: number) => {
+    const svgNS = 'http://www.w3.org/2000/svg'
+    const pen = document.createElementNS(svgNS, 'svg')
+    pen.setAttribute('class', 's-pen')
+    pen.setAttribute('viewBox', `0 0 ${HB.w} ${HB.h}`)
+    pen.setAttribute('width', String(HB.w))
+    pen.setAttribute('height', String(HB.h))
+    pen.style.left = '0'
+    pen.style.top = '0'
+    home.append(pen)
+    const stroke = (d: string) => {
+      const path = document.createElementNS(svgNS, 'path')
+      path.setAttribute('d', d)
+      pen.append(path)
+      return path
+    }
+    const ring = (p: number): Pt => {
+      const a = 2.75 - p * Math.PI * 2 * 1.07
+      const r = 1 + 0.035 * Math.sin(3 * a + 1) + 0.04 * p
+      const x = Math.cos(a) * 82 * r
+      const y = Math.sin(a) * 31 * r
+      const tilt = -0.06
+      return [
+        284 + x * Math.cos(tilt) - y * Math.sin(tilt),
+        292 + x * Math.sin(tilt) + y * Math.cos(tilt),
+      ]
+    }
+    const ringPath = stroke(
+      Array.from({ length: 81 }, (_, i) => ring(i / 80))
+        .map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`)
+        .join(''),
+    )
+    const A0: Pt = [416, 266]
+    const A1: Pt = [410, 292]
+    const A2: Pt = [370, 291]
+    const arrowAt = (p: number): Pt => {
+      const u = 1 - p
+      return [
+        u * u * A0[0] + 2 * u * p * A1[0] + p * p * A2[0],
+        u * u * A0[1] + 2 * u * p * A1[1] + p * p * A2[1],
+      ]
+    }
+    const arrowPath = stroke(`M${A0[0]} ${A0[1]}Q${A1[0]} ${A1[1]} ${A2[0]} ${A2[1]}`)
+    const dir = Math.atan2(A2[1] - A1[1], A2[0] - A1[0])
+    const wing = (k: number) =>
+      `${(A2[0] - Math.cos(dir + k) * 10).toFixed(1)} ${(A2[1] - Math.sin(dir + k) * 10).toFixed(1)}`
+    const headPath = stroke(`M${wing(0.5)}L${A2[0]} ${A2[1]}L${wing(-0.5)}`)
+    const notes = [
+      node(home, 's-note', [380, 214], 'darker +'),
+      node(home, 's-note', [380, 238], 'Join the list'),
+    ]
+    const toHome = (p: Pt): Pt => hs(p[0], p[1])
+    you.move(at, 0.6, toHome(ring(0)), 0.12)
+    const tRing = at + 0.7
+    you.click(tRing - 0.02)
+    you.follow(tRing, 1.1, (p) => toHome(ring(steady(p))))
+    const tNote = tRing + 1.25
+    you.move(tNote - 0.25, 0.25, hs(380, 232), 0.05)
+    you.follow(tNote, 0.45, (p) => hs(380 + 64 * p, 232))
+    you.move(tNote + 0.45, 0.2, hs(380, 256), 0.05)
+    you.follow(tNote + 0.65, 0.6, (p) => hs(380 + 100 * p, 256))
+    const tArrow = tNote + 1.55
+    you.move(tArrow - 0.25, 0.25, toHome(A0), 0.05)
+    you.follow(tArrow, 0.35, (p) => toHome(arrowAt(steady(p))))
+    const draw = (path: SVGPathElement, from: number, dur: number) => {
+      const len = path.getTotalLength() + 1
+      path.style.strokeDasharray = `${len}`
+      fx.push((s) => {
+        const k = prog(s, from, dur)
+        css(path, 'opacity', k > 0 ? 1 : 0)
+        css(path, 'stroke-dashoffset', r2(len * (1 - steady(k))))
+      })
+    }
+    draw(ringPath, tRing, 1.1)
+    draw(arrowPath, tArrow, 0.35)
+    draw(headPath, tArrow + 0.33, 0.16)
+    const reveal = (el: HTMLElement, from: number, dur: number) => {
+      fx.push((s) =>
+        css(el, 'clip-path', `inset(-6px ${r2(100 - prog(s, from, dur) * 100)}% -6px 0)`),
+      )
+    }
+    const [n1, n2] = notes
+    if (n1) reveal(n1, tNote, 0.45)
+    if (n2) reveal(n2, tNote + 0.65, 0.6)
+    return { pen, notes, done: tArrow + 0.7 }
+  }
+
+  // Then you point at the button: Chat on the element in OpenCode, a pen sketch in the Studio
+  let tSend = 0
+  let tPick = Number.POSITIVE_INFINITY
+  let tChat = Number.POSITIVE_INFINITY
+  let tType2 = 0
+  let selBtn: HTMLElement | undefined
+  let bubble: HTMLElement | undefined
+  let chatBtn: HTMLElement | undefined
+  let sketch: { pen: SVGSVGElement; notes: HTMLElement[] } | undefined
+  const SECOND = pick(
+    'Make it darker and say “Join the list”',
+    'Do what my sketch on the button says',
+  )
+  if (!term) {
+    const tBtn = tEditEnd + 0.2
+    you.move(tBtn, 0.6, hs(300, 300), 0.1)
+    tPick = tBtn + 0.62
+    you.click(tPick)
+    selBtn = selBox(hs(220, 268), [128, 48], 'button')
+    bubble = node(stage, 's-bubble', hs(220, 226))
+    chatBtn = document.createElement('span')
+    chatBtn.className = 's-bubble-chat'
+    chatBtn.textContent = 'Chat'
+    bubble.append(chatBtn)
+    you.move(tBtn + 1.0, 0.4, hs(246, 240), 0.08)
+    tChat = tBtn + 1.45
+    you.click(tChat)
+    you.move(tChat + 0.2, 0.7, INPUT, -0.12)
+    you.click(tChat + 0.92)
+    tType2 = tChat + 1.0
+    you.move(tType2 + 1.3, 0.3, SEND, 0.08)
+    tSend = tType2 + 1.65
+    you.click(tSend - 0.05)
+    you.move(tSend + 0.3, 0.6, [236, 520], 0.1)
+  } else {
+    const drawn = drawSketch(tEditEnd + 0.15)
+    sketch = drawn
+    you.move(drawn.done, 0.8, INPUT, 0.12)
+    you.click(drawn.done + 0.82)
+    tType2 = drawn.done + 0.9
+    tSend = tType2 + 1.4
+    you.move(tSend + 0.2, 0.6, [250, 520], 0.1)
+  }
+  say(userMsg(SECOND, term ? undefined : '<button> in Home'), tSend)
 
   // D. The agent looks at Home and changes the button
   const tA = tSend + 0.4
@@ -589,7 +729,7 @@ export function createScene(root: HTMLElement) {
   agent.move(tA + 0.1, 0.8, hs(306, 304), 0.12)
   const tEdit = tA + 1.15
   statuses.push([tEdit, 'Editing the button'])
-  row('Looking at Home', tA, tEdit)
+  row(pick('Looking at Home', 'canvas_describe  home'), tA, tEdit)
   agent.click(tEdit + 0.1)
   const from = [0xc2, 0x41, 0x0c]
   const to = [0x1c, 0x19, 0x17]
@@ -605,8 +745,20 @@ export function createScene(root: HTMLElement) {
     else text(homeBtn.label, NEW.slice(0, Math.round(prog(s, tEdit + 0.5, 0.4) * NEW.length)))
   })
   const tToast = tEdit + 0.9
-  row('Editing the button', tEdit, tToast)
-  reply('Edited Home: the button is darker and says “Join the list”.', tToast + 0.3)
+  row(pick('Editing the button', 'canvas_apply  home · 3 operations'), tEdit, tToast)
+  reply(
+    pick(
+      'Edited Home: the button is darker and says “Join the list”.',
+      'Done: the button is darker and says “Join the list”, and your sketch is gone.',
+    ),
+    tToast + 0.3,
+  )
+  if (sketch) {
+    const { pen, notes } = sketch
+    const tClean = tEdit + 0.6
+    fx.push((s) => css(pen, 'opacity', 1 - prog(s, tClean, 0.4)))
+    for (const el of notes) fx.push((s) => css(el, 'opacity', 1 - prog(s, tClean, 0.4)))
+  }
   agent.move(tToast + 0.8, 0.8, hs(384, 302), 0.14)
   const toast = node(stage, 's-toast', hs(340, 477))
   toast.innerHTML = '<i></i>applied <b>· 9c41e0 → 3fa7d2</b>'
@@ -621,14 +773,16 @@ export function createScene(root: HTMLElement) {
 
   fx.push((s) => {
     // Your two selections and the element bar
-    css(selBtn, 'opacity', Math.min(ep(s, tPick + 0.02, 0.15), 1 - prog(s, tEdit + 0.1, 0.3)))
-    css(bubble, 'opacity', Math.min(ep(s, tPick + 0.1, 0.25), 1 - prog(s, tChat + 0.35, 0.25)))
-    css(chatBtn, 'background', s >= tChat - 0.05 ? '#3b82f6' : 'transparent')
-    css(chatBtn, 'color', s >= tChat - 0.05 ? '#fff' : '')
+    if (selBtn && bubble && chatBtn) {
+      css(selBtn, 'opacity', Math.min(ep(s, tPick + 0.02, 0.15), 1 - prog(s, tEdit + 0.1, 0.3)))
+      css(bubble, 'opacity', Math.min(ep(s, tPick + 0.1, 0.25), 1 - prog(s, tChat + 0.35, 0.25)))
+      css(chatBtn, 'background', s >= tChat - 0.05 ? '#3b82f6' : 'transparent')
+      css(chatBtn, 'color', s >= tChat - 0.05 ? '#fff' : '')
+    }
     // The composer: the first message, then the element note and the second message
     const first = s >= -PRE + 0.75 && s < tSend1
-    const second = s >= tChat + 0.1 && s < tSend
-    css(compChip, 'display', second ? '' : 'none')
+    const second = s >= (term ? tType2 - 0.1 : tChat + 0.1) && s < tSend
+    css(compChip, 'display', second && !term ? '' : 'none')
     if (first) text(compText, FIRST.slice(0, Math.round(prog(s, -PRE + 0.75, 1.2) * FIRST.length)))
     else if (second)
       text(compText, SECOND.slice(0, Math.round(prog(s, tType2, 1.2) * SECOND.length)))
@@ -646,9 +800,15 @@ export function createScene(root: HTMLElement) {
     )
     css(pillDot, 'background', busy ? '#c6f135' : '#52525b')
     css(pill, 'opacity', ep(s, 0.6, 0.3))
-    css(statusPill, 'opacity', busy ? 1 : 0)
+    css(statusPill, 'opacity', busy ? (browser ? r2(ep(s, tOpen, 0.5)) : 1) : 0)
     if (busy) text(statusText, label)
     css(glow, 'opacity', busy ? 1 : 0)
+    // The browser window opens by itself after the first canvas_create, and closes with the loop
+    if (browser) {
+      const k = ep(s, tOpen, 0.5)
+      css(browser, 'opacity', Math.min(k, 1 - prog(s, END - 1.0, 0.6)))
+      css(browser, 'transform', `scale(${r2(0.96 + 0.04 * k)})`)
+    }
   })
 
   const statusPill = node(stage, 's-status-pill', [OX + 440, 80])
@@ -658,8 +818,8 @@ export function createScene(root: HTMLElement) {
   statusStop.textContent = 'Stop'
   statusPill.append(statusDot, statusText, statusStop)
 
-  agent.show(0.15, END - 1.2)
-  you.show(-PRE + 0.1, END - 1.2)
+  agent.show(pick(0.15, tOpen + 0.45), END - 1.2)
+  you.show(pick(-PRE + 0.1, done + 0.3), END - 1.2)
 
   // Cursors and the toast keep a readable size on screen whatever the stage's scale
   let scale = 1
@@ -680,16 +840,16 @@ export function createScene(root: HTMLElement) {
   let compact = false
   const layout = () => {
     const width = root.clientWidth
-    // Narrow screens show the Studio panel only: the chat column is left out of the frame.
+    // Narrow screens show the Studio panel only: the left pane is left out of the frame.
     compact = width < 720
-    const shownW = compact ? W - CHAT_W : W
+    const shownW = compact ? W - STUDIO_X : W
     const top = root.getBoundingClientRect().top + window.scrollY
     const fit = (window.innerHeight - top - 36) / H
-    const s = compact ? width / shownW : Math.min(width / shownW, 1.1, Math.max(fit, 0.82))
+    const s = compact ? width / shownW : Math.min(width / shownW, 1.1, Math.max(fit, 0.78))
     const screen = s < 1 ? Math.max(0.8, s) : 1
     scale = screen / s
     root.style.height = `${Math.round(H * s)}px`
-    const left = compact ? -CHAT_W * s : (width - W * s) / 2
+    const left = compact ? -STUDIO_X * s : (width - W * s) / 2
     css(stage, 'transform', `translateX(${r2(left)}px) scale(${r2(s)})`)
     root.classList.toggle('is-compact', compact)
   }

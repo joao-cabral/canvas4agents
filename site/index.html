@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>canvas4agents · design with your agent on one canvas</title>
+    <title>canvas4agents · design with your agent in OpenCode</title>
     <meta
       name="description"
-      content="An open-source canvas of HTML artboards that you and your AI agent edit together. The agent works over MCP, you edit by hand, and neither overwrites the other."
+      content="An OpenCode plugin: your agent creates pages and components as artboards in a Studio panel next to the chat. You edit, comment and pick, and the agent sees every change. Open source."
     />
     <meta name="theme-color" content="#0a0a0c" />
     <link rel="canonical" href="https://canvas4agents.dev/" />
@@ -14,10 +14,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://canvas4agents.dev/" />
     <meta property="og:site_name" content="canvas4agents" />
-    <meta property="og:title" content="canvas4agents · design with your agent on one canvas" />
+    <meta property="og:title" content="canvas4agents · design with your agent in OpenCode" />
     <meta
       property="og:description"
-      content="An open-source canvas of HTML artboards that you and your AI agent edit together, over MCP. Try it in your browser."
+      content="The Studio panel for OpenCode Desktop: the agent designs on a canvas next to the chat, you edit and point at what to change, and neither overwrites the other."
     />
     <meta name="twitter:card" content="summary" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,10 +25,6 @@
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap"
-    />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&text=darker%2BJointhls%20&display=swap"
     />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -53,12 +49,12 @@
         </a>
         <nav class="nav-links" aria-label="Sections">
           <a href="#how">How it works</a>
-          <a href="#core">Core</a>
-          <a href="#studio">Studio</a>
-          <a href="#agents">Agents</a>
+          <a href="#install">Install</a>
+          <a href="#features">Features</a>
+          <a href="#open-source">Open source</a>
         </nav>
         <div class="nav-actions">
-          <a class="nav-gh" href="https://github.com/joao-cabral/canvas4agents">GitHub</a>
+          <a class="nav-gh" href="https://github.com/joao-cabral/opencode-canvas4agents">GitHub</a>
           <a class="btn btn-secondary btn-sm" href="/demo/">Live demo</a>
         </div>
       </div>
@@ -68,40 +64,39 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="container hero-copy">
           <div class="hero-title">
-            <p class="eyebrow"><span class="sq sq-agent" aria-hidden="true"></span>Open source · MIT · alpha</p>
-            <h1 id="hero-title">Design with your agent on one canvas</h1>
+            <p class="eyebrow"><span class="sq sq-agent" aria-hidden="true"></span>OpenCode plugin · early preview</p>
+            <h1 id="hero-title">Design with your agent in OpenCode</h1>
           </div>
           <div class="hero-side">
             <p class="lede">
-              Your agent creates and edits HTML artboards over MCP while you edit the same ones by
-              hand. Neither of you overwrites the other.
+              The agent creates pages and components as artboards in a Studio panel next to the
+              chat. You edit, comment and pick, and it sees every change.
             </p>
             <div class="hero-actions">
               <div class="cta-row">
-                <a class="btn btn-primary" href="/demo/">Open the live demo</a>
-                <a class="btn btn-secondary" href="https://github.com/joao-cabral/canvas4agents">
-                  <svg viewBox="0 0 16 16" aria-hidden="true" width="16" height="16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.22.48-2.69-1.07-2.69-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
-                  GitHub
-                </a>
+                <a class="btn btn-primary" href="#install">Install the plugin</a>
+                <a class="btn btn-secondary" href="/demo/">Try the live demo</a>
               </div>
               <div class="code-line" data-code>
-                <span class="prompt" aria-hidden="true">$</span>
-                <code>npx -y @canvas4agents/mcp --studio</code>
+                <code>"plugins": ["opencode-canvas4agents"]</code>
                 <button class="copy" type="button" data-copy hidden>Copy</button>
               </div>
+              <p class="req">Needs OpenCode 2.6.4+ and OpenCode Desktop</p>
             </div>
           </div>
         </div>
 
         <div class="scene-wrap">
           <div class="scene" id="scene" aria-hidden="true"></div>
-          <p class="sr-only" id="scene-text">
-            Animation: the agent's cursor builds a small design system on a Components artboard:
-            five colors, a type scale, then a Button, a Badge, an Input and a Card, each marked
-            with data-component. It creates a Home artboard and places those components on it. Your
-            cursor selects the heading and rewrites it, then circles the button with the pen and
-            writes "darker, Join the list". The agent looks at Home, changes the button's color and
-            text, removes the sketch, and the change is applied as a new version.
+          <p class="sr-only">
+            Animation of an OpenCode Desktop window with the chat on the left and the Studio panel
+            on the right. You ask: "Design a landing page for Morning Roast. Start with the
+            components." The agent's cursor builds a Components artboard (five colors, a type scale,
+            a Button, a Badge, an Input and a Card, each marked with data-component), then creates
+            a Home artboard and places those components on it. You rewrite the heading by hand,
+            select the button and press Chat, so the button is added to your message, and ask to
+            make it darker and say "Join the list". The agent looks at Home, edits the button, and
+            the change is applied.
           </p>
           <button class="scene-toggle" type="button" id="scene-toggle" hidden>Pause animation</button>
         </div>
@@ -110,96 +105,254 @@
       <section class="section" id="how" aria-labelledby="how-title">
         <div class="container">
           <p class="label"><span class="sq sq-you" aria-hidden="true"></span>How it works</p>
-          <h2 id="how-title">The agent and you edit the same artboard</h2>
+          <h2 id="how-title">Ask in the chat, shape it on the canvas</h2>
           <p class="section-lede">
-            The agent never resends a whole page. It reads an outline, changes only what you asked
-            and says which version it changed. If you got there first, nothing is lost.
+            Every page and component the agent creates becomes an artboard you can edit. You and the
+            agent work on the same artboards at the same time.
           </p>
-          <ol class="steps">
-            <li class="card step">
-              <div class="step-text">
+          <ol class="flow-steps">
+            <li class="card fstep">
+              <div class="fstep-art" aria-hidden="true">
+                <span class="art-msg">Give me two takes on a pricing card</span>
+              </div>
               <p class="step-n">01</p>
-              <h3>The agent reads</h3>
+              <h3>Ask in the chat</h3>
               <p>
-                <code>canvas_describe</code> returns a short outline of the artboard with an id for
-                each element, and the version it read. Your sketches show up there too.
+                Ask for a page, a component or variations. The Studio panel opens next to the chat
+                and the artboards land on its canvas, with a placeholder while the agent writes.
               </p>
-              </div>
-              <pre class="snippet"><code><span class="c-fn">canvas_describe</span> <span class="c-p">{ id: <span class="c-s">"home"</span> }</span>
-<span class="c-m">version: 0a91c3e2f4b7d1
-editedBy: human</span>
-
-[0] nav
-[1] section.hero
-  [1.0.0.0] h1 <span class="c-s">"Small batch coffee, roasted at dawn"</span>
-  [1.0.2] a.button <span class="c-s">"See the menu"</span>
-[2] svg sketch: 2 strokes, box 204,256 240×64</code></pre>
             </li>
-            <li class="card step">
-              <div class="step-text">
+            <li class="card fstep">
+              <div class="fstep-art art-keep" aria-hidden="true">
+                <span class="prop"><i>Proposal A</i><b>Keep this</b></span><span class="prop is-off"><i>Proposal B</i></span>
+              </div>
               <p class="step-n">02</p>
-              <h3>It changes only what you asked</h3>
+              <h3>Keep the proposal you like</h3>
               <p>
-                <code>canvas_apply</code> sends small operations with the version it read. All of
-                them land or none does, and the artboard changes as one undo step.
+                For a new screen the agent makes two proposals side by side. <em>Keep this</em>
+                deletes the other and adds a note to your message saying which one you kept. Undo brings it back.
               </p>
-              </div>
-              <pre class="snippet"><code><span class="c-fn">canvas_apply</span> <span class="c-p">{</span>
-  id: <span class="c-s">"home"</span>,
-  baseVersion: <span class="c-s">"0a91c3e2f4b7d1"</span>,
-  operations: [{
-    op: <span class="c-s">"setText"</span>, nodeId: <span class="c-s">"1.0.0.0"</span>,
-    content: <span class="c-s">"Fresh every morning"</span>
-  }]
-<span class="c-p">}</span>
-<span class="c-ok">→ { status: "ok", version: "5d02b7c19e04aa" }</span></code></pre>
             </li>
-            <li class="card step">
-              <div class="step-text">
-              <p class="step-n">03</p>
-              <h3>You keep editing, nobody overwrites</h3>
-              <p>
-                If you changed the artboard after the agent read it, the write is refused with a
-                <code>conflict</code>. Nothing is saved; the agent reads it again and reapplies
-                only its change.
-              </p>
+            <li class="card fstep">
+              <div class="fstep-art art-point" aria-hidden="true">
+                <span class="pt-el"><span class="pt-bar">Chat</span>Get started</span>
+                <span class="pt-chip">&lt;button&gt; in Pricing</span>
               </div>
-              <pre class="snippet"><code><span class="c-warn">→ { status: "conflict",
-    editedBy: "human",
-    currentVersion: "c81f4a07d2e391" }</span>
-<span class="c-m">Nothing was saved: "home" is no longer at version 0a91c3e2f4b7d1. A person edited it by hand; it is now at version c81f4a07d2e391. Read it again and apply only your change to the current HTML…</span></code></pre>
+              <p class="step-n">03</p>
+              <h3>Edit by hand, point with Chat</h3>
+              <p>
+                Select, edit text, resize, comment. Press <em>Chat</em> on an element to add it to
+                your message, or <em>Send to Agent</em> on a comment.
+              </p>
+            </li>
+            <li class="card fstep">
+              <div class="fstep-art art-conflict" aria-hidden="true">
+                <code>→ { status: "conflict",
+    editedBy: "human" }</code>
+              </div>
+              <p class="step-n">04</p>
+              <h3>The agent edits live, your edits stay</h3>
+              <p>
+                It reads the current version before every change and changes only what you asked.
+                If you edited the artboard in between, its change is refused and it reads it again.
+              </p>
             </li>
           </ol>
         </div>
       </section>
 
-      <section class="section section-canvas" id="core" aria-labelledby="core-title">
+      <section class="section section-canvas" id="install" aria-labelledby="install-title">
         <div class="container split">
           <div>
-            <p class="label"><span class="sq sq-you" aria-hidden="true"></span>The core · canvas4agents</p>
-            <h2 id="core-title">Put the canvas in your own app</h2>
+            <p class="label"><span class="sq sq-agent" aria-hidden="true"></span>Install</p>
+            <h2 id="install-title">Three steps, one line of config</h2>
             <p class="section-lede">
-              For developers who want the same editor, with their agent, inside their product.
+              <span class="tag">Early preview</span> The Studio panel uses OpenCode Desktop's
+              experimental GUI plugin API.
+            </p>
+            <ul class="reqs">
+              <li>OpenCode 2.6.4 or newer</li>
+              <li>OpenCode Desktop, for the Studio panel</li>
+            </ul>
+            <p class="note">
+              If the package is not on npm yet when you read this, follow the install notes in the
+              <a href="https://github.com/joao-cabral/opencode-canvas4agents">plugin's repository</a>.
+            </p>
+          </div>
+          <ol class="install-steps">
+            <li>
+              <span class="istep-n" aria-hidden="true">1</span>
+              <div>
+                <h3>Add the plugin to your global config</h3>
+                <p>
+                  In <code>~/.config/opencode/opencode.json</code> (or <code>.jsonc</code>).
+                  OpenCode Desktop loads plugin panels only from the global config.
+                </p>
+                <figure class="code-card" data-code>
+                  <figcaption>
+                    <span>opencode.json</span>
+                    <button class="copy" type="button" data-copy hidden>Copy</button>
+                  </figcaption>
+                  <pre><code>{
+  "plugins": ["opencode-canvas4agents"]
+}</code></pre>
+                </figure>
+              </div>
+            </li>
+            <li>
+              <span class="istep-n" aria-hidden="true">2</span>
+              <div>
+                <h3>Enable it in OpenCode Desktop</h3>
+                <p>
+                  OpenCode Desktop asks you to enable the plugin and lists what it needs: embedded
+                  web views for the Studio and calls to its own server part. It asks no write access
+                  to the server.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="istep-n" aria-hidden="true">3</span>
+              <div>
+                <h3>Ask for a design</h3>
+                <p>
+                  Try “design a pricing page”. The Studio panel opens on the project's canvas, and
+                  the command <em>canvas4agents: Open studio</em> opens it at any time. The canvas
+                  is saved in <code>.opencode/designs/</code>, as plain HTML files.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="container">
+          <p class="label"><span class="sq sq-you" aria-hidden="true"></span>Features</p>
+          <h2 id="features-title">What the Studio panel does</h2>
+          <ul class="tiles">
+            <li class="card tile">
+              <div class="tile-art art-files" aria-hidden="true">
+                <span class="file is-on">Landing</span><span class="file">Dashboard</span><span class="file">Components</span>
+              </div>
+              <h3>Canvas files</h3>
+              <p>Landing, Dashboard, Onboarding: each file has its own artboards and comments. The agent works in the one you have open.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-keep" aria-hidden="true">
+                <span class="prop"><i>Proposal A</i><b>Keep this</b></span><span class="prop is-off"><i>Proposal B</i></span>
+              </div>
+              <h3>Proposals</h3>
+              <p>Two takes on every new screen, side by side. Keep one and the agent continues from it. Set it to one if you prefer.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-comment" aria-hidden="true">
+                <span class="pin">1</span><span class="bubble">Shorter headline?</span>
+              </div>
+              <h3>Comments</h3>
+              <p>Pin comments to elements. <em>Send to Agent</em> adds one to your message, and the agent replies on it.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-comp" aria-hidden="true">
+                <code>data-component="Button"</code><span class="mini-btn">Get updates</span>
+              </div>
+              <h3>Your components</h3>
+              <p>A Components file built from your code. The agent reuses those components, and is warned when it does not.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-draft" aria-hidden="true">
+                <span class="wire"><i></i><i></i><i></i></span><span class="sticky">Make it calmer</span>
+              </div>
+              <h3>Draft with components</h3>
+              <p>Sketch a page from the Insert panel: blocks, fields, shapes and sticky notes. The agent reads it as a wireframe and the notes as instructions.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-brief" aria-hidden="true">
+                <span class="doc">DESIGN.md</span><span class="menu">Polish · Critique · Audit</span>
+              </div>
+              <h3>Your design brief</h3>
+              <p>The agent follows DESIGN.md and PRODUCT.md. A Design menu asks it for a Polish or Critique pass; with Impeccable, a check runs after every write.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-presence" aria-hidden="true">
+                <span class="presence"><i></i>Creating Pricing<b>Stop</b></span>
+              </div>
+              <h3>See the agent work</h3>
+              <p>Its cursor goes to what each tool call works on, a pill says what it is doing, and Stop ends its turn.</p>
+            </li>
+            <li class="card tile">
+              <div class="tile-art art-select" aria-hidden="true">
+                <span class="selbox">Headline</span>
+              </div>
+              <h3>Edit by hand</h3>
+              <p>Select, edit text, resize, properties and layers, a color picker with the page's colors, undo, preview and export.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band" id="other-clients" aria-labelledby="other-title">
+        <div class="container band-inner">
+          <div>
+            <h2 id="other-title" class="band-title">Not on OpenCode?</h2>
+            <p>
+              The same canvas works with any MCP client through <code>@canvas4agents/mcp</code>, and
+              the live demo connects to it too.
+            </p>
+            <ul class="pills" aria-label="MCP clients">
+              <li>Claude Code</li>
+              <li>Claude Desktop</li>
+              <li>Codex</li>
+              <li>Cursor</li>
+              <li>VS Code</li>
+              <li>Gemini CLI</li>
+              <li>Windsurf</li>
+              <li>ChatGPT</li>
+            </ul>
+          </div>
+          <div class="band-side">
+            <div class="code-line" data-code>
+              <span class="prompt" aria-hidden="true">$</span>
+              <code>npx -y @canvas4agents/mcp --studio</code>
+              <button class="copy" type="button" data-copy hidden>Copy</button>
+            </div>
+            <p class="note">
+              <a href="https://github.com/joao-cabral/canvas4agents#agents-mcp">Setup for each client</a>
+              · <a href="/demo/">Try the live demo</a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-canvas" id="open-source" aria-labelledby="os-title">
+        <div class="container split">
+          <div>
+            <p class="label"><span class="sq sq-you" aria-hidden="true"></span>Open source · MIT</p>
+            <h2 id="os-title">Built on canvas4agents</h2>
+            <p class="section-lede">
+              The plugin is built on canvas4agents, an open-source canvas you can put in your own
+              app, with your own agent.
             </p>
             <ul class="features">
               <li>
-                <strong>Sandboxed artboards.</strong> Every artboard runs in an isolated iframe with
-                an opaque origin, so AI-written HTML stays away from your app.
+                <strong>Sandboxed artboards.</strong> Every artboard runs in an isolated iframe, so
+                AI-written HTML stays away from your app.
               </li>
               <li>
-                <strong>A full editor in React.</strong> Pan, zoom, selection, an inspector, layers,
-                comments, a pen to sketch and a preview mode, from <code>canvas4agents/react</code>.
-              </li>
-              <li>
-                <!-- TODO(benchmark): add the measured number here once the memory benchmark is done. Do not ship a guess. -->
-                <strong>Fast with many artboards.</strong> Artboards out of view sleep as stills.
+                <strong>A React editor.</strong> Pan, zoom, selection, inspector, layers, comments
+                and preview, from <code>canvas4agents/react</code>.
               </li>
               <li>
                 <strong>One agent contract.</strong> List, read, describe and apply with versions,
-                over a JS API, MCP or HTTP. It runs in Node, browsers and Workers.
+                over a JS API, MCP or HTTP.
               </li>
               <li>
-                <strong>No server dependencies</strong> in the core package.
+                <strong>Light with many artboards.</strong> Artboards out of view sleep as stills.
+                24 artboards zoomed out take 191 MB instead of 455 MB in Chrome (−58%).
+                (<a href="https://github.com/joao-cabral/canvas4agents/blob/main/bench/README.md">benchmark</a>)
+              </li>
+              <li>
+                <strong>The rest as packages.</strong> The Studio, the MCP server and a workspace on
+                disk: <code>@canvas4agents/studio</code>, <code>/mcp</code>, <code>/workspace</code>.
               </li>
             </ul>
             <div class="code-line" data-code>
@@ -207,11 +360,14 @@ editedBy: human</span>
               <code>npm install canvas4agents</code>
               <button class="copy" type="button" data-copy hidden>Copy</button>
             </div>
+            <p class="links">
+              <a class="link" href="https://github.com/joao-cabral/canvas4agents">canvas4agents on GitHub <span aria-hidden="true">→</span></a>
+              <a class="link" href="https://www.npmjs.com/package/canvas4agents">npm <span aria-hidden="true">→</span></a>
+            </p>
           </div>
-          <div class="stack">
-            <figure class="code-card">
-              <figcaption><span>Editor.tsx</span><span class="dim">canvas4agents/react</span></figcaption>
-              <pre><code><span class="c-k">import</span> {
+          <figure class="code-card">
+            <figcaption><span>Editor.tsx</span><span class="dim">canvas4agents/react</span></figcaption>
+            <pre><code><span class="c-k">import</span> {
   ArtboardCanvas,
   createCanvasCopy,
   useCanvasEditor,
@@ -231,149 +387,18 @@ editedBy: human</span>
   })
   <span class="c-k">return</span> &lt;<span class="c-fn">ArtboardCanvas</span> editor={editor} canvasId=<span class="c-s">"my-project"</span> /&gt;
 }</code></pre>
-            </figure>
-            <figure class="code-card">
-              <figcaption><span>agent.ts</span><span class="dim">canvas4agents/agent</span></figcaption>
-              <pre><code><span class="c-k">import</span> { apply, createMemoryStore, describe, read }
-  <span class="c-k">from</span> <span class="c-s">'canvas4agents/agent'</span>
-
-<span class="c-k">const</span> store = <span class="c-fn">createMemoryStore</span>([{ id: <span class="c-s">'home'</span>, html }])
-<span class="c-k">const</span> doc = <span class="c-k">await</span> <span class="c-fn">read</span>(store, <span class="c-s">'home'</span>)
-<span class="c-k">if</span> (!doc.ok) <span class="c-k">throw new</span> <span class="c-fn">Error</span>(doc.message)
-console.<span class="c-fn">log</span>(<span class="c-fn">describe</span>(doc.html).text) <span class="c-m">// [1.0.0] h1 "Small batch coffee"</span>
-<span class="c-k">await</span> <span class="c-fn">apply</span>(
-  store,
-  <span class="c-s">'home'</span>,
-  [{ op: <span class="c-s">'setText'</span>, selector: <span class="c-s">'h1'</span>, content: <span class="c-s">'New'</span> }],
-  { baseVersion: doc.version },
-)
-<span class="c-m">// → { status: 'ok', version }
-//   | { status: 'conflict', currentVersion, editedBy }</span></code></pre>
-            </figure>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="studio" aria-labelledby="studio-title">
-        <div class="container">
-          <p class="label"><span class="sq sq-you" aria-hidden="true"></span>The Studio · @canvas4agents/studio</p>
-          <h2 id="studio-title">A whole editor for a project's canvas</h2>
-          <p class="section-lede">
-            The Studio opens a project's canvas files on your machine. The agent works in them over
-            MCP; you see its cursor, its drafts and every change as it lands.
-          </p>
-          <ul class="tiles">
-            <li class="card tile">
-              <div class="tile-art art-files" aria-hidden="true">
-                <span class="file is-on">Landing</span><span class="file">Dashboard</span><span class="file">Components</span>
-              </div>
-              <h3>Files</h3>
-              <p>Canvas files such as Landing, Dashboard or Onboarding, each with its own artboards and comments, kept on disk.</p>
-            </li>
-            <li class="card tile">
-              <div class="tile-art art-keep" aria-hidden="true">
-                <span class="prop"><i>Proposal A</i><b>Keep this</b></span><span class="prop is-off"><i>Proposal B</i></span>
-              </div>
-              <h3>Proposals</h3>
-              <p>For a new screen the agent makes variations side by side. <em>Keep this</em> removes the others, and Undo brings them back.</p>
-            </li>
-            <li class="card tile">
-              <div class="tile-art art-comment" aria-hidden="true">
-                <span class="pin">1</span><span class="bubble">Shorter headline?</span>
-              </div>
-              <h3>Comments</h3>
-              <p>Pin comments to elements. The agent lists them with <code>canvas_comments</code> and replies when it is done.</p>
-            </li>
-            <li class="card tile">
-              <div class="tile-art art-comp" aria-hidden="true">
-                <code>data-component="Button"</code><span class="mini-btn">Get updates</span>
-              </div>
-              <h3>Components</h3>
-              <p>Elements marked <code>data-component</code> on the Components file are your library. The agent reuses them, and is warned when it does not.</p>
-            </li>
-            <li class="card tile">
-              <div class="tile-art art-sketch" aria-hidden="true">
-                <svg viewBox="0 0 160 56" aria-hidden="true"><rect x="44" y="18" width="72" height="22" rx="5" fill="#27272a" /><path d="M30 30c2-14 40-20 72-18s36 12 30 22-40 14-70 11-34-8-32-15" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" /></svg>
-              </div>
-              <h3>Sketch</h3>
-              <p>Draw on an artboard with the pen (P). The sketch is saved in the artboard, so the agent reads it as instructions.</p>
-            </li>
-          </ul>
-          <div class="code-line code-line-wide" data-code>
-            <span class="prompt" aria-hidden="true">$</span>
-            <code>claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio</code>
-            <button class="copy" type="button" data-copy hidden>Copy</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="section section-canvas" id="agents" aria-labelledby="agents-title">
-        <div class="container split">
-          <div>
-            <p class="label"><span class="sq sq-agent" aria-hidden="true"></span>Agents everywhere · @canvas4agents/mcp</p>
-            <h2 id="agents-title">Works with any MCP client</h2>
-            <p class="section-lede">
-              One MCP server gives your agent the <code>canvas_*</code> tools. With
-              <code>--live</code> it edits the artboards open in a browser editor, the online demo
-              included.
-            </p>
-            <ul class="pills" aria-label="MCP clients">
-              <li>Claude Code</li>
-              <li>Claude Desktop</li>
-              <li>OpenCode</li>
-              <li>Codex</li>
-              <li>Cursor</li>
-              <li>VS Code</li>
-              <li>Gemini CLI</li>
-              <li>Windsurf</li>
-              <li>ChatGPT</li>
-            </ul>
-            <p class="note">ChatGPT reaches only servers on the internet, so it connects through a tunnel.</p>
-          </div>
-          <div class="stack">
-            <figure class="code-card">
-              <figcaption><span>Claude Code</span><span class="dim">terminal</span></figcaption>
-              <pre><code><span class="c-m"># Artboards open in the browser editor</span>
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
-
-<span class="c-m"># A project's canvas files, with the Studio app</span>
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio</code></pre>
-            </figure>
-            <figure class="code-card">
-              <figcaption><span>Cursor and other clients</span><span class="dim">mcp.json</span></figcaption>
-              <pre><code>{
-  <span class="c-s">"mcpServers"</span>: {
-    <span class="c-s">"canvas4agents"</span>: {
-      <span class="c-s">"command"</span>: <span class="c-s">"npx"</span>,
-      <span class="c-s">"args"</span>: [<span class="c-s">"-y"</span>, <span class="c-s">"@canvas4agents/mcp"</span>, <span class="c-s">"--live"</span>]
-    }
-  }
-}</code></pre>
-            </figure>
-            <article class="card plugin">
-              <div class="plugin-head">
-                <h3>The Studio inside OpenCode Desktop</h3>
-                <span class="tag">Early preview</span>
-              </div>
-              <p>
-                <code>opencode-canvas4agents</code> opens the Studio as a panel next to the chat.
-                Select an element and press Chat to add it to your message; the agent's cursor
-                glides to what each tool call works on.
-              </p>
-              <a class="link" href="https://github.com/joao-cabral/opencode-canvas4agents">See the plugin on GitHub <span aria-hidden="true">→</span></a>
-            </article>
-          </div>
+          </figure>
         </div>
       </section>
 
       <section class="closing" aria-labelledby="closing-title">
         <div class="container closing-inner">
-          <h2 id="closing-title">Try it in your browser, no install</h2>
-          <p>
-            The demo is the Studio on a project kept in the page. Edit by hand, or connect your own
-            agent.
-          </p>
-          <a class="btn btn-primary" href="/demo/">Open the live demo</a>
+          <h2 id="closing-title">Design with your agent in OpenCode</h2>
+          <p>Install the plugin, or try the Studio in your browser first, no install.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#install">Install the plugin</a>
+            <a class="btn btn-secondary" href="/demo/">Try the live demo</a>
+          </div>
         </div>
       </section>
     </main>
@@ -390,7 +415,8 @@ claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio</code></pre>
         </a>
         <nav class="footer-links" aria-label="Project">
           <a href="/demo/">Live demo</a>
-          <a href="https://github.com/joao-cabral/canvas4agents">GitHub</a>
+          <a href="https://github.com/joao-cabral/opencode-canvas4agents">Plugin on GitHub</a>
+          <a href="https://github.com/joao-cabral/canvas4agents">Core on GitHub</a>
           <a href="https://www.npmjs.com/package/canvas4agents">npm</a>
           <a href="https://github.com/joao-cabral/canvas4agents/blob/main/LICENSE">MIT License</a>
         </nav>

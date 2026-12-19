@@ -2,6 +2,11 @@
 
 The sandboxed canvas where AI agents and humans edit HTML together.
 
+> **Looking for the app?** [opencode-canvas4agents](https://github.com/joao-cabral/opencode-canvas4agents)
+> puts the Studio next to the chat in OpenCode Desktop: the agent designs pages and components on a
+> canvas, you edit, comment and pick. This repository is its open-source foundation, for
+> developers who want the canvas in their own app or agent. See [canvas4agents.dev](https://canvas4agents.dev/).
+
 **Status: alpha.** The framework-free core (bridge, protocol, channel, history, resize helpers)
 and the React components (`canvas4agents/react`) are here. So are the agent contract
 (`canvas4agents/agent`) and an MCP server (`@canvas4agents/mcp`). APIs may change before 1.0.

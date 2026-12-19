@@ -51,7 +51,7 @@ const doc = (id: string, title: string, collection?: string): LiveDocument => ({
 })
 
 /** A browser tab with the editor: its documents, the writes and captures it got. */
-function tab(target: LiveHub, documents: LiveDocument[], shown?: string) {
+function tab(target: LiveHub, documents: LiveDocument[], shown?: string, project?: string) {
   const state = {
     documents: new Map(documents.map((entry) => [`${entry.collection ?? ''}/${entry.id}`, entry])),
     writes: [] as string[],
@@ -65,8 +65,10 @@ function tab(target: LiveHub, documents: LiveDocument[], shown?: string) {
     onError: (message) => state.errors.push(message),
     source: {
       ...(shown ? { shown: () => shown } : {}),
+      ...(project ? { project: () => project } : {}),
       documents: () => [...state.documents.values()],
       write: async (id, html, baseVersion, options) => {
+        if (options?.project && project && options.project !== project) return { ok: false }
         const key = `${options?.collection ?? ''}/${id}`
         const current = state.documents.get(key)
         if (!current) return { ok: false }
@@ -85,6 +87,55 @@ function tab(target: LiveHub, documents: LiveDocument[], shown?: string) {
   cleanups.push(() => session.close())
   return { session, state }
 }
+
+describe('live hub with several projects', () => {
+  // A host serves several projects with one hub, and each project has its "main" file: a tab on
+  // one project must never be taken for another's.
+  it('tells the projects apart by the project the editors report', async () => {
+    const live = await hub()
+    const one = tab(live, [doc('home', 'One', 'main')], 'main', 'p1')
+    await waitFor(() => live.editors === 1)
+    const two = tab(live, [doc('home', 'Two', 'main')], 'main', 'p2')
+    await waitFor(() => live.editors === 2)
+    two.session.focus()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    const p1 = live.forProject('p1')
+    const p3 = live.forProject('p3')
+    expect(p1.shown).toBe('main')
+    expect(p3.shown).toBeUndefined()
+    expect(await p3.collection('main')).toBeUndefined()
+
+    const main = await p1.collection('main')
+    if (!main) throw new Error('no collection')
+    const current = await read(main, 'home')
+    if (!current.ok) throw new Error(current.message)
+    expect(current.html).toContain('One')
+    const result = await apply(
+      main,
+      'home',
+      [{ op: 'setText', selector: '#title', content: 'Agent' }],
+      { baseVersion: current.version },
+    )
+    expect(result).toMatchObject({ status: 'ok' })
+    expect(one.state.writes).toEqual(['main/home'])
+    expect(two.state.writes).toEqual([])
+    expect(two.state.documents.get('main/home')?.html).toBe(page('Two'))
+
+    await live.forProject('p2').capture('main:home')
+    expect(two.state.captures).toEqual(['main/home'])
+    expect(one.state.captures).toEqual([])
+  })
+
+  it('keeps the old matching for editors that report no project', async () => {
+    const live = await hub()
+    tab(live, [doc('home', 'Plain', 'main')], 'main')
+    await waitFor(() => live.editors === 1)
+    const scoped = live.forProject('p1')
+    expect(scoped.shown).toBe('main')
+    expect((await scoped.list()).map((entry) => entry.id)).toEqual(['main:home'])
+  })
+})
 
 describe('live hub with several editors', () => {
   it('keeps every tab, sends requests to the one used last and keeps the others alike', async () => {

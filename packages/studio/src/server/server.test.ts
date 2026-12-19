@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Workspace } from '@canvas4agents/workspace'
-import { ActivityHub } from 'canvas4agents/agent'
+import { ActivityHub, DesignFindings } from 'canvas4agents/agent'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type StudioServer, startStudioServer, studioUrl } from './index.js'
 
@@ -17,6 +17,7 @@ let app: string
 let studio: StudioServer
 let workspace: Workspace
 const messages: Record<string, unknown>[] = []
+const findings = new DesignFindings()
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'c4a-studio-'))
@@ -40,6 +41,7 @@ beforeEach(async () => {
     appRoot: app,
     activity: new ActivityHub(),
     hubPort: () => 4747,
+    designFindings: findings,
     onMessage: (message) => messages.push(message),
   })
 })
@@ -58,14 +60,14 @@ const call = (route: string, init: RequestInit = {}) =>
 async function shown() {
   const state = (await (await call('/api/state')).json()) as {
     hubPort: number
-    canvases: {
+    projects: {
       key: string
       file: { key: string; slug: string }
       files: { slug: string; count: number }[]
       artboards: { id: string; group?: string; version: string }[]
     }[]
   }
-  const project = state.canvases[0]
+  const project = state.projects[0]
   if (!project) throw new Error('no project')
   return { state, project, file: project.file.key }
 }
@@ -79,6 +81,24 @@ describe('Studio server', () => {
     expect(studioUrl(studio.url, project.key, 'main')).toBe(
       `${studio.url}?canvas=${project.key}&file=main`,
     )
+  })
+
+  it('answers the projects with the latest design findings of the shown file', async () => {
+    const { project } = await shown()
+    expect('findings' in project).toBe(false)
+    findings.set(
+      project.key,
+      'main',
+      ['home'],
+      [{ file: 'main', artboard: 'home', rule: 'tiny-text', severity: 'error', message: 'Small' }],
+    )
+    const state = (await (await call(`/api/state?project=${project.key}&file=main`)).json()) as {
+      projects: { key: string; findings?: Record<string, unknown[]> }[]
+    }
+    expect(state.projects[0]?.findings).toEqual({
+      home: [expect.objectContaining({ rule: 'tiny-text', message: 'Small' })],
+    })
+    findings.set(project.key, 'main', ['home'], [])
   })
 
   it('saves at a version, refuses an unseen change, and accepts one the page saw', async () => {

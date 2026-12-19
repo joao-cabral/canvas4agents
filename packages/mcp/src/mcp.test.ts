@@ -114,6 +114,29 @@ async function connectedMcp(options: Parameters<typeof createCanvasMcpServer>[0]
 }
 
 describe('MCP server', () => {
+  it('serves the design skill as a prompt, unless turned off', async () => {
+    const { client } = await connectedMcp({ store: createDirectoryStore(await tempDir()) })
+    const { prompts } = await client.listPrompts()
+    expect(prompts).toEqual([
+      expect.objectContaining({
+        name: 'canvas4agents-design',
+        description: expect.stringContaining('canvas4agents canvas'),
+      }),
+    ])
+    const prompt = await client.getPrompt({ name: 'canvas4agents-design' })
+    const text = (prompt.messages[0]?.content as { text?: string } | undefined)?.text ?? ''
+    expect(text).toContain('# Designing on the canvas4agents canvas')
+    expect(text).toContain('# Adapter: canvas4agents')
+    expect(text).not.toContain('name: canvas4agents-design')
+    await expect(client.getPrompt({ name: 'other' })).rejects.toThrow()
+
+    const plain = await connectedMcp({
+      store: createDirectoryStore(await tempDir()),
+      skillPrompt: false,
+    })
+    await expect(plain.client.listPrompts()).rejects.toThrow()
+  })
+
   it('lists, describes, applies and reports conflicts over a folder', async () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'a.html'), page('Hello'))
@@ -122,12 +145,16 @@ describe('MCP server', () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
     expect(tools).toEqual([
       'canvas_apply',
+      'canvas_capture',
       'canvas_comments',
       'canvas_components',
       'canvas_describe',
       'canvas_list',
       'canvas_read',
+      'canvas_reply_comment',
     ])
+    const capture = await call('canvas_capture', { id: 'a.html' })
+    expect(capture.isError).toBe(true)
 
     const { files } = await callJson('canvas_list')
     const documents = files[0].artboards

@@ -9,5 +9,20 @@ export {
   type DirectoryStore,
   type DirectoryStoreOptions,
 } from './directory-store.js'
-export { type LiveHub, type LiveHubOptions, startLiveHub } from './live-hub.js'
+export {
+  type LiveEditorsView,
+  type LiveHub,
+  type LiveHubOptions,
+  startLiveHub,
+} from './live-hub.js'
 export { type CanvasMcpOptions, createCanvasMcpServer, projectOf } from './server.js'
+export {
+  type InstallSkillResult,
+  installSkill,
+  SKILL_DIR,
+  SKILL_NAME,
+  type SkillAgent,
+  skillDescription,
+  skillsFolder,
+  skillText,
+} from './skill.js'

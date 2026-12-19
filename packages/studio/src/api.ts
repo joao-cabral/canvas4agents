@@ -2,7 +2,7 @@
 // versions, comments, "Keep this", components and the agent's activity. The Studio server
 // (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
 // (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
-import type { ActivityState } from 'canvas4agents/agent'
+import type { ActivityState, DesignFinding } from 'canvas4agents/agent'
 
 /** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
 export type StudioArtboard = {
@@ -33,6 +33,11 @@ export type StudioProject = {
   file: StudioFile
   files: (StudioFile & { count: number })[]
   artboards: StudioArtboard[]
+  /**
+   * The latest design-check findings of the shown file's artboards, by artboard id (artboards
+   * without findings left out). The Studio shows them on each artboard's header.
+   */
+  findings?: Record<string, DesignFinding[]>
 }
 
 export type StudioState = {
@@ -66,7 +71,10 @@ export type StudioComponent = {
  * unless the name says slug. Methods reject with an `Error` whose message the Studio shows.
  */
 export interface StudioApi {
-  /** The projects; `project` and `file` (a slug) pick the one shown and its file. */
+  /**
+   * The projects; `project` (a key) and `file` (a slug) pick the one shown and its file. Over HTTP:
+   * `GET /api/state?project=<key>&file=<slug>` answers `{ hubPort, hubError, projects }`.
+   */
   state(project?: string | null, file?: string | null): Promise<StudioState>
 
   createFile(project: string, input: { name?: string; from?: string }): Promise<StudioFile>
@@ -135,6 +143,20 @@ export type StudioOutMessage =
   | { type: 'typing'; on: boolean }
   | { type: 'activity' }
   | { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice'; [key: string]: unknown }
+  /**
+   * The person asks the agent for a design pass on an artboard (`command`, such as "polish"), or
+   * to fix its design-check findings (`command: 'fix'`, with them).
+   */
+  | {
+      type: 'design'
+      command: string
+      project: string
+      file: string
+      /** Qualified as the tools take it (`<file>:<id>`). */
+      artboard: string
+      name: string
+      findings?: DesignFinding[]
+    }
 
 export type StudioInMessage =
   | { type: 'canvas'; project: string; file?: string }

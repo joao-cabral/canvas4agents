@@ -1,4 +1,9 @@
-import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
+import {
+  type ActivityState,
+  type ContextItem,
+  type DesignFinding,
+  EMPTY_ACTIVITY,
+} from 'canvas4agents/agent'
 import {
   AgentPresenceLayer,
   type AgentSession,
@@ -55,6 +60,12 @@ import {
   type Switchers,
 } from './chrome.js'
 import {
+  DESIGN_COMMANDS,
+  DesignFindingsButton,
+  DesignMenu,
+  type StudioDesignCommand,
+} from './design.js'
+import {
   elementItem,
   isTextField,
   type NotePlace,
@@ -77,8 +88,13 @@ export type StudioAppProps = {
   locale?: CanvasLocale
   /** The agent's name on the canvas. Default "Agent". */
   agentName?: string
-  /** More header actions per artboard (after the host's own), such as design checks. */
+  /** More header actions per artboard, before the Studio's own. */
   renderArtboardActions?: (file: StudioFile, artboardId: string) => ReactNode
+  /**
+   * The Design menu's passes (sent to the host as a `design` message). Default
+   * {@link DESIGN_COMMANDS}; `[]` hides the menu. Without a host there is no menu.
+   */
+  designCommands?: readonly StudioDesignCommand[]
   /** The live agent session's URL. Default: the hub of the state (`ws://127.0.0.1:<hubPort>`). */
   liveUrl?: string
   /** How often the state is read, in ms. Default 1000. */
@@ -315,6 +331,7 @@ function StudioCanvas({
   locale = 'en',
   agentName = 'Agent',
   renderArtboardActions,
+  designCommands = DESIGN_COMMANDS,
   liveUrl,
   canvasHost,
   onViewChange,
@@ -451,6 +468,7 @@ function StudioCanvas({
     editor,
     comments,
     collection: file.slug,
+    project: project.key,
     enabled: Boolean(url),
     ...(url ? { url } : {}),
   })
@@ -667,31 +685,64 @@ function StudioCanvas({
     )
   }
 
-  const artboardActions = (id: string) => (
-    <>
-      {renderArtboardActions?.(file, id)}
-      <KeepProposalButton artboardId={id} editor={editor} state={keep} />
-      {host ? (
+  const askDesign = (id: string, command: string, findings?: DesignFinding[]) => {
+    const place = placeOf(id)
+    void tell(
+      {
+        type: 'design',
+        command,
+        project: project.key,
+        file: file.name,
+        artboard: place.artboard,
+        name: place.name,
+        ...(findings ? { findings } : {}),
+      },
+      command === 'fix'
+        ? `Asked the agent to fix ${place.name}`
+        : `Asked for ${command} on ${place.name}`,
+    )
+  }
+
+  const artboardActions = (id: string) => {
+    const findings = project.findings?.[id]
+    return (
+      <>
+        {renderArtboardActions?.(file, id)}
+        {findings?.length ? (
+          <DesignFindingsButton
+            findings={findings}
+            onFocus={(finding) => {
+              if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
+            }}
+            {...(host ? { onFix: () => askDesign(id, 'fix', findings) } : {})}
+          />
+        ) : null}
+        {host && designCommands.length ? (
+          <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
+        ) : null}
+        <KeepProposalButton artboardId={id} editor={editor} state={keep} />
+        {host ? (
+          <button
+            className="c4a-studio-action"
+            onClick={() => sendArtboard(id)}
+            title="Add this artboard to your message"
+            type="button"
+          >
+            Chat
+          </button>
+        ) : null}
         <button
           className="c4a-studio-action"
-          onClick={() => sendArtboard(id)}
-          title="Add this artboard to your message"
+          data-danger={deleting === id || undefined}
+          onClick={() => remove(id)}
+          title="Delete this artboard"
           type="button"
         >
-          Chat
+          {deleting === id ? 'Delete?' : 'Delete'}
         </button>
-      ) : null}
-      <button
-        className="c4a-studio-action"
-        data-danger={deleting === id || undefined}
-        onClick={() => remove(id)}
-        title="Delete this artboard"
-        type="button"
-      >
-        {deleting === id ? 'Delete?' : 'Delete'}
-      </button>
-    </>
-  )
+      </>
+    )
+  }
 
   const bubbleActions = host
     ? () => (

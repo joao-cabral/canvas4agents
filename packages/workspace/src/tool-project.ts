@@ -16,7 +16,8 @@ export type ToolProjectOptions = {
 /**
  * A project on disk as the canvas tools' {@link ToolProject} (`createCanvasTools` in
  * `canvas4agents/agent`): files, artboards in their order, new artboards and files, comments.
- * Writes that reach a live editor are saved to the files too.
+ * Writes that reach a live editor are saved to the files too. Its `key` is the project's, so live
+ * editors that show several projects (the Studio) are matched on the project as well as the file.
  */
 export function toolProject(project: Project, options: ToolProjectOptions = {}): ToolProject {
   const cache = new WeakMap<CanvasFile, ToolFile>()
@@ -51,6 +52,7 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
           await file.write(id, html, { editedBy: 'agent' })
         },
         comments: () => file.liveComments(),
+        replyComment: (commentId, body) => file.replyComment(commentId, body),
       }
       cache.set(file, tool)
     }
@@ -64,6 +66,7 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         ? () => findDesignContext(project.directory)
         : undefined
   return {
+    key: project.key,
     files: async () => {
       await project.sync()
       return project.files().map(wrap)

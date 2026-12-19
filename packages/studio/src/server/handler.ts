@@ -16,6 +16,7 @@ import { DEFAULT_MAX_INSERT_HTML } from 'canvas4agents'
 import {
   type ActivityHub,
   artboardStyles,
+  type DesignFindings,
   type DraftTracker,
   readComponents,
 } from 'canvas4agents/agent'
@@ -40,6 +41,11 @@ export type StudioHandlerOptions = {
   activity?: ActivityHub
   /** Artboards being written, sent with the activity. */
   drafts?: DraftTracker
+  /**
+   * The latest design-check findings (the canvas tools' `designFindings`): the state gives the
+   * shown file's, and the Studio shows them on the artboards.
+   */
+  designFindings?: DesignFindings
   /** A message from the page for the host (`POST /api/message`, a JSON object). */
   onMessage?: (message: Record<string, unknown>) => void
   /**
@@ -94,7 +100,11 @@ export function createStudioHandler(
         return json(
           res,
           200,
-          await state(options, url.searchParams.get('canvas'), url.searchParams.get('file')),
+          await state(
+            options,
+            url.searchParams.get('project') ?? url.searchParams.get('canvas'),
+            url.searchParams.get('file'),
+          ),
         )
       }
       if (route === '/api/message' && req.method === 'POST') {
@@ -201,6 +211,7 @@ async function state(
           return { ...fileView(entry), count: entry.list().length }
         }),
       )
+      const findings = options.designFindings?.of(project.key, file.slug) ?? {}
       return {
         key: project.key,
         name: project.name,
@@ -208,13 +219,14 @@ async function state(
         file: fileView(file),
         files,
         artboards: await file.state(),
+        ...(Object.keys(findings).length ? { findings } : {}),
       }
     }),
   )
   return {
     hubPort: options.hubPort?.() ?? null,
     hubError: options.hubError?.() ?? null,
-    canvases: listed.filter(
+    projects: listed.filter(
       (project) => project.files.some((file) => file.count > 0) || project.key === shown,
     ),
   }

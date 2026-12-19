@@ -313,3 +313,107 @@
   background: var(--c4a-surface);
   color: var(--c4a-fg);
 }
+
+/* Design: the findings badge and list, and the Design menu (ui/design.tsx). */
+.c4a-studio-findings {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: color-mix(in srgb, var(--c4a-studio-finding) 55%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.c4a-studio-findings,
+.c4a-studio-finding {
+  --c4a-studio-finding: #d97706;
+}
+.c4a-studio-findings[data-severity="error"],
+.c4a-studio-finding[data-severity="error"] {
+  --c4a-studio-finding: var(--c4a-danger);
+}
+.c4a-studio-findings[data-severity="info"],
+.c4a-studio-finding[data-severity="info"] {
+  --c4a-studio-finding: var(--c4a-fg-muted);
+}
+.c4a-studio-findings-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c4a-studio-finding);
+}
+.c4a-studio-findings-list {
+  width: 320px;
+  max-height: 360px;
+  overflow: auto;
+}
+.c4a-studio-findings-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.c4a-studio-findings-title {
+  margin: 0;
+  padding: 4px 8px 6px;
+  color: var(--c4a-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.c4a-studio-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px 6px 10px;
+  border: 0;
+  border-left: 2px solid var(--c4a-studio-finding);
+  border-radius: 0;
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.c4a-studio-finding:hover:not(:disabled) {
+  background: var(--c4a-hover);
+}
+.c4a-studio-finding:disabled {
+  cursor: default;
+}
+.c4a-studio-finding-rule {
+  color: var(--c4a-fg-muted);
+  font-size: 11px;
+}
+.c4a-studio-findings-fix {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius-sm);
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.c4a-studio-findings-fix:hover {
+  background: var(--c4a-hover);
+}
+.c4a-studio-design-menu {
+  width: 248px;
+}
+.c4a-studio-design-menu .c4a-menu-item {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.c4a-studio-design-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+.c4a-studio-design-hint {
+  color: var(--c4a-fg-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}

@@ -6,6 +6,7 @@ import {
   artboardStyles,
   contentVersion,
   DEFAULT_COMPONENTS_COLLECTION,
+  type DesignFinding,
   readComponents,
 } from 'canvas4agents/agent'
 import type { CanvasComment } from 'canvas4agents/react'
@@ -27,6 +28,8 @@ export type MemoryArtboardInput = {
   html: string
   group?: string
   width?: number
+  /** Design-check findings to show on it (`file` and `artboard` are filled in). */
+  findings?: readonly Omit<DesignFinding, 'file' | 'artboard'>[]
 }
 
 export type MemoryStudioOptions = {
@@ -43,7 +46,10 @@ export type MemoryStudioOptions = {
   }[]
 }
 
-type Artboard = Omit<StudioArtboard, 'version'> & { html: string }
+type Artboard = Omit<StudioArtboard, 'version'> & {
+  html: string
+  findings?: readonly Omit<DesignFinding, 'file' | 'artboard'>[]
+}
 type FileEntry = StudioFile & {
   artboards: Artboard[]
   comments: unknown[]
@@ -76,7 +82,7 @@ const fileView = (file: FileEntry): StudioFile => ({
   name: file.name,
 })
 
-const artboardView = ({ html, ...artboard }: Artboard): StudioArtboard => ({
+const artboardView = ({ html, findings: _findings, ...artboard }: Artboard): StudioArtboard => ({
   ...artboard,
   version: contentVersion(html),
 })
@@ -134,6 +140,7 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
           createdAt: now(),
           ...(artboard.group ? { group: artboard.group } : {}),
           ...(artboard.width ? { width: artboard.width } : {}),
+          ...(artboard.findings?.length ? { findings: artboard.findings } : {}),
         })),
       )
       if (file.comments) entry.comments = structuredClone([...file.comments])
@@ -175,6 +182,22 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       project.files.find((file) => file.slug === fileSlug) ??
       project.files.find((file) => file.slug === project.open) ??
       (project.files[0] as FileEntry)
+    const findings = Object.fromEntries(
+      shown.artboards.flatMap((artboard) =>
+        artboard.findings?.length
+          ? [
+              [
+                artboard.id,
+                artboard.findings.map((finding) => ({
+                  ...finding,
+                  file: shown.slug,
+                  artboard: artboard.id,
+                })),
+              ],
+            ]
+          : [],
+      ),
+    )
     return {
       key: project.key,
       name: project.name,
@@ -182,6 +205,7 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       file: fileView(shown),
       files: project.files.map((file) => ({ ...fileView(file), count: file.artboards.length })),
       artboards: shown.artboards.map(artboardView),
+      ...(Object.keys(findings).length ? { findings } : {}),
     }
   }
 

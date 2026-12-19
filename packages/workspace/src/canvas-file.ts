@@ -8,6 +8,7 @@ import {
   type EditedBy,
   type LiveComment,
   type PutResult,
+  replySavedComment,
   type StoredDocument,
   toLiveComments,
 } from 'canvas4agents/agent'
@@ -452,6 +453,19 @@ export class CanvasFile {
   /** The saved comments as an agent reads them (`toLiveComments`), qualified by this file. */
   async liveComments(): Promise<LiveComment[]> {
     return toLiveComments(await this.comments(), { collection: this.slug })
+  }
+
+  /**
+   * Adds the assistant's reply to a saved comment (when no editor shows the file); `false` when
+   * the file has no such comment.
+   */
+  async replyComment(commentId: string, body: string): Promise<boolean> {
+    return this.#serialized(async () => {
+      const next = replySavedComment(await this.comments(), commentId, body)
+      if (!next) return false
+      await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(next, null, 2)}\n`)
+      return true
+    })
   }
 
   async saveComments(comments: readonly unknown[]): Promise<void> {

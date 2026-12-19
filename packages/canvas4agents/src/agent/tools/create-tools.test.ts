@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { DesignFindings } from '../design-findings.js'
 import { createMemoryStore, type MemoryStore } from '../store.js'
 import { type CanvasTool, createCanvasTools, type ToolActivity } from './create-tools.js'
 import { toolDescriptions } from './descriptions.js'
-import { storeProject, type ToolArtboard, type ToolFile, type ToolProject } from './project.js'
+import {
+  type LiveEditors,
+  storeProject,
+  type ToolArtboard,
+  type ToolFile,
+  type ToolProject,
+} from './project.js'
 import { validateInput } from './validate.js'
 
 // The tools are what every agent host registers: ids must lead to the right file, a write must
@@ -193,7 +200,6 @@ describe('createCanvasTools', () => {
       Components: [{ id: 'buttons', html: `<main>${BUTTON}</main>` }],
     })
     const tools = createCanvasTools({ project })
-    expect(tools.map((entry) => entry.name)).not.toContain('canvas_capture')
     const { comments } = parse((await tool(tools, 'canvas_comments').run({ file: 'main' })).text)
     expect(comments).toEqual([expect.objectContaining({ artboard: 'main:home', body: 'On Main' })])
     const all = parse((await tool(tools, 'canvas_comments').run({})).text)
@@ -341,5 +347,172 @@ describe('texts and input checks', () => {
       'input.extra is not a known field.',
     )
     expect(validateInput(create.input, { artboards: [{ name: 'A', html: 'x' }] })).toBeUndefined()
+  })
+})
+
+/** Live editors that show `shown` of a project, with no documents of their own. */
+function fakeLive(shown: { project: string; file: string }, documents: MemoryStore) {
+  const replies: string[] = []
+  const view = (scope?: string): LiveEditors => {
+    const mine = scope === undefined || scope === shown.project
+    return {
+      connected: true,
+      shown: mine ? shown.file : undefined,
+      capabilities: { capture: true, comments: true },
+      list: async () => [],
+      get: async () => undefined,
+      put: async () => ({ ok: false }),
+      collections: async () => (mine ? [{ slug: shown.file, name: shown.file, count: 1 }] : []),
+      collection: async (ref) => (mine && ref === shown.file ? documents : undefined),
+      capture: async () => ({ data: '', mimeType: 'image/png', width: 1, height: 1 }),
+      comments: () => [],
+      replyComment: async (commentId) => {
+        replies.push(commentId)
+        return false
+      },
+      forProject: (project) => view(project),
+    }
+  }
+  return { live: view(), replies }
+}
+
+describe('live editors of several projects', () => {
+  // The Studio shows one project at a time, and every project has a "main" file: the tools take
+  // the editor's "main" for this project's only when the editor reports this project.
+  it('takes the shown file as live only when the editor shows this project', async () => {
+    const shown = createMemoryStore([{ id: 'home', html: '<h1>Live</h1>' }])
+    const { live } = fakeLive({ project: 'p2', file: 'main' }, shown)
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Disk</h1>' }] })
+    const other = createCanvasTools({ project: { ...project, key: 'p1' }, live })
+    expect(parse((await tool(other, 'canvas_read').run({ id: 'main:home' })).text).html).toBe(
+      '<h1>Disk</h1>',
+    )
+    expect(parse((await tool(other, 'canvas_list').run({})).text).editor).toBe(
+      'open on another project',
+    )
+
+    const same = createCanvasTools({ project: { ...project, key: 'p2' }, live })
+    expect(parse((await tool(same, 'canvas_read').run({ id: 'main:home' })).text).html).toBe(
+      '<h1>Live</h1>',
+    )
+    expect(parse((await tool(same, 'canvas_list').run({})).text).editor).toBe(
+      'open on the file "Main"',
+    )
+
+    // Without a key, the slug alone decides (as before).
+    const unkeyed = createCanvasTools({ project, live })
+    expect(parse((await tool(unkeyed, 'canvas_read').run({ id: 'main:home' })).text).html).toBe(
+      '<h1>Live</h1>',
+    )
+  })
+})
+
+describe('capture and replies', () => {
+  it('has capture and replies without a live editor, and says where to open it', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({
+      project,
+      editorUrl: () => 'http://127.0.0.1:5000/',
+      options: { editorName: 'the Studio' },
+    })
+    expect(tools.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(['canvas_capture', 'canvas_reply_comment']),
+    )
+    await expect(tool(tools, 'canvas_capture').run({ id: 'home' })).rejects.toThrow(
+      'The Studio is not connected. Ask the user to open it (http://127.0.0.1:5000/)',
+    )
+    await expect(
+      tool(tools, 'canvas_reply_comment').run({ commentId: 'c-main', body: 'Done' }),
+    ).rejects.toThrow('The Studio is not connected')
+  })
+
+  it('replies in the saved comments of a file the editor does not show', async () => {
+    const { project } = memoryProject({
+      Main: [{ id: 'home', html: '<h1>Home</h1>' }],
+      Landing: [{ id: 'hero', html: '<h1>Hero</h1>' }],
+    })
+    const saved: { file: string; commentId: string; body: string }[] = []
+    const replying = (file: ToolFile): ToolFile => ({
+      ...file,
+      replyComment: async (commentId, body) => {
+        if (commentId !== `c-${file.slug}`) return false
+        saved.push({ file: file.slug, commentId, body })
+        return true
+      },
+    })
+    const withReplies: ToolProject = {
+      ...project,
+      key: 'p1',
+      files: async () => (await project.files()).map(replying),
+      file: async (ref) => {
+        const file = await project.file(ref)
+        return file ? replying(file) : undefined
+      },
+    }
+    const { live, replies } = fakeLive(
+      { project: 'p1', file: 'main' },
+      createMemoryStore([{ id: 'home', html: '<h1>Home</h1>' }]),
+    )
+    const tools = createCanvasTools({ project: withReplies, live })
+    const result = await tool(tools, 'canvas_reply_comment').run({
+      commentId: 'c-landing',
+      body: 'Done',
+    })
+    expect(result.text).toBe('Replied.')
+    expect(saved).toEqual([{ file: 'landing', commentId: 'c-landing', body: 'Done' }])
+    expect(replies).toEqual([])
+    await expect(
+      tool(tools, 'canvas_reply_comment').run({ commentId: 'nope', file: 'landing', body: 'x' }),
+    ).rejects.toThrow('No comment "nope" in the file "Landing"')
+  })
+})
+
+describe('design check', () => {
+  // The host's linter returns findings; the tools place them on elements, list them for the
+  // agent and keep the latest per artboard for the editor.
+  it('places, lists and keeps the findings, and still adds the plain check lines', async () => {
+    const { project } = memoryProject({ Main: [] })
+    const store = new DesignFindings()
+    const tools = createCanvasTools({
+      project: { ...project, key: 'p1' },
+      designFindings: store,
+      designCheck: async (written) =>
+        written.flatMap((entry) => [
+          {
+            file: entry.file.slug,
+            artboard: entry.id,
+            rule: 'low-contrast',
+            severity: 'warning' as const,
+            message: 'Text is hard to read',
+            selector: '.lead',
+          },
+          {
+            file: entry.file.slug,
+            artboard: entry.id,
+            rule: 'tiny-text',
+            severity: 'error' as const,
+            message: 'Text under 12px',
+            line: 3,
+          },
+        ]),
+      check: async () => ['Plain line.'],
+    })
+    const created = await tool(tools, 'canvas_create').run({
+      artboards: [
+        {
+          name: 'Home',
+          html: '<html><body>\n<h1>Title</h1>\n<p class="small">Fine print</p>\n<p class="lead">Lead</p>\n</body></html>',
+        },
+      ],
+    })
+    expect(created.text).toContain('Design check: 2 findings.')
+    expect(created.text).toContain(
+      '- warning low-contrast: Text is hard to read (element 2)\n- error tiny-text: Text under 12px (element 1)',
+    )
+    expect(created.text).toContain('Plain line.')
+    expect(store.of('p1', 'main').home).toEqual([
+      expect.objectContaining({ rule: 'low-contrast', nodeId: '2' }),
+      expect.objectContaining({ rule: 'tiny-text', nodeId: '1' }),
+    ])
   })
 })

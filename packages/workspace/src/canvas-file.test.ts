@@ -247,4 +247,22 @@ describe('CanvasFile', () => {
     await canvas.saveComments([{ id: 'c1' }])
     expect(await canvas.comments()).toEqual([{ id: 'c1' }])
   })
+
+  it("adds the assistant's reply to a saved comment", async () => {
+    const canvas = new CanvasFile(await project(), '.canvas4agents')
+    await canvas.saveComments([
+      { id: 'c1', artboardId: 'home', body: 'Bigger', replies: [] },
+      { id: 'c2', artboardId: 'home', body: 'Other' },
+    ])
+    expect(await canvas.replyComment('c1', 'Done')).toBe(true)
+    expect(await canvas.replyComment('nope', 'Done')).toBe(false)
+    const [first, second] = await canvas.liveComments()
+    expect(first?.replies).toEqual([{ author: 'assistant', authorName: null, body: 'Done' }])
+    expect(second?.replies).toEqual([])
+    const saved = (await canvas.comments()) as { replies?: { id?: string; createdAt?: string }[] }[]
+    expect(saved[0]?.replies?.[0]).toMatchObject({
+      id: expect.any(String),
+      createdAt: expect.any(String),
+    })
+  })
 })

@@ -20,11 +20,37 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
   })
 }
 
+// Install tabs: one client at a time; without JS every panel shows.
+for (const tabs of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+  const list = [...tabs.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  const select = (tab: HTMLButtonElement, focus = false) => {
+    for (const other of list) {
+      const on = other === tab
+      other.setAttribute('aria-selected', String(on))
+      other.tabIndex = on ? 0 : -1
+      const panel = document.getElementById(other.getAttribute('aria-controls') ?? '')
+      if (panel) panel.hidden = !on
+    }
+    if (focus) tab.focus()
+  }
+  list.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab))
+    tab.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+      if (!step) return
+      event.preventDefault()
+      const next = list[(i + step + list.length) % list.length]
+      if (next) select(next, true)
+    })
+  })
+  if (list[0]) select(list[0])
+}
+
 const root = document.getElementById('scene')
 const toggle = document.getElementById('scene-toggle')
 
 if (root) {
-  const scene = createScene(root)
+  const scene = createScene(root, root.dataset.frame === 'terminal' ? 'terminal' : 'opencode')
   const LOOP = scene.loop
   const FINAL = scene.final
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')

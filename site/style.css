@@ -1893,3 +1893,302 @@ pre code {
 .features a {
   color: var(--fg);
 }
+
+/* Scene: the pen sketch (terminal frame) */
+
+.s-pen {
+  overflow: visible;
+}
+
+.stage .s-pen path {
+  position: static;
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.s-note {
+  padding-right: 8px;
+  font:
+    500 21px / 1 "Caveat",
+    "Segoe Print",
+    "Bradley Hand",
+    cursive;
+  color: #2563eb;
+  white-space: nowrap;
+}
+
+/* Scene: the terminal and the browser (terminal frame) */
+
+.s-term {
+  background: #09090b;
+}
+
+.s-address {
+  left: 50%;
+  right: auto;
+  top: 7px;
+  transform: translateX(-50%);
+  padding: 0 14px;
+  border-radius: 6px;
+  background: #0c0c0e;
+  border: 1px solid var(--line);
+  font: 11.5px / 22px var(--mono);
+  color: var(--fg-muted);
+}
+
+.scene[data-frame="terminal"] .s-chat-title {
+  font: 11.5px / 1 var(--mono);
+  color: var(--fg-subtle);
+}
+
+.scene[data-frame="terminal"] .s-umsg {
+  align-self: stretch;
+  max-width: none;
+  padding: 0 0 0 16px;
+  border: 0;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+  font: 12px / 1.5 var(--mono);
+}
+
+.scene[data-frame="terminal"] .s-amsg {
+  font: 12px / 1.5 var(--mono);
+}
+
+.scene[data-frame="terminal"] .s-composer {
+  border-radius: 6px;
+  background: #0c0c0e;
+  border-color: var(--line);
+}
+
+.scene[data-frame="terminal"] .s-comp-flow {
+  padding-left: 26px;
+}
+
+.scene[data-frame="terminal"] .s-comp-flow::before {
+  content: ">";
+  position: absolute;
+  left: 11px;
+  top: 9px;
+  font: 12px / 1.5 var(--mono);
+  color: var(--agent);
+}
+
+.scene[data-frame="terminal"] .s-comp-text {
+  font: 12px / 1.5 var(--mono);
+}
+
+.scene[data-frame="terminal"] .s-comp-text:empty::before {
+  content: "▍";
+  color: var(--fg-subtle);
+}
+
+/* Nav: the switch between the two pages */
+
+.switch {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font: 500 13px / 1 var(--sans);
+}
+
+.switch a {
+  padding: 6px 11px;
+  border-radius: 6px;
+  color: var(--fg-muted);
+  text-decoration: none;
+  transition:
+    color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+
+.switch a:hover {
+  color: var(--fg);
+}
+
+.switch a[aria-current="page"] {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+/* How it works: art for the MCP page */
+
+.art-tool {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.art-tool code {
+  font: 12px / 1.4 var(--mono);
+  color: var(--fg-muted);
+  white-space: pre;
+}
+
+.art-tool code b {
+  font-weight: 400;
+  color: var(--agent);
+}
+
+.art-tool .addr {
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--night);
+  border: 1px solid var(--line-strong);
+  font: 11px / 1.4 var(--mono);
+  color: var(--fg-muted);
+}
+
+.art-sketch {
+  position: relative;
+}
+
+.art-sketch .sk-btn {
+  padding: 7px 14px;
+  border-radius: 6px;
+  background: #e7e5e4;
+  color: #1c1917;
+  font: 500 12px / 1 var(--sans);
+}
+
+.art-sketch svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 60px;
+  transform: translate(-53%, -50%);
+  overflow: visible;
+}
+
+.art-sketch path {
+  fill: none;
+  stroke: #3b82f6;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.art-sketch .sk-note {
+  font:
+    500 20px / 1 "Caveat",
+    "Segoe Print",
+    "Bradley Hand",
+    cursive;
+  color: #60a5fa;
+  position: absolute;
+  left: calc(50% + 58px);
+  top: calc(50% - 34px);
+  transform: rotate(-4deg);
+}
+
+/* Install: clients */
+
+.where-title {
+  margin-top: 36px;
+  font-size: 15px;
+}
+
+.where {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--fg-muted);
+}
+
+.where strong {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.section-canvas .note {
+  margin-top: 16px;
+}
+
+.note.soon {
+  margin-top: 8px;
+  color: var(--fg-subtle);
+}
+
+.client-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.client-tabs button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg-muted);
+  font: 500 13px / 1 var(--sans);
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.client-tabs button:hover {
+  color: var(--fg);
+}
+
+.client-tabs button[aria-selected="true"] {
+  color: var(--fg);
+  border-color: var(--fg-subtle);
+  background: var(--raised);
+}
+
+.client-panel {
+  margin-top: 20px;
+}
+
+.client-panel p {
+  font-size: 15px;
+  color: var(--fg-muted);
+}
+
+.client-panel p a,
+.client-panel b {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.client-panel .code-card {
+  margin: 12px 0 20px;
+}
+
+.band-side .btn {
+  justify-self: start;
+}
+
+.band em {
+  font-style: normal;
+  color: var(--fg);
+}
+
+@media (max-width: 640px) {
+  .nav-inner {
+    gap: 16px;
+  }
+
+  .switch a {
+    padding: 6px 9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .nav-actions {
+    display: none;
+  }
+
+  .nav .switch {
+    margin-left: auto;
+  }
+}

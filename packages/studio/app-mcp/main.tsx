@@ -15,9 +15,10 @@ import { createRoot } from 'react-dom/client'
 import type { StudioApi, StudioProject } from '../src/api.js'
 import { mcpStudioApi } from '../src/ui/mcp-api.js'
 import { type McpHostAdapter, mcpHostAdapter } from '../src/ui/mcp-host.js'
-import { startPageZoomInput } from '../src/ui/page-zoom-input.js'
+import { onPageZoomChange, pageZoomNow, startPageZoomInput } from '../src/ui/page-zoom-input.js'
 import { isPageZoomFrame, pageZoomSrcdoc, startPageZoomShell } from '../src/ui/page-zoom-shell.js'
 import { StudioApp } from '../src/ui/studio-app.js'
+import { viewLayout } from '../src/ui/view-layout.js'
 
 declare const __STUDIO_VERSION__: string
 
@@ -26,10 +27,6 @@ type Shown = { project?: string; file?: string }
 const AGENT = 'Agent'
 /** Thumbnails on the inline card. */
 const PREVIEWS = 4
-/** A height cap above this is no cap (Claude's panel says 5000): the View fills its frame. */
-const REAL_HEIGHT_LIMIT = 2000
-/** The Studio's height inline, in a host without full screen. */
-const INLINE_STUDIO_HEIGHT = 640
 
 // Made in the document that shows the View (not in the shell).
 let app: App
@@ -79,14 +76,6 @@ function applyTheme(context: McpUiHostContext | undefined) {
   document.documentElement.classList.toggle('c4a-light', light)
 }
 
-/** The frame's height for the Studio: the host's, else the whole frame. */
-function studioHeight(context: McpUiHostContext | undefined): string {
-  const box = context?.containerDimensions as { height?: number; maxHeight?: number } | undefined
-  if (box?.height) return `${box.height}px`
-  if (box?.maxHeight && box.maxHeight < REAL_HEIGHT_LIMIT) return `${box.maxHeight}px`
-  return '100vh'
-}
-
 function View({
   first,
   initial,
@@ -100,6 +89,8 @@ function View({
   const [context, setContext] = useState(initial)
   const [shown, setShown] = useState<Shown>(first)
   const [error, setError] = useState<string>()
+  const [zoom, setZoom] = useState(pageZoomNow)
+  useEffect(() => onPageZoomChange(setZoom), [])
   const api = useMemo(() => mcpStudioApi(app), [])
   const host = useMemo<McpHostAdapter>(
     () =>
@@ -126,8 +117,7 @@ function View({
     }
   }, [])
 
-  const mode = context?.displayMode ?? 'inline'
-  const modes = context?.availableDisplayModes ?? []
+  const layout = viewLayout(context, zoom)
   const insets = context?.safeAreaInsets
   const padding = insets
     ? `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`
@@ -143,7 +133,7 @@ function View({
       .catch((cause: unknown) => setError(`No full screen: ${String(cause)}`))
   }
 
-  if (mode !== 'fullscreen' && modes.includes('fullscreen')) {
+  if (layout.kind === 'card') {
     return (
       <div className="view-inline" style={{ padding }}>
         <PreviewCard api={api} error={error} onOpen={open} shown={shown} />
@@ -151,13 +141,7 @@ function View({
     )
   }
   return (
-    <div
-      className="view-studio"
-      style={{
-        height: mode === 'fullscreen' ? studioHeight(context) : `${INLINE_STUDIO_HEIGHT}px`,
-        padding,
-      }}
-    >
+    <div className="view-studio" style={{ height: layout.height, padding }}>
       <StudioApp
         agentName={AGENT}
         api={api}

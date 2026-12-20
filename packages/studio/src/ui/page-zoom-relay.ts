@@ -36,13 +36,17 @@ export function scaleHostContext<T>(context: T, zoom: number): T {
   return out as T
 }
 
-/** The View's size (`ui/notifications/size-changed`) in the host's px, whole px up. */
+/**
+ * The View's size (`ui/notifications/size-changed`) in the host's px, to the nearest whole px: a
+ * View that fills its frame reports the frame's height, and rounding up would ask for one px more
+ * each time (a frame that keeps growing).
+ */
 export function scaleViewSize(params: unknown, zoom: number): unknown {
   if (!params || typeof params !== 'object' || zoom === 1) return params
   const out: Json = { ...(params as Json) }
   for (const key of ['width', 'height']) {
     const number = out[key]
-    if (typeof number === 'number' && Number.isFinite(number)) out[key] = Math.ceil(number / zoom)
+    if (typeof number === 'number' && Number.isFinite(number)) out[key] = Math.round(number / zoom)
   }
   return out
 }

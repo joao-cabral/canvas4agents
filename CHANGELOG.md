@@ -38,6 +38,13 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The MCP App View uses it: a `srcdoc` frame of its own HTML (it works with an opaque origin),
     the App's messages relayed. At 100% it behaves as before. The browser Studio (`--studio`) is
     unchanged.
+- **The MCP App View fills a host's side panel.** A host that shows the View in a panel without
+  full screen or dimensions got the inline Studio's fixed 640 px, with the rest of the panel
+  empty. The View's height now follows the host's `containerDimensions`: a fixed `height` exactly;
+  a `maxHeight` up to it, or the frame when taller (a huge one, such as 5000, is no limit); in
+  full screen without one, the frame; inline without one, 640 px or the frame when taller. The
+  size it reports is never smaller than the frame, and through the page zoom shell it is rounded
+  to the nearest px, so a frame that follows it never creeps.
 
 ## 0.3.0-alpha.18
 

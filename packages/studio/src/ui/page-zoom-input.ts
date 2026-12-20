@@ -11,6 +11,8 @@ import {
 
 /** The event the Studio's window gets for each page zoom step (`detail`: the step). */
 export const PAGE_ZOOM_STEP_EVENT = 'c4a:page-zoom'
+/** The event the Studio's window gets when the page zoom the shell undoes changes (`detail`). */
+export const PAGE_ZOOM_CHANGE_EVENT = 'c4a:page-zoom-change'
 
 type Point = { x: number; y: number }
 
@@ -77,6 +79,14 @@ export function onPageZoomStep(handler: (step: PageZoomStep) => void): () => voi
   return () => window.removeEventListener(PAGE_ZOOM_STEP_EVENT, listener)
 }
 
+/** Calls `handler` with the page zoom each time it changes; returns the unsubscribe function. */
+export function onPageZoomChange(handler: (zoom: number) => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const listener = (event: Event) => handler((event as CustomEvent<number>).detail)
+  window.addEventListener(PAGE_ZOOM_CHANGE_EVENT, listener)
+  return () => window.removeEventListener(PAGE_ZOOM_CHANGE_EVENT, listener)
+}
+
 let stop: (() => void) | undefined
 
 /**
@@ -90,8 +100,11 @@ export function startPageZoomInput(): () => void {
   const channel = new MessageChannel()
   channel.port1.onmessage = (event) => {
     const message = event.data as PageZoomFrameMessage | undefined
-    if (message?.type === 'zoom') zoomNow = message.zoom
-    else if (message?.type === 'step') {
+    if (message?.type === 'zoom') {
+      if (message.zoom === zoomNow) return
+      zoomNow = message.zoom
+      window.dispatchEvent(new CustomEvent(PAGE_ZOOM_CHANGE_EVENT, { detail: zoomNow }))
+    } else if (message?.type === 'step') {
       window.dispatchEvent(new CustomEvent(PAGE_ZOOM_STEP_EVENT, { detail: message.step }))
     }
   }

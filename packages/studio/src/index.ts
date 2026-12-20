@@ -54,7 +54,9 @@ export {
 } from './ui/memory-api.js'
 export { type MountedStudio, type MountStudioOptions, mountStudio } from './ui/mount.js'
 export {
+  onPageZoomChange,
   onPageZoomStep,
+  PAGE_ZOOM_CHANGE_EVENT,
   PAGE_ZOOM_STEP_EVENT,
   pageZoomNow,
   startPageZoomInput,

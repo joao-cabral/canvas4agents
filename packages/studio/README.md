@@ -161,6 +161,11 @@ await app.connect()
 - The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB (they throw in the
   hosts' sandboxes), except the page zoom shell's base where storage works (below). The Export
   format is remembered in memory.
+- The View's height follows `containerDimensions` (`viewLayout`): a fixed `height` exactly; a
+  `maxHeight` up to it, or the frame when taller (5000 and other huge values are no limit); in full
+  screen without one, the frame (`100vh`); inline without one (a host panel with no dimensions,
+  a host without full screen), 640 px or the frame when taller. Inline in a host with full screen
+  it is the card. The size it reports is never smaller than its frame.
 - The View is a page zoom shell (below): the document the host loads holds the Studio in a
   `srcdoc` frame of the same HTML and relays the App's messages. At 100% nothing changes.
 

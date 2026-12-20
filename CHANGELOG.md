@@ -34,6 +34,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The chat's card stacks the rows too, with the columns lined up at the shared scale: as many
     rows as stay readable in the card (two at 260–280 px), from the row of the artboard edited
     last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`).
+  - Fix: an artboard's actions bar showed while the pointer or the focus was anywhere in that
+    artboard, its page included. With a narrow header the bar wraps above the name, into the gap
+    under the row before, so moving over another artboard's page showed its bar where the
+    selected artboard's bar seemed to be, anchored to the row. The bar shows for the selected
+    artboard, and for another only while its own header has the pointer or the focus.
 
 ## 0.3.0-alpha.19
 

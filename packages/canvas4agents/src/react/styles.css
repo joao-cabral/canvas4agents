@@ -447,8 +447,10 @@
     padding: 0 4px;
   }
 }
-.c4a-artboard:hover .c4a-artboard-actions,
-.c4a-artboard:focus-within .c4a-artboard-actions,
+/* The selected artboard's actions, or another's while its header has the pointer or the focus:
+   not while its page does, or they would show over the gap of a row next to the selected one. */
+.c4a-artboard-header:hover .c4a-artboard-actions,
+.c4a-artboard-header:focus-within .c4a-artboard-actions,
 .c4a-artboard[data-selected] .c4a-artboard-actions {
   display: flex;
 }

@@ -4,6 +4,7 @@ import {
   DesignFindings,
   findingLines,
   locateFindings,
+  plainMessage,
 } from './design-findings.js'
 
 // A linter names an element by selector or by line; the editor selects it by path. Findings must
@@ -46,6 +47,15 @@ describe('locateFindings', () => {
       undefined,
       '9',
     ])
+    // Line 4 holds <header> and its <h1>: the header, only near the finding.
+    expect(placed.map((entry) => entry.approximate)).toEqual([
+      undefined,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
 
   it('takes the innermost element around a line with no start tag', () => {
@@ -54,7 +64,102 @@ describe('locateFindings', () => {
   })
 })
 
+describe('locateFindings on a page written on one line', () => {
+  // Agents often write the whole HTML on one line: line 1 then holds every element.
+  const ONE_LINE =
+    '<!doctype html><html><head><style>.a{color:#aaa}</style></head><body><header><h1>Title</h1></header><main><p class="a">One</p><p class="a">Two</p><button class="cta">Go</button></main></body></html>'
+  const columnOf = (text: string) => ONE_LINE.indexOf(text) + 1
+
+  it('finds the element by snippet, nearest the column when it repeats', () => {
+    const placed = locateFindings(ONE_LINE, [
+      finding({ line: 1, snippet: '<button class="cta">' }),
+      finding({ line: 1, column: columnOf('<p class="a">Two'), snippet: '<p class="a">' }),
+      finding({ line: 1, snippet: '<p class="a">' }),
+      finding({ line: 1, snippet: '<h1>Title</h1>   ' }),
+      finding({ snippet: 'Two</p><button   class="cta">Go…' }),
+    ])
+    expect(placed.map(({ nodeId, approximate }) => ({ nodeId, approximate }))).toEqual([
+      { nodeId: '1.2', approximate: undefined },
+      { nodeId: '1.1', approximate: undefined },
+      // Twice on the line and no column: the first, only near.
+      { nodeId: '1.0', approximate: true },
+      { nodeId: '0.0', approximate: undefined },
+      // Spans two elements: the one that holds both.
+      { nodeId: '1', approximate: undefined },
+    ])
+  })
+
+  it('takes the element at the column without a snippet', () => {
+    const [placed] = locateFindings(ONE_LINE, [
+      finding({ line: 1, column: columnOf('Go</button>') }),
+    ])
+    expect(placed?.nodeId).toBe('1.2')
+    expect(placed?.approximate).toBeUndefined()
+  })
+
+  it('leaves a line alone when only the body holds its elements', () => {
+    const [placed] = locateFindings(ONE_LINE, [finding({ line: 1 })])
+    expect(placed?.nodeId).toBeUndefined()
+    expect(findingLines([placed as DesignFinding])).toContain('- warning rule: Message (line 1)')
+  })
+
+  it('places a line of siblings at their parent, only near', () => {
+    const html = '<body>\n<ul>\n<li>a</li><li>b</li>\n</ul>\n</body>'
+    const [placed] = locateFindings(html, [finding({ line: 3 })])
+    expect(placed).toMatchObject({ nodeId: '0', approximate: true })
+    expect(findingLines([placed as DesignFinding])[1]).toBe(
+      '- warning rule: Message (around element 0)',
+    )
+  })
+})
+
+describe('plainMessage', () => {
+  it('turns dashes used as punctuation into a colon or commas, and collapses whitespace', () => {
+    expect(plainMessage('Low contrast — text is hard to read')).toBe(
+      'Low contrast: text is hard to read',
+    )
+    expect(plainMessage('Gradient text – decorative — not meaningful ')).toBe(
+      'Gradient text: decorative, not meaningful',
+    )
+    expect(plainMessage('Ratio 2.1:1—below 4.5:1')).toBe('Ratio 2.1:1, below 4.5:1')
+    expect(plainMessage('Use 4–5 sizes,  — not 9\n\tsizes —')).toBe('Use 4–5 sizes, not 9 sizes')
+    expect(plainMessage('— Leading dash')).toBe('Leading dash')
+  })
+
+  it('cleans the messages of located findings and of the store', () => {
+    expect(locateFindings('<p>x</p>', [finding({ message: 'A — b' })])[0]?.message).toBe('A: b')
+    const store = new DesignFindings()
+    store.set('p', 'main', ['home'], [finding({ message: '  A  —  b ' })])
+    expect(store.of('p', 'main').home?.[0]?.message).toBe('A: b')
+  })
+})
+
 describe('findingLines', () => {
+  it('groups a repeated rule with its count, an example and the first element', () => {
+    const many = [
+      ...Array.from({ length: 30 }, (_, index) =>
+        finding({ rule: 'tiny-text', message: `Text ${index} under 12px`, nodeId: `${index}` }),
+      ),
+      finding({ rule: 'low-contrast', severity: 'error', message: 'Hard to read', line: 4 }),
+      ...Array.from({ length: 10 }, (_, index) =>
+        finding({ rule: `rule-${index}`, severity: 'info', message: 'Note' }),
+      ),
+    ]
+    const lines = findingLines(many)
+    expect(lines).toEqual([
+      'Design check: 41 findings. Fix them with canvas_apply unless the brief or the user wants it so.',
+      '- error low-contrast: Hard to read (line 4)',
+      '- warning tiny-text ×30: Text 0 under 12px (first element 0)',
+      '- info rule-0: Note',
+      '- info rule-1: Note',
+      '- info rule-2: Note',
+      '- info rule-3: Note',
+      '- info rule-4: Note',
+      '- info rule-5: Note',
+      '- …and 4 more rules (4 findings)',
+    ])
+  })
+
   it('lists the findings under each artboard when there are several', () => {
     expect(findingLines([])).toEqual([])
     const lines = findingLines([

@@ -245,13 +245,56 @@ describe('editor address', () => {
   })
 
   it('says nothing more without an address', async () => {
-    const { project } = memoryProject({ Main: [] })
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
     const tools = createCanvasTools({ project })
     const created = await tool(tools, 'canvas_create').run({
       artboards: [{ name: 'Hero', html: '<h1>Hi</h1>' }],
     })
     expect(created.text).not.toContain('share this link')
     expect(parse((await tool(tools, 'canvas_list').run({})).text).editorUrl).toBeUndefined()
+    expect(tool(tools, 'canvas_list').description).not.toContain('editorUrl')
+    expect(tool(tools, 'canvas_capture').description).not.toContain('where the user opens it')
+    await expect(tool(tools, 'canvas_capture').run({ id: 'main:home' })).rejects.toThrow(
+      'The editor is not connected. Ask the user to open it with its live session on and try again.',
+    )
+  })
+
+  it("never mentions a link when the address is the host's own panel", async () => {
+    // The host gives editorUrl for its embedded panel: the user cannot open it by a link.
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({
+      project,
+      editorUrl: () => 'http://127.0.0.1:5000/',
+      options: { editorName: 'the Studio panel', editorLink: 'none' },
+    })
+    const created = await tool(tools, 'canvas_create').run({
+      artboards: [{ name: 'Hero', html: '<h1>Hi</h1>' }],
+    })
+    expect(created.text).toContain(
+      'The user sees them in the Studio panel. Wait for their feedback',
+    )
+    expect(created.text).not.toContain('http://')
+    expect(parse((await tool(tools, 'canvas_list').run({})).text).editorUrl).toBeUndefined()
+    for (const name of ['canvas_list', 'canvas_capture'] as const) {
+      expect(tool(tools, name).description).not.toMatch(/editorUrl|where the user opens it/)
+    }
+    const notConnected = 'The Studio panel is not connected. Ask the user to open it and try again.'
+    await expect(tool(tools, 'canvas_capture').run({ id: 'main:home' })).rejects.toThrow(
+      notConnected,
+    )
+    await expect(
+      tool(tools, 'canvas_reply_comment').run({ commentId: 'c-main', body: 'Done' }),
+    ).rejects.toThrow(notConnected)
+  })
+
+  it('shares the address in every text by default', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({ project, editorUrl: () => 'http://127.0.0.1:5000/' })
+    expect(tool(tools, 'canvas_list').description).toContain('`editorUrl` is the address')
+    expect(tool(tools, 'canvas_capture').description).toContain('where the user opens it')
+    await expect(
+      tool(tools, 'canvas_reply_comment').run({ commentId: 'c-main', body: 'Done' }),
+    ).rejects.toThrow('Ask the user to open it (http://127.0.0.1:5000/) and try again.')
   })
 })
 
@@ -507,12 +550,42 @@ describe('design check', () => {
     })
     expect(created.text).toContain('Design check: 2 findings.')
     expect(created.text).toContain(
-      '- warning low-contrast: Text is hard to read (element 2)\n- error tiny-text: Text under 12px (element 1)',
+      '- error tiny-text: Text under 12px (element 1)\n- warning low-contrast: Text is hard to read (element 2)',
     )
     expect(created.text).toContain('Plain line.')
     expect(store.of('p1', 'main').home).toEqual([
       expect.objectContaining({ rule: 'low-contrast', nodeId: '2' }),
       expect.objectContaining({ rule: 'tiny-text', nodeId: '1' }),
     ])
+  })
+
+  it('groups a repeated rule in the result and keeps every finding for the editor', async () => {
+    const { project } = memoryProject({ Main: [] })
+    const store = new DesignFindings()
+    const html = `<html><body><main>${'<p class="x">Fine print</p>'.repeat(40)}</main></body></html>`
+    const tools = createCanvasTools({
+      project: { ...project, key: 'p1' },
+      designFindings: store,
+      designCheck: async ([entry]) =>
+        Array.from({ length: 40 }, (_, index) => ({
+          file: entry?.file.slug ?? '',
+          artboard: entry?.id ?? '',
+          rule: 'tiny-text',
+          severity: 'warning' as const,
+          message: 'Text under 12px — hard to read',
+          line: 1,
+          column: html.indexOf('<p') + 1 + index * '<p class="x">Fine print</p>'.length,
+          snippet: '<p class="x">',
+        })),
+    })
+    const created = await tool(tools, 'canvas_create').run({
+      artboards: [{ name: 'Home', html }],
+    })
+    expect(created.text).toContain(
+      'Design check: 40 findings. Fix them with canvas_apply unless the brief or the user wants it so.\n- warning tiny-text ×40: Text under 12px: hard to read (first element 0.0)\n',
+    )
+    const kept = store.of('p1', 'main').home ?? []
+    expect(kept).toHaveLength(40)
+    expect(kept[39]).toMatchObject({ nodeId: '0.39', message: 'Text under 12px: hard to read' })
   })
 })

@@ -74,9 +74,11 @@ export {
   type DesignFinding,
   DesignFindings,
   type DesignSeverity,
+  FINDING_RULES_LISTED,
   FINDINGS_PER_ARTBOARD,
   findingLines,
   locateFindings,
+  plainMessage,
 } from './design-findings.js'
 export {
   type ApplyOptions,

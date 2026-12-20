@@ -353,19 +353,27 @@
 .c4a-artboard {
   position: relative;
 }
+/* The name takes what the actions (at their natural width) leave; when that is under 64 px the
+   actions go to a line of their own above it, and under 260 px they show icons only. */
 .c4a-artboard-header {
   position: absolute;
   bottom: 100%;
   left: 0;
   display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
   align-items: center;
   gap: 4px;
   padding-bottom: 8px;
+  box-sizing: border-box;
   transform-origin: bottom left;
+  container: c4a-artboard-header / inline-size;
 }
 .c4a-artboard-name {
+  flex: 1 1 64px;
   min-width: 0;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 4px;
@@ -384,8 +392,31 @@
 }
 .c4a-artboard-actions {
   display: none;
+  flex: none;
   align-items: center;
   gap: 2px;
+  white-space: nowrap;
+}
+/* An action with an icon and a label (`c4a-action-icon`, `c4a-action-label`): the label while
+   there is room, the icon once the header is narrow. */
+.c4a-action-icon {
+  display: none;
+  flex: none;
+}
+@container c4a-artboard-header (max-width: 259px) {
+  .c4a-artboard-actions .c4a-action-icon {
+    display: block;
+  }
+  .c4a-artboard-actions .c4a-action-label {
+    display: none;
+  }
+  .c4a-artboard-actions :is(button, a):has(> .c4a-action-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    padding: 0 4px;
+  }
 }
 .c4a-artboard:hover .c4a-artboard-actions,
 .c4a-artboard:focus-within .c4a-artboard-actions,

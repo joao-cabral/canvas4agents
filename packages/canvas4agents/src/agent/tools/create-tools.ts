@@ -87,7 +87,8 @@ export type CanvasToolsDeps = {
   openEditor?: (file: ToolFile, artboards?: readonly ToolArtboard[]) => Promise<void>
   /**
    * Where the user opens the editor on a file (such as the Studio's address). The tools give it to
-   * the agent, which shares it when the user does not see the canvas yet.
+   * the agent, which shares it when the user does not see the canvas yet. When the address is
+   * the host's own panel, which the user cannot open by a link, set `options.editorLink: 'none'`.
    */
   editorUrl?: (file: ToolFile) => string | undefined
   /** Each call's start and end events. */
@@ -194,8 +195,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
       ? deps.live.forProject(project.key)
       : deps.live
   const options = deps.options ?? {}
+  const shareLinks = Boolean(deps.editorUrl) && options.editorLink !== 'none'
   const texts = toolDescriptions({
     ...options,
+    editorLink: shareLinks ? 'share' : 'none',
     designBrief: options.designBrief ?? Boolean(project.designContext),
   })
   const componentsFile = options.componentsFile ?? DEFAULT_COMPONENTS_COLLECTION
@@ -332,20 +335,23 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     return lines
   }
 
+  /** The address where the user opens the editor on `file`, when it is one to share. */
+  const shareUrl = (file: ToolFile) => (shareLinks ? deps.editorUrl?.(file) : undefined)
+
   /** ` at <url>` when the host gives the editor's address and no live editor shows `file`. */
   const editorLink = (file: ToolFile): string => {
-    const url = deps.editorUrl?.(file)
+    const url = shareUrl(file)
     if (!url || (live?.connected && live.shown === liveRef(file))) return ''
     return ` at ${url} (share this link with the user if they have not opened it)`
   }
 
   /** Why the editor cannot do it now, with the address where the user opens it when known. */
   const notOpen = (file: ToolFile) => {
-    const url = deps.editorUrl?.(file)
+    const url = shareUrl(file)
     return new Error(
       live?.connected
         ? `${capitalize(editorName)} does not show the file "${file.name}". Ask the user to open it${url ? ` (${url})` : ''} and try again.`
-        : `${capitalize(editorName)} is not connected. Ask the user to open it${url ? ` (${url})` : ' with its live session on'} and try again.`,
+        : `${capitalize(editorName)} is not connected. Ask the user to open it${url ? ` (${url})` : deps.editorUrl ? '' : ' with its live session on'} and try again.`,
     )
   }
 
@@ -541,7 +547,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           })
           listed.push({ file: file.slug, name: file.name, artboards })
         }
-        const url = deps.editorUrl?.(shown ?? fallback)
+        const url = shareUrl(shown ?? fallback)
         return json({
           ...(live
             ? {

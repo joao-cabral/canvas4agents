@@ -250,7 +250,6 @@ export const ArtboardFrame = memo(function ArtboardFrame({
           >
             {name}
           </button>
-          <span className="c4a-flex" />
           {actions ? <div className="c4a-artboard-actions">{actions}</div> : null}
         </div>
       ) : null}

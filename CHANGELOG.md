@@ -3,6 +3,39 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.10
+
+Design findings that read well in a tool result and land on the right element, editor links only
+where the user can open them, and artboard headers that keep their name on narrow artboards.
+
+- `findingLines` groups the findings of each artboard by rule and severity (most severe and most
+  frequent first): one line per rule with its count (`×12`), one example message and the element
+  of the first (`first element 2.1`), at most 8 rules per artboard and then `…and N more rules`
+  (`FINDING_RULES_LISTED`; a third argument changes it). The `DesignFindings` store and the Studio
+  still get every finding (up to 100 per artboard). A host can drop its own grouping.
+- `DesignFinding` takes an optional `column` and `snippet` (the source the finding is about, as the
+  linter gives it): `locateFindings` looks for the snippet (whitespace may differ, a trailing `…`
+  is cut) nearest that position on the line, else takes the element at the column. With only a
+  line that holds several elements, it places the finding on the element that holds them all and
+  marks it `approximate: true` (the tools say "around element …", the Studio's findings list says
+  "near"); when only the body holds them (a page written on one line), `nodeId` stays unset
+  instead of pointing at the first element. A host can pass its detector's snippet and column
+  as they come.
+- Findings' messages are made plain where they enter the core (`locateFindings` and
+  `DesignFindings.set`): dashes used as punctuation (— and spaced –) become ": " or ", ", ranges
+  such as `4–5` keep theirs, whitespace collapses. `plainMessage`. A host can drop its own clean-up.
+- `CanvasToolsOptions.editorLink` (also in `ToolTextOptions`): `'share'` (default) or `'none'` for
+  an `editorUrl` that is the host's own panel, which the user cannot open by a link. With `'none'`,
+  or without `editorUrl`, no text mentions a link: the create result, the "not connected" and "does
+  not show the file" errors of capture and replies, `canvas_list` (no `editorUrl`) and the
+  descriptions of canvas_list and canvas_capture. A host that gives `editorUrl` for its embedded
+  panel should set `editorLink: 'none'` and can drop its rewriting of those texts.
+- `canvas4agents/react`: an artboard's header gives its name the room its actions leave (actions
+  at their natural width, the name truncated with an ellipsis); when that is under 64 px the
+  actions move to a line of their own above the name, and on a header under 260 px wide they show
+  icons only. An action shows an icon and a label with `c4a-action-icon` and `c4a-action-label`;
+  "Keep this" does. `@canvas4agents/studio`: Design, Chat and Delete do too.
+
 ## 0.3.0-alpha.9
 
 Hosts with several projects, design-check findings in the core, and the tools that needed a live

@@ -3,7 +3,7 @@
 // Design menu (a design pass by the agent). The check itself is the host's: the Studio only shows
 // what `StudioProject.findings` gives.
 import type { DesignFinding } from 'canvas4agents/agent'
-import { MenuItem, Popover, usePopover } from 'canvas4agents/react'
+import { MenuItem, Popover, SparkIcon, usePopover } from 'canvas4agents/react'
 
 /** A design pass the person may ask the agent for. */
 export type StudioDesignCommand = { command: string; label: string; hint: string }
@@ -82,12 +82,19 @@ export function DesignFindingsButton({
                   list.setOpen(false)
                   onFocus(finding)
                 }}
-                title={finding.nodeId ? 'Select the element' : undefined}
+                title={
+                  finding.nodeId
+                    ? finding.approximate
+                      ? 'Select the element it is near'
+                      : 'Select the element'
+                    : undefined
+                }
                 type="button"
               >
                 <span className="c4a-studio-finding-message">{finding.message}</span>
                 <span className="c4a-studio-finding-rule">
                   {finding.severity} · {finding.rule}
+                  {finding.nodeId && finding.approximate ? ' · near' : ''}
                 </span>
               </button>
             </li>
@@ -124,13 +131,15 @@ export function DesignMenu({
       <button
         aria-expanded={menu.open}
         aria-haspopup="menu"
+        aria-label="Design"
         className="c4a-studio-action"
         onClick={() => menu.setOpen(!menu.open)}
         ref={menu.anchor}
         title="Ask the agent for a design pass on this artboard"
         type="button"
       >
-        Design
+        <SparkIcon className="c4a-action-icon" size={14} />
+        <span className="c4a-action-label">Design</span>
       </button>
       <Popover
         align="end"

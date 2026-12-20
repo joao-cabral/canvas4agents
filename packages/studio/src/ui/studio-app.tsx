@@ -12,6 +12,7 @@ import {
   type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
+  CommentIcon,
   CommentsPanel,
   createCanvasCopy,
   Inspector,
@@ -19,6 +20,7 @@ import {
   LayersPanel,
   PrototypeView,
   SidePanel,
+  TrashIcon,
   useAgentSession,
   useCanvasEditor,
   useKeepProposal,
@@ -723,22 +725,26 @@ function StudioCanvas({
         <KeepProposalButton artboardId={id} editor={editor} state={keep} />
         {host ? (
           <button
+            aria-label="Chat"
             className="c4a-studio-action"
             onClick={() => sendArtboard(id)}
             title="Add this artboard to your message"
             type="button"
           >
-            Chat
+            <CommentIcon className="c4a-action-icon" size={14} />
+            <span className="c4a-action-label">Chat</span>
           </button>
         ) : null}
         <button
+          aria-label={deleting === id ? 'Delete?' : 'Delete'}
           className="c4a-studio-action"
           data-danger={deleting === id || undefined}
           onClick={() => remove(id)}
           title="Delete this artboard"
           type="button"
         >
-          {deleting === id ? 'Delete?' : 'Delete'}
+          <TrashIcon className="c4a-action-icon" size={14} />
+          <span className="c4a-action-label">{deleting === id ? 'Delete?' : 'Delete'}</span>
         </button>
       </>
     )

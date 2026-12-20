@@ -258,15 +258,19 @@ give them something to work on. Two hooks shape the design: a project with `desi
 disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agent to its brief and
 adds `canvas_design_context`, and `designCheck(written)` runs a design linter of your choice on
 the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
-`rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`). The tools
-place each finding on its element, list them in the create and apply results (never failing the
-call) and keep the latest per artboard in a `DesignFindings` store; give the same store to the
-Studio (`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text
-form, still adds its lines.
+`rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`, with a
+`column` and a `snippet` of the source when the linter has them). The tools place each finding on
+its element (`approximate` when the line held several and nothing told them apart), make its
+message plain, list them in the create and apply results grouped by rule (at most 8 rules per
+artboard; never failing the call) and keep every finding, up to 100 per artboard, in a
+`DesignFindings` store; give the same store to the Studio (`designFindings`) and it shows them on
+the artboards. `check(written)`, the plain-text form, still adds its lines.
 
 `canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
 the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives
-`editorUrl(file)`. `canvas_reply_comment` replies through the live editor when it shows the
+`editorUrl(file)`, the address the agent shares with the user. When that address is the host's own
+panel, which the user cannot open by a link, set `options.editorLink: 'none'`: no text mentions a
+link then. `canvas_reply_comment` replies through the live editor when it shows the
 comment's file, else in the file's saved comments (`ToolFile.replyComment`, on disk with
 `toolProject`).
 

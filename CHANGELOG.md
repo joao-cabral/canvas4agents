@@ -21,6 +21,23 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     unknown keys included. The backend's `state` op takes `only`.
   - The MCP App View is locked on the server's project. The browser Studio (`--studio`) still
     lists every project.
+- **Zoom keys and pinch zoom the canvas, not the whole Studio, in hosts that zoom the page.** In
+  a host that zooms the whole page on Cmd/Ctrl + = / −, Cmd/Ctrl + wheel or a pinch (an app that
+  embeds the page in its own browser engine), the MCP App View, inline and full screen, grew and
+  shrank as a whole; only the toolbar and the % menu zoomed the canvas.
+  - `@canvas4agents/studio`: a page zoom shell, opt-in. `mountStudio(element, { …, pageZoom:
+    true })`, or the parts (`startPageZoomShell`, `startPageZoomInput`, `isPageZoomFrame`,
+    `pageZoomSrcdoc`): the top document holds the Studio in a frame that stays at 100% (sized
+    `100vw * zoom` with CSS `zoom: 1 / zoom`), and each page zoom step zooms the canvas by the
+    same ratio around the pointer; a jump back to 100% is the canvas's 100%. The zoom is read from
+    `devicePixelRatio` only, never from the host's name; storage is optional. With `relay: true`
+    the shell passes an MCP App's JSON-RPC messages between the host and the frame, with
+    `containerDimensions`, `safeAreaInsets` and `size-changed` in the right px. The math is
+    exported as pure functions (`snapZoom`, `guessBase`, `changeOf`, `stepOf`…). `StudioApp`
+    takes `onPageZoomStep` to skip a step.
+  - The MCP App View uses it: a `srcdoc` frame of its own HTML (it works with an opaque origin),
+    the App's messages relayed. At 100% it behaves as before. The browser Studio (`--studio`) is
+    unchanged.
 
 ## 0.3.0-alpha.18
 

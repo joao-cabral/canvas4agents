@@ -94,6 +94,13 @@ The person can talk to the agent from there:
 Each of these is used only when the host offers it. Without `ui/message`, a note waits in the
 context for the next message; without either, the Studio hides its chat actions.
 
+**Zoom keys and pinch zoom the canvas.** A host that zooms the whole View on Cmd/Ctrl + = / −,
+Cmd/Ctrl + wheel or a pinch (an app that embeds it in its own browser engine) would make the whole
+Studio bigger or smaller. The View undoes that page zoom: the Studio stays at 100% and the canvas
+zooms by the same step instead, around the pointer (see the page zoom shell in
+`@canvas4agents/studio`). It needs nothing from the host and changes nothing while the page is
+at 100%.
+
 The agent's activity (what it is creating or editing) shows on the canvas: the View reads it
 every second. With it come the agent's **captures**: `canvas_capture` works while the Studio is
 open in the chat (it draws the artboard and sends the image back); when it is not open, the tool

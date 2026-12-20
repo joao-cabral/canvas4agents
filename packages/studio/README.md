@@ -158,8 +158,103 @@ await app.connect()
   proposals → `ui/update-model-context`, one block that replaces the last; exports →
   `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
   text; without either, `chat` is `false` and the Studio hides its chat actions.
-- The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB: they throw in the
-  hosts' sandboxes. The Export format is remembered in memory.
+- The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB (they throw in the
+  hosts' sandboxes), except the page zoom shell's base where storage works (below). The Export
+  format is remembered in memory.
+- The View is a page zoom shell (below): the document the host loads holds the Studio in a
+  `srcdoc` frame of the same HTML and relays the App's messages. At 100% nothing changes.
+
+### Page zoom shell (hosts that zoom the whole page)
+
+Some hosts zoom the whole page that shows the Studio on Cmd/Ctrl + = / −, Cmd/Ctrl + wheel or a
+trackpad pinch, instead of letting the page have those keys. That happens in an app that embeds
+the page in its own browser engine and handles the keys before the page (OpenCode Desktop does so
+for its embeds and its MCP App Views), and the zoom is kept per site. The page cannot block it,
+only undo it. With the shell, the Studio stays at 100% and each zoom step zooms the canvas
+instead, around the pointer; a jump back to 100% (Cmd/Ctrl + 0) is the canvas's 100%. A host
+whose keys reach the page does not need it.
+
+The top document becomes a shell: the Studio loads in a frame sized `100vw * zoom` with CSS
+`zoom: 1 / zoom`. Chromium passes a frame's CSS zoom on to its document, so inside it
+`devicePixelRatio`, `innerWidth`, pointer coordinates, element rects and style px agree as at
+100%: popovers, drags and overlays land right. (CSS `zoom` on `<html>` or a `transform: scale`
+wrapper do not do this: Chromium keeps pointer coordinates and rects in viewport px there.) The
+shell reads the zoom from `devicePixelRatio` against a base (`devicePixelRatio` at 100%), snapped
+to Chromium's levels (25% to 500%). The base comes from the host's width for the page when it
+gives one (`calibrate`), else a base saved earlier (`localStorage`, skipped when it throws), else
+`outerWidth / innerWidth` in a top-level window, else the screen scale that needs the smallest
+zoom. A change of `devicePixelRatio` with `innerWidth` changing too is a zoom step; with
+`innerWidth` unchanged it is another screen. It never asks which host it runs in.
+
+A page served from an address (the frame loads the same address again):
+
+```tsx
+mountStudio(element, { api: httpStudioApi(), host, pageZoom: true })
+```
+
+`mountStudio` makes the top document the shell (it returns it as `pageZoom`) and, in the frame,
+mounts the Studio. `pageZoom` also takes the shell's options. Without it, nothing changes.
+
+A host that needs more of the shell (its own messages, the width it shows the page at) uses the
+parts:
+
+```tsx
+import {
+  isPageZoomFrame,
+  mountStudio,
+  startPageZoomInput,
+  startPageZoomShell,
+} from '@canvas4agents/studio'
+
+if (!isPageZoomFrame()) {
+  const shell = startPageZoomShell({
+    src: location.href, // or srcdoc: pageZoomSrcdoc() for a page that is one inline file
+    focus: true, // the page is a whole panel: the Studio takes the keyboard when it loads
+    onStep: () => redrawSoon(), // each page zoom step, after the Studio got it
+  })
+  onPanelWidth((width) => shell.calibrate(width)) // the page's width in screen points, if known
+  // shell.frame is the Studio's frame: pass it the host's own events.
+} else {
+  startPageZoomInput()
+  mountStudio(root, {
+    api,
+    host,
+    // Optional: skip a step the host already applied for the same key.
+    onPageZoomStep: (step) => claimZoom(step),
+  })
+}
+```
+
+- `startPageZoomShell(options)`: `src` or `srcdoc`; `relay: true` for an MCP App View (below);
+  `storage` (`null` to keep nothing); `onStep`, `onChange` (`{ zoom, base, source }`); `onFail`,
+  called when the frame loads but its Studio never connects (a policy that blocks its scripts):
+  the frame is gone and the page should start the Studio itself. Returns `{ frame, state(),
+  calibrate(width), dispose() }`.
+- `startPageZoomInput()`, in the frame: connects to the shell (a `MessagePort`, never the window's
+  messages), turns each step into a `c4a:page-zoom` event that `StudioApp` applies, keeps the
+  frame's color scheme on the frame element, and sends every Cmd/Ctrl + wheel over the bars and
+  panels to the canvas, so a pinch never zooms the page. Outside a shell it does nothing.
+- The math is exported as pure functions (`snapZoom`, `guessBase`, `changeOf`, `stepOf`,
+  `zoomOf`, `wheelDeltaFor`, `PAGE_ZOOM_LEVELS`), and `zoomCanvasBy(ratio)` zooms the canvas
+  around the pointer.
+
+**In an MCP App View** (`relay: true`, what the View does): the frame is a `srcdoc` of the View's
+own HTML (`pageZoomSrcdoc()`, taken before anything changes the document), so it works with an
+opaque origin (`null`) and nothing else to load. The App runs in the frame and posts to its
+parent, the shell; the shell passes every JSON-RPC message on to the host, and the host's back to
+the frame, unchanged (ids included), so tool calls, `ui/message`, the model context, downloads,
+links and display mode requests work as without it. Only sizes change: the host's
+`containerDimensions` and `safeAreaInsets` are multiplied by the zoom for the frame, the View's
+`size-changed` divided by it for the host, and both are sent again when the zoom changes. The
+host's messages wait until the frame's App is up. The artboards inside keep their bridge as
+before (they post to their parent with `*`, the Studio's frame).
+
+Limits: past 500% and 25% the browser stops zooming, so the keys stop zooming the canvas until
+the person goes the other way; the page cannot reset the page zoom. A pinch that the host turns
+into a pinch zoom (`visualViewport.scale`) cannot be undone. Over an artboard the page does not
+see the pointer, so a step zooms around the element under it (its hover outline). The sizes the
+relay converts assume the host page shares the page zoom (it does when the whole frame tree is
+zoomed, as Chromium does).
 
 ## Export
 

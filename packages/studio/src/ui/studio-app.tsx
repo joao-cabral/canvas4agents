@@ -90,6 +90,8 @@ import {
   placeItem,
   zoomKey,
 } from './host-notes.js'
+import { onPageZoomStep, zoomCanvasBy } from './page-zoom-input.js'
+import type { PageZoomStep } from './page-zoom-levels.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
 
@@ -139,6 +141,12 @@ export type StudioAppProps = {
   canvasHost?: Omit<CanvasHost, 'assistant'>
   /** The file and artboard shown, and the agent session's status, as they change. */
   onViewChange?: (view: StudioView) => void
+  /**
+   * Inside a page zoom shell (`startPageZoomShell`), each page zoom step the shell undid zooms
+   * the canvas by the same ratio, or back to 100%. Return `false` to skip one (the host zoomed
+   * the canvas for the same key already).
+   */
+  onPageZoomStep?: (step: PageZoomStep) => unknown
 }
 
 /** What the Studio shows, for the page around it (an export button, a connect button). */
@@ -388,6 +396,7 @@ function StudioCanvas({
   stills = true,
   canvasHost,
   onViewChange,
+  onPageZoomStep: claimPageZoomStep,
 }: CanvasProps & { initialComments: CanvasComment[] }) {
   const file = project.file
   const copy = useMemo(
@@ -669,8 +678,21 @@ function StudioCanvas({
   }, [waitingOnAgent])
 
   // The host's zoom and view commands (keys its window keeps for itself).
-  const live = useRef({ editor, view })
-  live.current = { editor, view }
+  const live = useRef({ editor, view, claimPageZoomStep })
+  live.current = { editor, view, claimPageZoomStep }
+  // A page zoom the shell undid zooms the canvas instead (page-zoom-shell.ts).
+  useEffect(
+    () =>
+      onPageZoomStep((step) => {
+        if (live.current.claimPageZoomStep?.(step) === false) return
+        if (step.kind === 'ratio') zoomCanvasBy(step.ratio)
+        else {
+          const key = zoomKey('reset')
+          if (key) live.current.editor.handleKey(key)
+        }
+      }),
+    [],
+  )
   useEffect(
     () =>
       host?.onMessage?.((incoming) => {

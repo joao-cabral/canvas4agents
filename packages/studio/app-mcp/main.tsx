@@ -2,6 +2,10 @@
 // "Open the Studio" button; in full screen (Claude's side panel, a host's full view) it is the
 // Studio, on `canvas_studio` through the host. The build (vite.config.ts) inlines all of it into
 // one HTML file, as hosts serve the View from a sandbox that loads nothing else.
+//
+// The View is a page zoom shell (page-zoom-shell.ts): the document the host loads holds the View
+// in a `srcdoc` frame of the same HTML and relays the App's messages; a host that zooms the whole
+// page (Cmd/Ctrl + =, a pinch) then zooms the canvas instead. At 100% the shell changes nothing.
 import 'canvas4agents/react/styles.css'
 import '../src/styles.css'
 import './view.css'
@@ -11,6 +15,8 @@ import { createRoot } from 'react-dom/client'
 import type { StudioApi, StudioProject } from '../src/api.js'
 import { mcpStudioApi } from '../src/ui/mcp-api.js'
 import { type McpHostAdapter, mcpHostAdapter } from '../src/ui/mcp-host.js'
+import { startPageZoomInput } from '../src/ui/page-zoom-input.js'
+import { isPageZoomFrame, pageZoomSrcdoc, startPageZoomShell } from '../src/ui/page-zoom-shell.js'
 import { StudioApp } from '../src/ui/studio-app.js'
 
 declare const __STUDIO_VERSION__: string
@@ -25,10 +31,8 @@ const REAL_HEIGHT_LIMIT = 2000
 /** The Studio's height inline, in a host without full screen. */
 const INLINE_STUDIO_HEIGHT = 640
 
-const app = new App(
-  { name: 'canvas4agents Studio', version: __STUDIO_VERSION__ },
-  { availableDisplayModes: ['inline', 'fullscreen'] },
-)
+// Made in the document that shows the View (not in the shell).
+let app: App
 
 /**
  * Whether this page shows `blob:` images (the artboards' stills). Some hosts' policies block
@@ -282,6 +286,10 @@ function Thumb({ html, title, width = 1280 }: { html?: string; title: string; wi
 async function start() {
   const root = document.getElementById('root')
   if (!root) throw new Error('Missing #root')
+  app = new App(
+    { name: 'canvas4agents Studio', version: __STUDIO_VERSION__ },
+    { availableDisplayModes: ['inline', 'fullscreen'] },
+  )
   // Before connecting: the host sends the tool's result right after the handshake.
   let first: Shown = {}
   app.ontoolresult = (result) => {
@@ -298,7 +306,22 @@ async function start() {
   )
 }
 
-start().catch((cause: unknown) => {
-  const root = document.getElementById('root')
-  if (root) root.textContent = `The Studio could not connect to the chat: ${String(cause)}`
-})
+function startView() {
+  start().catch((cause: unknown) => {
+    const root = document.getElementById('root')
+    if (root) root.textContent = `The Studio could not connect to the chat: ${String(cause)}`
+  })
+}
+
+if (window.parent !== window && !isPageZoomFrame()) {
+  startPageZoomShell({
+    // Before anything changes the document: the frame gets it as the host gave it.
+    srcdoc: pageZoomSrcdoc(),
+    relay: true,
+    // A host policy that keeps the frame from running: the View runs here, without the shell.
+    onFail: startView,
+  })
+} else {
+  startPageZoomInput()
+  startView()
+}

@@ -2192,3 +2192,242 @@ pre code {
     margin-left: auto;
   }
 }
+
+/* Hero: the link to early access */
+
+.hero-cloud {
+  align-self: flex-start;
+  font-size: 14px;
+  color: var(--fg-muted);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-strong);
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.hero-cloud:hover {
+  color: var(--fg);
+  border-color: var(--fg-subtle);
+}
+
+/* Features: credits */
+
+.credits {
+  margin-top: 28px;
+  max-width: 760px;
+  font-size: 14px;
+  color: var(--fg-subtle);
+}
+
+.credits a,
+.tile p a {
+  color: var(--fg-muted);
+}
+
+.credits a:hover,
+.tile p a:hover {
+  color: var(--fg);
+}
+
+/* Early access */
+
+.waitlist {
+  display: grid;
+  gap: 20px;
+  padding: 28px;
+}
+
+.interests {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.interest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.interests legend,
+.field label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.interests legend span,
+.field label span {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--fg-subtle);
+}
+
+.interest {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 14px 14px 14px 42px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--night);
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease);
+}
+
+.interest:hover {
+  border-color: var(--line-strong);
+}
+
+.interest:has(input:checked) {
+  border-color: var(--you);
+}
+
+.interest input {
+  position: absolute;
+  left: 14px;
+  top: 15px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--you);
+}
+
+.interest-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--fg);
+}
+
+.interest-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.field input,
+.field select,
+.field textarea {
+  display: block;
+  width: 100%;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--night);
+  color: var(--fg);
+  font: 15px / 1.4 var(--sans);
+}
+
+.field input,
+.field select {
+  height: 44px;
+}
+
+.field textarea {
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 72px;
+}
+
+.field input::placeholder {
+  color: var(--fg-subtle);
+}
+
+.field select {
+  appearance: none;
+  padding-right: 32px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--fg-subtle) 50%) right 17px top 19px / 5px 5px
+    no-repeat,
+    linear-gradient(135deg, var(--fg-subtle) 50%, transparent 50%) right 12px top 19px / 5px 5px
+    no-repeat,
+    var(--night);
+}
+
+.field :focus-visible {
+  outline-offset: 0;
+  border-radius: 6px;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #f87171;
+}
+
+.field-error {
+  min-height: 18px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #fca5a5;
+}
+
+.hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.waitlist-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.waitlist-foot .btn {
+  flex: none;
+  min-width: 176px;
+  border: 0;
+  cursor: pointer;
+}
+
+.waitlist-foot .btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.waitlist-status {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.waitlist[data-state="done"] .waitlist-status {
+  color: var(--fg);
+}
+
+.waitlist[data-state="error"] .waitlist-status {
+  color: #fca5a5;
+}
+
+@media (max-width: 640px) {
+  .waitlist {
+    padding: 20px;
+  }
+
+  .interest-grid,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .waitlist-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}

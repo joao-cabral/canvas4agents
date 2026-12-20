@@ -55,6 +55,7 @@
           <a href="#how">How it works</a>
           <a href="#install">Install</a>
           <a href="#features">Features</a>
+          <a href="#early-access">Cloud</a>
           <a href="#open-source">Open source</a>
         </nav>
         <div class="nav-actions">
@@ -87,6 +88,7 @@
                 <button class="copy" type="button" data-copy hidden>Copy</button>
               </div>
               <p class="req">Needs Node 22+. Works with any MCP client.</p>
+              <a class="hero-cloud" href="#early-access">Get early access to Cloud <span aria-hidden="true">→</span></a>
             </div>
           </div>
         </div>
@@ -376,6 +378,91 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
               <p>Select, edit text, resize, properties and layers, a color picker with the page's colors, undo, preview and export.</p>
             </li>
           </ul>
+          <p class="credits">
+            Works with <a href="https://github.com/diego3g/craft">Craft</a> (by Diego Fernandes, MIT)
+            and <a href="https://github.com/pbakaus/impeccable">Impeccable</a> (by Paul Bakaus,
+            Apache-2.0) when you have them installed; canvas4agents ships neither.
+          </p>
+        </div>
+      </section>
+
+      <section class="section section-canvas" id="early-access" aria-labelledby="ea-title">
+        <div class="container split">
+          <div>
+            <p class="label"><span class="sq sq-agent" aria-hidden="true"></span>canvas4agents Cloud · early access</p>
+            <h2 id="ea-title">Coming: the Studio, hosted</h2>
+            <p class="section-lede">
+              We are building a hosted version for what a local server cannot do. Tell us what you
+              would use and we will write when it opens.
+            </p>
+            <ul class="reqs">
+              <li>The open-source core stays free and MIT</li>
+              <li>The Studio on your machine stays free</li>
+            </ul>
+            <p class="note">
+              We keep your e-mail and your answers, only to write to you about Cloud. No newsletter.
+            </p>
+          </div>
+          <form class="card waitlist" data-waitlist data-page="mcp" novalidate>
+            <fieldset class="interests">
+              <legend>What would you use? <span>Pick any</span></legend>
+              <div class="interest-grid">
+                <label class="interest">
+                  <input type="checkbox" name="interests" value="chat" />
+                  <span class="interest-title">The Studio inside ChatGPT and Claude</span>
+                  <span class="interest-text">No install: paste a URL into your chat app and the Studio opens in the chat (MCP Apps).</span>
+                </label>
+                <label class="interest">
+                  <input type="checkbox" name="interests" value="review" />
+                  <span class="interest-title">Review links</span>
+                  <span class="interest-text">Your team or client comments on the artboards from a link.</span>
+                </label>
+                <label class="interest">
+                  <input type="checkbox" name="interests" value="cloud" />
+                  <span class="interest-title">Projects in the cloud</span>
+                  <span class="interest-text">The same canvas on any machine, with version history.</span>
+                </label>
+                <label class="interest">
+                  <input type="checkbox" name="interests" value="design-pro" />
+                  <span class="interest-title">Design Pro</span>
+                  <span class="interest-text">An advanced design skill, ready-made design kits, and the design check on our servers.</span>
+                </label>
+              </div>
+            </fieldset>
+            <div class="fields">
+              <div class="field">
+                <label for="ea-email">E-mail</label>
+                <input id="ea-email" name="email" type="email" autocomplete="email" required placeholder="you@company.com" aria-describedby="ea-email-error" />
+                <p class="field-error" id="ea-email-error"></p>
+              </div>
+              <div class="field">
+                <label for="ea-agent">Which agent do you use?</label>
+                <select id="ea-agent" name="agent">
+                  <option value="">Choose one</option>
+                  <option>Claude Code</option>
+                  <option>Codex</option>
+                  <option>Cursor</option>
+                  <option>VS Code</option>
+                  <option>OpenCode</option>
+                  <option>Claude Desktop</option>
+                  <option>ChatGPT</option>
+                  <option>Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ea-note">Anything else? <span>Optional</span></label>
+              <textarea id="ea-note" name="note" rows="3" maxlength="500"></textarea>
+            </div>
+            <div class="hp" aria-hidden="true">
+              <label for="ea-website">Website</label>
+              <input id="ea-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="waitlist-foot">
+              <button class="btn btn-primary" type="submit">Join the waitlist</button>
+              <p class="waitlist-status" role="status" aria-live="polite"></p>
+            </div>
+          </form>
         </div>
       </section>
 

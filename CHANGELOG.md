@@ -27,7 +27,13 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     copy made `after` an artboard joins its row. `toolProject` sets `canArrange`.
   - `canvas4agents/react` and the Studio: `CanvasArtboard.row` and `column`; `ArtboardCanvas`
     stacks the rows and lines up the columns (each as wide as its widest artboard), and the
-    Studio passes them from the file, so a change shows with the next state like any other.
+    Studio passes them from the file, so a change shows with the next state like any other. A
+    fit takes the grid's whole width and, with several rows, the top of each row (the first
+    screen of the last one: `FitWorld.fitHeight`, `CameraSpan.height`); showing an artboard of a
+    lower row puts that row at the top.
+  - The chat's card stacks the rows too, with the columns lined up at the shared scale: as many
+    rows as stay readable in the card (two at 260–280 px), from the row of the artboard edited
+    last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`).
 
 ## 0.3.0-alpha.19
 

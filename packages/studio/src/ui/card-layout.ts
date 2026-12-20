@@ -1,5 +1,8 @@
-// Where the inline card's artboards go: a piece of the canvas, every artboard at one scale in a
-// row, as the Studio shows them. Pure (no DOM) so the rules are tested on their own.
+// Where the inline card's artboards go: a piece of the canvas, every artboard at one scale, in
+// the file's rows with their columns lined up, as the Studio shows them. Pure (no DOM) so the
+// rules are tested on their own.
+
+import { layoutRows } from 'canvas4agents/agent'
 
 export type CardBoard = {
   id: string
@@ -7,6 +10,9 @@ export type CardBoard = {
   width: number
   /** Page height in px, as measured; unknown until the page has drawn. */
   height?: number
+  /** Its row and column anchor in the file's layout (`layoutRows`). */
+  row?: string
+  column?: number
 }
 
 export type CardLayoutOptions = {
@@ -40,6 +46,8 @@ export type CardLayout = {
   contentWidth: number
   /** Where the row starts scrolled, so the focused artboard is in view. */
   scrollLeft: number
+  /** Rows of the file the card has no room for (their artboards are left out). */
+  moreRows: number
 }
 
 /** Room above the pages: the pills, then the names. */
@@ -60,6 +68,11 @@ export const CARD_MIN_HEIGHT = 40
 /** An outlier is scaled up at most this much (a 20 px icon stays a small icon). */
 export const CARD_MAX_OUTLIER_SCALE = 4
 
+/** Between two rows: the names of the row below. */
+export const CARD_ROW_GAP = 26
+/** A row is never lower than this on the card: past what fits, rows are left out (`moreRows`). */
+export const CARD_MIN_ROW_HEIGHT = 56
+
 /** A page's height before it has drawn: a phone is long, a wide page about a screen. */
 export function guessHeight(width: number): number {
   return width <= 600 ? Math.round(width * 1.8) : 900
@@ -68,52 +81,87 @@ export function guessHeight(width: number): number {
 /**
  * The card's layout. The scale is shared, as on the canvas, and chosen so the focused artboard
  * (else the first) is legible: {@link CARD_FOCUS_WIDTH} wide, or the card's width (less a peek
- * of the next one, {@link CARD_PEEK}); when every artboard fits the card at a larger scale, that
+ * of the next one, {@link CARD_PEEK}); when every column fits the card at a larger scale, that
  * one, up to 1.2 times as large. An artboard that would be smaller than
  * {@link CARD_MIN_WIDTH} × {@link CARD_MIN_HEIGHT} at it is scaled up to that (only these
- * outliers differ). A page taller than the room below the names is cropped there, not shrunk.
+ * outliers differ). Rows stack top to bottom with their columns lined up, sharing the room below
+ * the pills: as many as stay {@link CARD_MIN_ROW_HEIGHT} high, starting with the focused one's
+ * row when the first ones leave it out. A page taller than its row is cropped there, not shrunk.
  */
 export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOptions): CardLayout {
   const room = Math.max(1, options.height - CARD_TOP - 8)
   const inner = Math.max(1, options.width - 2 * CARD_PAD)
-  if (!boards.length) return { scale: 1, items: [], contentWidth: options.width, scrollLeft: 0 }
+  if (!boards.length) {
+    return { scale: 1, items: [], contentWidth: options.width, scrollLeft: 0, moreRows: 0 }
+  }
   const focus = boards.find((board) => board.id === options.focus) ?? boards[0]
   const focusWidth = Math.max(1, focus?.width ?? 1)
+  const rows = layoutRows(boards)
+  // The widest artboard of each column, in page px.
+  const columns: number[] = []
+  for (const row of rows) {
+    for (const { item, column } of row.cells) {
+      columns[column - 1] = Math.max(columns[column - 1] ?? 0, Math.max(1, item.width))
+    }
+  }
+  const used = columns.filter((width) => width > 0)
   // With others to the side, some of the next one shows: the row reads as one that scrolls.
-  const beside = boards.length > 1 ? inner * CARD_PEEK : inner
+  const beside = used.length > 1 ? inner * CARD_PEEK : inner
   const legible = Math.min(CARD_FOCUS_WIDTH, beside) / focusWidth
-  const total = boards.reduce((sum, board) => sum + Math.max(1, board.width), 0)
-  const fitAll = (inner - CARD_GAP * (boards.length - 1)) / total
+  const total = used.reduce((sum, width) => sum + width, 0)
+  const fitAll = (inner - CARD_GAP * (used.length - 1)) / total
   // Fitting every artboard may grow them a little, not much: past that, one or two artboards
   // would fill the card with their top and no longer read as a piece of the canvas.
   const scale = Math.min(CARD_MAX_SCALE, Math.max(legible, Math.min(fitAll, legible * 1.2)))
 
+  // The rows that fit, from the focused one's row when the first ones would leave it out.
+  const fits = Math.max(1, Math.floor((room + CARD_ROW_GAP) / (CARD_MIN_ROW_HEIGHT + CARD_ROW_GAP)))
+  const shownCount = Math.min(rows.length, fits)
+  const focusRow = rows.findIndex((row) => row.cells.some((cell) => cell.item.id === focus?.id))
+  const start = focusRow >= shownCount ? focusRow - shownCount + 1 : 0
+  const shown = rows.slice(start, start + shownCount)
+  const band = Math.max(1, (room - CARD_ROW_GAP * (shown.length - 1)) / shown.length)
+
+  const placed = shown.map((row, index) =>
+    row.cells.map(({ item: board, column }) => {
+      const width = Math.max(1, board.width)
+      const height = Math.max(1, board.height ?? guessHeight(width))
+      // Too small to read at the shared scale: up to the minimum, never past the legible width
+      // (a wide, low bar stays a bar) nor CARD_MAX_OUTLIER_SCALE.
+      const own = Math.max(scale, CARD_MIN_WIDTH / width, CARD_MIN_HEIGHT / height)
+      const ceiling = Math.max(
+        scale,
+        Math.min(CARD_MAX_OUTLIER_SCALE, Math.min(CARD_FOCUS_WIDTH, inner) / width),
+      )
+      const at = Math.min(own, ceiling)
+      const full = height * at
+      const item: CardItem = {
+        id: board.id,
+        x: 0,
+        y: Math.round(CARD_TOP + index * (band + CARD_ROW_GAP)),
+        width: Math.round(width * at),
+        // A very low page keeps a box you can see and click (its ground fills the rest).
+        height: Math.round(Math.min(Math.max(full, CARD_MIN_HEIGHT), band)),
+        scale: at,
+        cropped: full > band + 0.5,
+      }
+      return { item, column }
+    }),
+  )
+  // Columns line up across the rows shown, each as wide as its widest box there.
+  const boxes: number[] = []
+  for (const { item, column } of placed.flat()) {
+    boxes[column - 1] = Math.max(boxes[column - 1] ?? 0, item.width)
+  }
+  const lefts: number[] = []
   let x = CARD_PAD
-  const items = boards.map((board): CardItem => {
-    const width = Math.max(1, board.width)
-    const height = Math.max(1, board.height ?? guessHeight(width))
-    // Too small to read at the shared scale: up to the minimum, never past the legible width
-    // (a wide, low bar stays a bar) nor CARD_MAX_OUTLIER_SCALE.
-    const own = Math.max(scale, CARD_MIN_WIDTH / width, CARD_MIN_HEIGHT / height)
-    const ceiling = Math.max(
-      scale,
-      Math.min(CARD_MAX_OUTLIER_SCALE, Math.min(CARD_FOCUS_WIDTH, inner) / width),
-    )
-    const at = Math.min(own, ceiling)
-    const full = height * at
-    const item = {
-      id: board.id,
-      x,
-      y: CARD_TOP,
-      width: Math.round(width * at),
-      // A very low page keeps a box you can see and click (its ground fills the rest).
-      height: Math.round(Math.min(Math.max(full, CARD_MIN_HEIGHT), room)),
-      scale: at,
-      cropped: full > room + 0.5,
-    }
-    x += item.width + CARD_GAP
-    return item
-  })
+  for (let index = 0; index < boxes.length; index++) {
+    lefts[index] = x
+    if (boxes[index]) x += (boxes[index] as number) + CARD_GAP
+  }
+  const items = placed
+    .flat()
+    .map(({ item, column }) => ({ ...item, x: lefts[column - 1] ?? CARD_PAD }))
   const contentWidth = Math.max(options.width, x - CARD_GAP + CARD_PAD)
   // One artboard narrower than the card: in the middle, as the canvas fits one.
   if (items.length === 1 && items[0] && contentWidth === options.width) {
@@ -123,5 +171,5 @@ export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOpti
   const scrollLeft = target
     ? Math.max(0, Math.min(contentWidth - options.width, target.x - CARD_PAD))
     : 0
-  return { scale, items, contentWidth, scrollLeft }
+  return { scale, items, contentWidth, scrollLeft, moreRows: rows.length - shown.length }
 }

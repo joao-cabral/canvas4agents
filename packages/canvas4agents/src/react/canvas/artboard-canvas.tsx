@@ -66,7 +66,7 @@ const ZOOM_STEP = 1.25
 const ZOOM_PRESETS = [0.25, 0.5, 1, 2] as const
 const GAP = 64
 /** Between rows of artboards: room for the headers of the row below, zoomed out too. */
-const ROW_GAP = 240
+const ROW_GAP = 480
 /** World px of the last row a fit of several rows shows (about a first screen). */
 const FIT_ROW_HEIGHT = 800
 const PADDING = 32

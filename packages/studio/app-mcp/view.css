@@ -238,6 +238,23 @@ html.c4a-dark body {
   left: 10px;
 }
 
+.c4a-card-pill[data-place="bottom-end"] {
+  bottom: 10px;
+  right: 10px;
+}
+
+/* Room for "+n rows" next to the status. */
+.c4a-card[data-more-rows] .c4a-card-pill[data-place="bottom-start"] {
+  max-width: calc(100% - 104px);
+}
+
+.c4a-card-more {
+  padding: 0 12px;
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
 .c4a-card-seg {
   display: inline-flex;
   align-items: center;

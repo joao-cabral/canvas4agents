@@ -121,6 +121,62 @@ describe('CanvasCard', () => {
     expect(pill('bottom-start')?.querySelector('[data-busy]')).toBeTruthy()
   })
 
+  test('rows stack from the latest one, columns line up, and the rest show as "+n rows"', async () => {
+    const base = memoryStudioApi({
+      projects: [
+        {
+          key: 'shop',
+          name: 'Shop',
+          files: [
+            {
+              name: 'Main',
+              artboards: ['a', 'b', 'a2', 'a3'].map((id) => ({
+                id,
+                name: id.toUpperCase(),
+                html: `<h1>${id}</h1>`,
+                width: 1280,
+              })),
+            },
+          ],
+        },
+      ],
+    })
+    const rows: Record<string, { row?: string; column?: number }> = {
+      a2: { row: 'Row 2', column: 2 },
+      a3: { row: 'Row 3', column: 2 },
+    }
+    const api: StudioApi = {
+      ...base,
+      async state(...args) {
+        const state = await base.state(...args)
+        return {
+          ...state,
+          projects: state.projects.map((project) => ({
+            ...project,
+            artboards: project.artboards.map((artboard) => ({
+              ...artboard,
+              ...rows[artboard.id],
+            })),
+          })),
+        }
+      },
+    }
+    const opened: CardTarget[] = []
+    await act(async () =>
+      root.render(<CanvasCard api={api} onOpen={(target) => opened.push(target)} project="shop" />),
+    )
+    await until(() => Boolean(board('a3')))
+    // The artboard made last is in row 3: rows 2 and 3 show, A3 right under A2.
+    const a2 = board('a2') as HTMLElement
+    const a3 = board('a3') as HTMLElement
+    expect(a3.style.left).toBe(a2.style.left)
+    expect(Number.parseFloat(a3.style.top)).toBeGreaterThan(Number.parseFloat(a2.style.top))
+    expect(board('a')).toBeNull()
+    expect(pill('bottom-end')?.textContent).toBe('+1 row')
+    await act(async () => pill('bottom-end')?.click())
+    expect(opened).toHaveLength(1)
+  })
+
   test('the status pill, short in a narrow chat', () => {
     const artboards = [
       { id: 'home', name: 'Home', version: '1', createdAt: 0, updatedAt: NOW - 60_000 },

@@ -309,6 +309,14 @@
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
+  /* Narrower than the dock even with its insert tools folded: it scrolls, never clips. */
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.c4a-tool-bar > * {
+  flex-shrink: 0;
 }
 .c4a-view-bar {
   top: 12px;

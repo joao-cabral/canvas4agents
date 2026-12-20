@@ -45,6 +45,19 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   full screen without one, the frame; inline without one, 640 px or the frame when taller. The
   size it reports is never smaller than the frame, and through the page zoom shell it is rounded
   to the nearest px, so a frame that follows it never creeps.
+- **The Studio fits a narrow panel.** In a host's side panel (about 380 px), the switchers ran
+  under the history pill, the zoom pill was pushed out and the tool dock was cut at both sides.
+  Now nothing overlaps or leaves the frame, in the browser Studio and in the MCP App View, also
+  at a page zoom of 125%.
+  - `@canvas4agents/studio`: below 600 px wide, Preview, Settings, Export and the agent's status
+    go into a "⋯" menu next to undo and redo (⇧⌘E opens it). Below 480 px the switchers take a
+    row of their own and the history and zoom pills go under them; the artboards start below
+    both, and the inspector and the comments cover the canvas instead of squeezing it. The
+    switchers' names shorten to fit. The breakpoints are pure functions (`chrome-layout.ts`).
+  - `canvas4agents/react`: the tool dock folds its insert tools into one **Insert** menu when it
+    does not fit the canvas, and scrolls sideways if it still does not; `ArtboardCanvas` takes
+    `topInset` (the room over the canvas for a host's bars, default 56). A popover that fits
+    neither below nor above its trigger stays in the frame and scrolls.
 
 ## 0.3.0-alpha.18
 

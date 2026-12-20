@@ -18,8 +18,12 @@ import {
   Inspector,
   KeepProposalButton,
   LayersPanel,
+  MenuItem,
+  MenuSeparator,
+  PlayIcon,
   PrototypeView,
   SidePanel,
+  SlidersIcon,
   TrashIcon,
   UploadIcon,
   useAgentSession,
@@ -65,6 +69,7 @@ import {
   StatusLine,
   type Switchers,
 } from './chrome.js'
+import { chromeLayout, switcherRoom } from './chrome-layout.js'
 import { assistantSettled, mergeComments } from './comments-sync.js'
 import {
   DESIGN_COMMANDS,
@@ -1230,6 +1235,20 @@ function StudioCanvas({
   }
 
   const main = useRef<HTMLElement>(null)
+  // The chrome fits the Studio's width (a chat's side panel is narrow): chrome-layout.ts.
+  const [mainWidth, setMainWidth] = useState(0)
+  useEffect(() => {
+    const element = main.current
+    if (!element || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setMainWidth(Math.round(entry.contentRect.width))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const layout = chromeLayout(mainWidth)
+  const [rightPillsLeft, setRightPillsLeft] = useState<number>()
+  const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
   const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
@@ -1254,7 +1273,7 @@ function StudioCanvas({
   return (
     <CanvasHostProvider {...canvasHost} assistant={assistant}>
       <div className="c4a-root c4a-studio">
-        <main className="c4a-studio-main" data-view={view.mode} ref={main}>
+        <main className="c4a-studio-main" data-rows={layout.rows} data-view={view.mode} ref={main}>
           {empty ? <p className="c4a-studio-hint">{EMPTY_HINT}</p> : null}
           <ArtboardCanvas
             background="dots"
@@ -1266,11 +1285,15 @@ function StudioCanvas({
               setPanel('settings')
               setPropertiesRequest((count) => count + 1)
             }}
-            onOpenSettings={(id) => {
-              editor.selectArtboard(id)
-              setPanel((current) => (current === 'settings' ? null : 'settings'))
-            }}
-            onPlay={setPreview}
+            {...(layout.more.length
+              ? {}
+              : {
+                  onOpenSettings: (id: string) => {
+                    editor.selectArtboard(id)
+                    setPanel((current) => (current === 'settings' ? null : 'settings'))
+                  },
+                  onPlay: setPreview,
+                })}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }
@@ -1286,6 +1309,7 @@ function StudioCanvas({
               ) : null
             }
             toolbarHistory="none"
+            topInset={layout.rows === 2 ? 116 : undefined}
             {...(page ? { page } : {})}
             renderBubbleActions={bubbleActions}
             renderBubbleMenuItems={bubbleMenuItems}
@@ -1331,9 +1355,19 @@ function StudioCanvas({
               viewport={editor.viewport}
             />
           ) : files.artboards.length ? (
-            <CanvasPill mode={view.mode} onModeChange={view.setMode} switchers={switchers} />
+            <CanvasPill
+              maxWidth={room}
+              mode={view.mode}
+              onModeChange={view.setMode}
+              switchers={switchers}
+            />
           ) : empty ? (
-            <EmptyPill folder={project.directory} status={agent.status} switchers={switchers} />
+            <EmptyPill
+              folder={project.directory}
+              maxWidth={room}
+              status={agent.status}
+              switchers={switchers}
+            />
           ) : null}
           {files.artboards.length ? (
             <ActionsPill
@@ -1360,6 +1394,49 @@ function StudioCanvas({
                   : null
               }
               main={main}
+              more={
+                layout.more.length
+                  ? {
+                      menu: exportMenu,
+                      items: (
+                        <>
+                          <MenuItem
+                            disabled={!active}
+                            icon={<PlayIcon />}
+                            onSelect={() => {
+                              exportMenu.setOpen(false)
+                              if (active) setPreview(active)
+                            }}
+                          >
+                            {copy.play}
+                          </MenuItem>
+                          <MenuItem
+                            checked={panel === 'settings'}
+                            disabled={!active}
+                            icon={<SlidersIcon />}
+                            onSelect={() => {
+                              exportMenu.setOpen(false)
+                              setPanel((current) => (current === 'settings' ? null : 'settings'))
+                            }}
+                          >
+                            {copy.settings}
+                          </MenuItem>
+                          <MenuSeparator />
+                          <ExportMenuItems
+                            busy={exporting}
+                            onExport={(request) => {
+                              exportMenu.setOpen(false)
+                              runExport(request)
+                            }}
+                            recent={recentExports()}
+                            scopes={exportScopes()}
+                          />
+                        </>
+                      ),
+                    }
+                  : undefined
+              }
+              onLeftChange={setRightPillsLeft}
               sidePanel={panel}
               status={agent.status}
             />

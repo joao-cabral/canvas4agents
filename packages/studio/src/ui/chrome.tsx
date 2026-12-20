@@ -6,13 +6,24 @@ import {
   ArrowLeftIcon,
   type CanvasViewport,
   MonitorIcon,
+  MoreIcon,
   PhoneIcon,
   PlusIcon,
+  Popover,
   RedoIcon,
   SlidersIcon,
   UndoIcon,
+  type usePopover,
 } from 'canvas4agents/react'
-import { type ReactNode, type RefObject, useEffect, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -86,21 +97,28 @@ function ProjectAndFile({
 
 const SEPARATOR = <span className="c4a-toolbar-separator" />
 
+const pillWidth = (maxWidth: number | undefined): CSSProperties | undefined =>
+  maxWidth === undefined ? undefined : { maxWidth }
+
 /** Top left on an empty file: the switchers, the agent's status and a way to make an artboard. */
 export function EmptyPill({
   status,
   folder,
   switchers,
+  maxWidth,
 }: {
   status: AgentBadgeStatus
   folder: string
   switchers: Switchers
+  /** The room it has (a narrow Studio): the names shorten to fit. */
+  maxWidth?: number
 }) {
   return (
     <div
       aria-label="Canvas"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-left"
       role="toolbar"
+      style={pillWidth(maxWidth)}
     >
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
       {status === 'off' ? null : (
@@ -134,16 +152,20 @@ export function CanvasPill({
   switchers,
   mode,
   onModeChange,
+  maxWidth,
 }: {
   switchers: Switchers
   mode: ViewMode
   onModeChange: (mode: ViewMode) => void
+  /** The room it has (a narrow Studio): the names shorten to fit. */
+  maxWidth?: number
 }) {
   return (
     <div
       aria-label="Artboards and view"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-left"
       role="toolbar"
+      style={pillWidth(maxWidth)}
     >
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
       {SEPARATOR}
@@ -169,22 +191,49 @@ export function ActionsPill({
   exportMenu,
   sidePanel,
   history,
+  more,
+  onLeftChange,
 }: {
   main: RefObject<HTMLElement | null>
   /** The side panel on screen, if any: opening one moves the zoom pill. */
   sidePanel: string | null
   status: AgentBadgeStatus
   folder: string
-  /** The Export menu's trigger (`ExportMenu`). */
+  /** The Export menu's trigger (`ExportMenu`); not shown with `more`. */
   exportMenu: ReactNode
   /** Null when the canvas is read-only. */
   history: HistoryControls | null
+  /**
+   * A narrow Studio: a "⋯" button instead of the agent's status and Export, opening `menu` (the
+   * Export menu's popover, so ⇧⌘E opens it) with `items`.
+   */
+  more?: { menu: ReturnType<typeof usePopover>; items: ReactNode } | undefined
+  /** Its left edge in the Studio's px, as it moves (the switchers' pill stops short of it). */
+  onLeftChange?: (left: number) => void
 }) {
   const right = useViewBarRight(main, sidePanel)
+  const pill = useRef<HTMLDivElement>(null)
+  const leftChange = useRef(onLeftChange)
+  leftChange.current = onLeftChange
+  useLayoutEffect(() => {
+    const element = pill.current
+    const report = () => {
+      const box = main.current?.getBoundingClientRect()
+      const rect = element?.getBoundingClientRect()
+      if (box && rect?.width) leftChange.current?.(Math.round(rect.left - box.left))
+    }
+    report()
+    if (!element || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(report)
+    observer.observe(element)
+    if (main.current) observer.observe(main.current)
+    return () => observer.disconnect()
+  })
   return (
     <div
       aria-label="History, agent and export"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-right"
+      ref={pill}
       role="toolbar"
       style={{ right }}
     >
@@ -215,15 +264,51 @@ export function ActionsPill({
           {SEPARATOR}
         </>
       ) : null}
-      {status === 'off' ? null : (
+      {more ? (
         <>
-          <span className="c4a-studio-pill-text">
-            <AgentBadge compact folder={folder} status={status} />
-          </span>
-          {SEPARATOR}
+          <button
+            aria-expanded={more.menu.open}
+            aria-haspopup="menu"
+            aria-label="More"
+            className="c4a-tool"
+            data-c4a-more=""
+            data-tooltip="Preview, settings, export"
+            onClick={() => more.menu.setOpen(!more.menu.open)}
+            ref={more.menu.anchor as RefObject<HTMLButtonElement | null>}
+            type="button"
+          >
+            <MoreIcon size={15} />
+          </button>
+          <Popover
+            align="end"
+            anchor={more.menu.anchor}
+            className="c4a-studio-more-menu"
+            label="More"
+            onOpenChange={more.menu.setOpen}
+            open={more.menu.open}
+            role="menu"
+          >
+            {more.items}
+            {status === 'off' ? null : (
+              <p className="c4a-studio-more-agent">
+                <AgentBadge folder={folder} status={status} />
+              </p>
+            )}
+          </Popover>
+        </>
+      ) : (
+        <>
+          {status === 'off' ? null : (
+            <>
+              <span className="c4a-studio-pill-text">
+                <AgentBadge compact folder={folder} status={status} />
+              </span>
+              {SEPARATOR}
+            </>
+          )}
+          {exportMenu}
         </>
       )}
-      {exportMenu}
     </div>
   )
 }

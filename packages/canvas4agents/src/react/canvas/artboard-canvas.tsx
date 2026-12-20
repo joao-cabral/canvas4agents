@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,6 +46,7 @@ import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bub
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasComment, CanvasViewport } from '../types.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
+import { dockCompact } from './dock.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -88,13 +90,13 @@ function clampZoom(zoom: number) {
 }
 
 /** Camera that shows `width` world px from `left`, at the top, never above 100%. */
-function cameraFor(box: BoxSize, left: number, width: number): CanvasCamera {
-  if (!box.width || !width) return { x: PADDING, y: TOP_INSET + HEADER_SPACE, zoom: 1 }
+function cameraFor(box: BoxSize, left: number, width: number, top = TOP_INSET): CanvasCamera {
+  if (!box.width || !width) return { x: PADDING, y: top + HEADER_SPACE, zoom: 1 }
   const zoom = clampZoom(Math.min(1, (box.width - PADDING * 2) / width))
   return {
     zoom,
     x: Math.max(PADDING, (box.width - width * zoom) / 2) - left * zoom,
-    y: TOP_INSET + HEADER_SPACE,
+    y: top + HEADER_SPACE,
   }
 }
 
@@ -129,6 +131,11 @@ export type ArtboardCanvasProps = {
    * (the host draws its own with `editor.stepFromBar`; the keys keep working).
    */
   toolbarHistory?: 'toolbar' | 'none'
+  /**
+   * Room at the top of the canvas for the bars over it, in px: the artboards start below it and
+   * an element brought into view stays under it. Default 56 (one row of bars).
+   */
+  topInset?: number
   /**
    * The pointer entered or left a resize handle (the handle's hover fill changes): for hosts that
    * must ask their window to redraw.
@@ -177,6 +184,7 @@ export function ArtboardCanvas({
   onToggleCommentsPanel,
   toolbarExtras,
   toolbarHistory = 'toolbar',
+  topInset = TOP_INSET,
   renderBubbleActions,
   renderBubbleMenuItems,
   commentSettled,
@@ -266,7 +274,10 @@ export function ArtboardCanvas({
   }, [layout, canvasId, viewport])
 
   const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
-  const fitCamera = useMemo(() => cameraFor(box, 0, worldWidth), [box, worldWidth])
+  const fitCamera = useMemo(
+    () => cameraFor(box, 0, worldWidth, topInset),
+    [box, worldWidth, topInset],
+  )
   const camera = manualCamera ?? fitCamera
   const cameraRef = useRef(camera)
   cameraRef.current = camera
@@ -290,7 +301,7 @@ export function ArtboardCanvas({
         const zoom = clampZoom(current.zoom * factor)
         // Without a pointer (menu, keys): the middle of the canvas, at the artboards' top line, so
         // their headers stay in view.
-        const point = at ?? { x: box.width / 2, y: TOP_INSET + HEADER_SPACE }
+        const point = at ?? { x: box.width / 2, y: topInset + HEADER_SPACE }
         const ratio = zoom / current.zoom
         return {
           zoom,
@@ -298,15 +309,15 @@ export function ArtboardCanvas({
           y: point.y - (point.y - current.y) * ratio,
         }
       }),
-    [updateCamera, box.width],
+    [updateCamera, box.width, topInset],
   )
   const focusArtboard = useCallback(
     (artboardId: string) => {
       const item = layout.find((entry) => entry.artboard.id === artboardId)
-      if (item) setManualCamera(cameraFor(box, item.left, item.width))
+      if (item) setManualCamera(cameraFor(box, item.left, item.width, topInset))
       editor.selectArtboard(artboardId)
     },
-    [layout, box, editor.selectArtboard],
+    [layout, box, editor.selectArtboard, topInset],
   )
 
   const boxRef = useRef(box)
@@ -323,7 +334,7 @@ export function ArtboardCanvas({
         pin: () => setManualCamera((current) => current ?? cameraRef.current),
         focusArtboard: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
-          if (item) setManualCamera(cameraFor(boxRef.current, item.left, item.width))
+          if (item) setManualCamera(cameraFor(boxRef.current, item.left, item.width, topInset))
         },
         artboardRect: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
@@ -332,7 +343,7 @@ export function ArtboardCanvas({
         size: () => boxRef.current,
         element: () => viewportBox.current,
       }),
-    [editor.camera, zoomAt, viewportBox],
+    [editor.camera, zoomAt, viewportBox, topInset],
   )
   useEffect(() => {
     emitCamera(editor.camera, camera)
@@ -402,7 +413,7 @@ export function ArtboardCanvas({
         },
         {
           left: REVEAL_SIDE,
-          top: TOP_INSET,
+          top: topInset,
           right: box.width - REVEAL_SIDE,
           bottom: box.height - REVEAL_BOTTOM,
         },
@@ -410,7 +421,7 @@ export function ArtboardCanvas({
       if (!pan) return
       setManualCamera({ zoom, x: x - pan.x, y: y - pan.y })
     },
-    [layout, box],
+    [layout, box, topInset],
   )
 
   // Zoom keys and the bridge's wheel go through the editor.
@@ -645,6 +656,20 @@ export function ArtboardCanvas({
   const zoomMenu = usePopover()
   const editable = editor.editable
   const toolbarInsertables = editor.insertables.filter((insertable) => insertable.toolbar !== false)
+  // A canvas narrower than the dock (a chat's side panel): the insert tools fold into one menu.
+  const dock = useRef<HTMLDivElement>(null)
+  const insertMenu = usePopover()
+  const [fullDockWidth, setFullDockWidth] = useState(0)
+  const compactDock = dockCompact(box.width, fullDockWidth)
+  useLayoutEffect(() => {
+    if (compactDock) return
+    const element = dock.current
+    // Its natural width: the dock is capped at the canvas's width and scrolls past it.
+    const width = element ? element.scrollWidth + element.offsetWidth - element.clientWidth : 0
+    if (width && width !== fullDockWidth) setFullDockWidth(width)
+  })
+  const activeInsertable =
+    insertMode && toolbarInsertables.find((insertable) => insertable.kind === editor.insertKind)
 
   const dots = background === 'dots' ? dotTile(camera) : undefined
   const viewportStyle: CSSProperties = {
@@ -961,7 +986,13 @@ export function ArtboardCanvas({
             </Popover>
           </div>
 
-          <div className="c4a-toolbar c4a-tool-bar" role="toolbar" aria-label={t.tools}>
+          <div
+            className="c4a-toolbar c4a-tool-bar"
+            data-compact={compactDock ? '' : undefined}
+            ref={dock}
+            role="toolbar"
+            aria-label={t.tools}
+          >
             <button
               aria-label={t.selectTool}
               aria-pressed={editor.tool === 'select' && !editor.spaceHeld}
@@ -997,7 +1028,51 @@ export function ArtboardCanvas({
             {drawMode ? (
               <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
             ) : null}
-            {editable && toolbarInsertables.length ? (
+            {editable && toolbarInsertables.length && compactDock ? (
+              <>
+                <span className="c4a-toolbar-separator" />
+                <button
+                  aria-expanded={insertMenu.open}
+                  aria-haspopup="menu"
+                  aria-label={t.insert}
+                  aria-pressed={Boolean(activeInsertable)}
+                  className="c4a-tool"
+                  data-c4a-tools-more=""
+                  disabled={!activeArtboardId}
+                  onClick={() => insertMenu.setOpen(!insertMenu.open)}
+                  ref={insertMenu.anchor}
+                  title={t.insert}
+                  type="button"
+                >
+                  {activeInsertable ? (activeInsertable.icon ?? <PlusIcon />) : <PlusIcon />}
+                  <ChevronDownIcon size={12} />
+                </button>
+                <Popover
+                  align="center"
+                  anchor={insertMenu.anchor}
+                  label={t.insert}
+                  onOpenChange={insertMenu.setOpen}
+                  open={insertMenu.open}
+                  role="menu"
+                  side="top"
+                >
+                  {toolbarInsertables.map((insertable) => (
+                    <MenuItem
+                      checked={insertMode && editor.insertKind === insertable.kind}
+                      icon={insertable.icon}
+                      key={insertable.kind}
+                      onSelect={() => {
+                        editor.toggleInsert(insertable.kind)
+                        insertMenu.setOpen(false)
+                      }}
+                    >
+                      {insertableLabel(insertable, t)}
+                    </MenuItem>
+                  ))}
+                </Popover>
+              </>
+            ) : null}
+            {editable && toolbarInsertables.length && !compactDock ? (
               <>
                 <span className="c4a-toolbar-separator" />
                 {toolbarInsertables.map((insertable) => {

@@ -63,8 +63,20 @@ function place(anchor: DOMRect, content: DOMRect, side: Side, align: Align): CSS
         ? anchor.right - content.width
         : anchor.left + anchor.width / 2 - content.width / 2
   left = Math.min(Math.max(MARGIN, left), window.innerWidth - MARGIN - content.width)
-  return { position: 'fixed', top: Math.max(MARGIN, top), left }
+  // Neither below nor above has room (a short frame): it stays inside and scrolls.
+  const maxHeight = Math.max(0, window.innerHeight - 2 * MARGIN)
+  const clamped = Math.min(top, window.innerHeight - MARGIN - Math.min(content.height, maxHeight))
+  return {
+    position: 'fixed',
+    top: Math.max(MARGIN, clamped),
+    left: Math.max(MARGIN, left),
+    maxHeight,
+    ...(content.height >= maxHeight ? { overflowY: 'auto' as const } : {}),
+  }
 }
+
+/** Where a popover goes (exported for tests). */
+export const placePopover = place
 
 export type PopoverProps = {
   open: boolean

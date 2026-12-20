@@ -3,14 +3,20 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  type ArrangeMove,
+  type ArrangePlace,
+  arrange,
+  cleanRow,
   contentVersion,
   type DocumentStore,
   type EditedBy,
   type LiveComment,
+  layoutVersion,
   type PutResult,
   replySavedComment,
   type StoredDocument,
   toLiveComments,
+  validColumn,
 } from 'canvas4agents/agent'
 import { Trash, type TrashItem } from './trash.js'
 
@@ -32,6 +38,13 @@ export interface Artboard {
   readonly group?: string
   /** Desktop width in px; the canvas default (1280) without it. */
   readonly width?: number
+  /**
+   * Its row in the file's layout (rows go top to bottom in the order their first artboard
+   * appears); without it, the unnamed row. See `layoutRows` in `canvas4agents/agent`.
+   */
+  readonly row?: string
+  /** The column it is anchored to in its row (1-based), when not just after the previous one. */
+  readonly column?: number
   readonly createdAt: number
 }
 
@@ -100,7 +113,7 @@ export function parseManifest(raw: unknown): Artboard[] {
   const artboards: Artboard[] = []
   for (const entry of list) {
     if (entry === null || typeof entry !== 'object') continue
-    const { id, name, group, width, createdAt } = entry as Record<string, unknown>
+    const { id, name, group, width, row, column, createdAt } = entry as Record<string, unknown>
     if (!isArtboardId(id) || seen.has(id.toLowerCase())) continue
     seen.add(id.toLowerCase())
     artboards.push({
@@ -108,6 +121,8 @@ export function parseManifest(raw: unknown): Artboard[] {
       name: typeof name === 'string' && name.trim() ? name.trim() : id,
       ...(typeof group === 'string' && group.trim() ? { group: group.trim() } : {}),
       ...(validWidth(width) ? { width } : {}),
+      ...(cleanRow(row) ? { row: cleanRow(row) } : {}),
+      ...(validColumn(column) && column > 1 ? { column } : {}),
       createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : 0,
     })
   }
@@ -290,45 +305,83 @@ export class CanvasFile {
   }
 
   /**
-   * Writes new artboards and lists them after the others (or right after `after`), in order.
-   * Several artboards made together share `group` (variations); ids come from the group and the
-   * names. `editedBy` is who made them: an agent, or a person in an editor.
+   * Writes new artboards and lists them after the others (or right after `after`, in its row, or
+   * at `place` in the layout), in order. Several artboards made together share `group`
+   * (variations); ids come from the group and the names. `editedBy` is who made them: an agent,
+   * or a person in an editor. A `place` the layout does not have throws an `ArrangeError` before
+   * anything is written.
    */
   async create(
     inputs: readonly ArtboardInput[],
     group?: string,
     now = Date.now(),
-    options: { after?: string; editedBy?: EditedBy } = {},
+    options: { after?: string; place?: ArrangePlace; editedBy?: EditedBy } = {},
   ): Promise<Artboard[]> {
     return this.#serialized(async () => {
       await this.sync(0)
       const taken = new Set(this.#artboards.map((artboard) => artboard.id.toLowerCase()))
       const created: Artboard[] = []
-      await mkdir(this.root, { recursive: true })
+      const after = options.after ? this.get(options.after) : undefined
       for (const [index, input] of inputs.entries()) {
         const base = slug(group ? `${group} ${input.name}` : input.name, `artboard-${index + 1}`)
         let id = base
         for (let count = 2; taken.has(id.toLowerCase()); count++) id = `${base}-${count}`
         taken.add(id.toLowerCase())
-        await atomicWrite(this.#file(id), input.html)
-        if (options.editedBy !== 'human') this.#agentVersions.set(id, contentVersion(input.html))
         created.push({
           id,
           name: input.name.trim() || id,
           ...(group?.trim() ? { group: group.trim() } : {}),
           ...(validWidth(input.width) ? { width: input.width } : {}),
+          ...(after?.row ? { row: after.row } : {}),
           createdAt: now,
         })
       }
-      const at = options.after
-        ? this.#artboards.findIndex((artboard) => artboard.id === options.after)
-        : -1
-      this.#artboards =
+      const at = after ? this.#artboards.indexOf(after) : -1
+      let list =
         at < 0
           ? [...this.#artboards, ...created]
           : [...this.#artboards.slice(0, at + 1), ...created, ...this.#artboards.slice(at + 1)]
+      if (options.place) {
+        list = arrange(list, [
+          { op: 'move', artboards: created.map((artboard) => artboard.id), ...options.place },
+        ])
+      }
+      await mkdir(this.root, { recursive: true })
+      for (const [index, artboard] of created.entries()) {
+        const html = inputs[index]?.html ?? ''
+        await atomicWrite(this.#file(artboard.id), html)
+        if (options.editedBy !== 'human') this.#agentVersions.set(artboard.id, contentVersion(html))
+      }
+      this.#artboards = list
       await this.#saveManifest()
-      return created
+      const placed = new Map(list.map((artboard) => [artboard.id, artboard]))
+      return created.map((artboard) => placed.get(artboard.id) ?? artboard)
+    })
+  }
+
+  /** A short hash of the layout (order, rows, columns), for `arrange`'s version check. */
+  layoutVersion(): string {
+    return layoutVersion(this.#artboards)
+  }
+
+  /**
+   * Moves artboards and rows of the layout (`arrange` in `canvas4agents/agent`); their files stay
+   * as they are. With `baseVersion`, only while the layout is still at that version: otherwise
+   * nothing moves and `ok` is false. A move the layout cannot make throws an `ArrangeError`.
+   */
+  async arrange(
+    moves: readonly ArrangeMove[],
+    options: { baseVersion?: string } = {},
+  ): Promise<{ ok: boolean; version: string; artboards: readonly Artboard[] }> {
+    return this.#serialized(async () => {
+      await this.sync(0)
+      const current = layoutVersion(this.#artboards)
+      if (options.baseVersion !== undefined && options.baseVersion !== current) {
+        return { ok: false, version: current, artboards: this.#artboards }
+      }
+      this.#artboards = arrange(this.#artboards, moves)
+      await this.#saveManifest()
+      return { ok: true, version: layoutVersion(this.#artboards), artboards: this.#artboards }
     })
   }
 

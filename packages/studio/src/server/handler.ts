@@ -9,6 +9,7 @@ import {
   OutsideProjectError,
   serveActivity,
 } from '@canvas4agents/workspace'
+import type { ArrangeMove } from 'canvas4agents/agent'
 import { exportFileName } from 'canvas4agents/export'
 import { STUDIO_DOCUMENT_LIMIT, STUDIO_EXPORT_LIMIT, STUDIO_MESSAGE_LIMIT } from '../api.js'
 import {
@@ -206,6 +207,18 @@ async function route(
     if (action === 'keep' && req.method === 'POST' && part === undefined) {
       const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
       return json(res, 200, await backend.keepProposal({ file: key, id: body.id as string }))
+    }
+    if (action === 'arrange' && req.method === 'POST' && part === undefined) {
+      const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
+      return json(
+        res,
+        200,
+        await backend.arrange({
+          file: key,
+          moves: body.moves as ArrangeMove[],
+          baseVersion: body.baseVersion as string,
+        }),
+      )
     }
     if (action === 'restore' && req.method === 'POST' && part === undefined) {
       const body = await readJson(req, STUDIO_MESSAGE_LIMIT)

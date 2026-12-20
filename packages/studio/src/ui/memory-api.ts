@@ -3,15 +3,19 @@
 // conflict, "Keep this" puts the other proposals in a trash that Undo empties back.
 import { DEFAULT_MAX_INSERT_HTML } from 'canvas4agents'
 import {
+  ArrangeError,
+  arrange,
   artboardStyles,
   contentVersion,
   DEFAULT_COMPONENTS_COLLECTION,
   type DesignFinding,
+  layoutVersion,
   readComponents,
 } from 'canvas4agents/agent'
 import type { CanvasComment } from 'canvas4agents/react'
 import type {
   StudioApi,
+  StudioArrangeResult,
   StudioArtboard,
   StudioComponent,
   StudioFile,
@@ -28,6 +32,9 @@ export type MemoryArtboardInput = {
   html: string
   group?: string
   width?: number
+  /** Its row in the file's layout, and the column it is anchored to. */
+  row?: string
+  column?: number
   /** Design-check findings to show on it (`file` and `artboard` are filled in). */
   findings?: readonly Omit<DesignFinding, 'file' | 'artboard'>[]
 }
@@ -140,6 +147,8 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
           createdAt: now(),
           ...(artboard.group ? { group: artboard.group } : {}),
           ...(artboard.width ? { width: artboard.width } : {}),
+          ...(artboard.row ? { row: artboard.row } : {}),
+          ...(artboard.column ? { column: artboard.column } : {}),
           ...(artboard.findings?.length ? { findings: artboard.findings } : {}),
         })),
       )
@@ -358,6 +367,23 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
         restored.push(artboard.id)
       }
       return { restored }
+    },
+
+    async arrange(key, moves, baseVersion): Promise<StudioArrangeResult> {
+      const file = fileOf(key)
+      const current = layoutVersion(file.artboards)
+      if (current === baseVersion) {
+        try {
+          file.artboards = arrange(file.artboards, moves)
+        } catch (error) {
+          throw error instanceof ArrangeError ? new Error(error.message) : error
+        }
+      }
+      return structuredClone({
+        status: current === baseVersion ? 'ok' : 'conflict',
+        version: layoutVersion(file.artboards),
+        artboards: file.artboards.map(artboardView),
+      })
     },
 
     async comments(key) {

@@ -9,8 +9,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { ArtboardRect } from '../../protocol.js'
-import { CommentComposer, CommentThread, CommentToolSlot } from '../comments/comments.js'
+import type { ArrangeMove } from '../../agent/arrange.js'
+import type { ArtboardNode, ArtboardRect } from '../../protocol.js'
+import {
+  CommentComposer,
+  CommentThread,
+  CommentToolSlot,
+  PromptComposer,
+} from '../comments/comments.js'
+import { artboardPromptTarget } from '../comments/prompt-placement.js'
 import { DrawLayer, PenOptions } from '../draw/draw-tool.js'
 import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
@@ -34,6 +41,7 @@ import {
 } from '../icons.js'
 import { insertableLabel } from '../insert/insertables.js'
 import { ColorFieldContext } from '../inspector/color-picker.js'
+import { layerName } from '../layers/layer-names.js'
 import {
   isOverlayEvent,
   MenuItem,
@@ -45,16 +53,20 @@ import {
 import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bubble.js'
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasComment, CanvasViewport } from '../types.js'
+import { ARRANGE_HINT_LIMIT, arrangeHintCount, saveArrangeHintCount } from './arrange-hint.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
 import {
   type CameraHold,
   FIT,
   type FitOptions,
+  gridFitHeight,
   panHold,
   pinHold,
   resolveCamera,
 } from './camera-fit.js'
 import { type DockWidths, dockLevel } from './dock.js'
+import { type DropTarget, dropTarget } from './drop-target.js'
+import { gridPlaces } from './grid.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -64,6 +76,17 @@ const ZOOM_MAX = 4
 const ZOOM_STEP = 1.25
 const ZOOM_PRESETS = [0.25, 0.5, 1, 2] as const
 const GAP = 64
+/**
+ * Between an artboard and the one under it in its column: room for the header of the one under
+ * (its name, about 30 screen px tall at any zoom; the actions wrap above it only when the header is
+ * narrow, on hover or selection). 480 world px keep the name line clear of the artboard above down
+ * to about 6% zoom (30 / 480), around the floor of a fit (`ZOOM_MIN` is 5%): a fit of a grid only
+ * goes lower in a panel narrower than the grid by over twenty times. At 100% it reads as a clear
+ * break between rows, as the old row gap did.
+ */
+const ROW_GAP = 480
+/** World px of the lowest artboard a fit of a stacked grid shows (about a first screen). */
+const FIT_ROW_HEIGHT = 800
 const PADDING = 32
 /** Room above the artboards for their header (screen px). */
 const HEADER_SPACE = 36
@@ -73,6 +96,11 @@ const TOP_INSET = 56
 const REVEAL_BOTTOM = 96
 /** Room at the sides when bringing an element into view. */
 const REVEAL_SIDE = 24
+/** How far (screen px) the pointer goes on an artboard's name before it drags the artboard. */
+const ARRANGE_THRESHOLD = 4
+/** Near the canvas's edge (screen px), a drag pans the canvas, up to this many px per frame. */
+const EDGE_PAN = 40
+const EDGE_PAN_SPEED = 14
 /** Pixels per line when the wheel scrolls by lines (`deltaMode` 1). */
 const LINE_HEIGHT = 16
 /** The comment-mode cursor outside the artboards (inside, the bridge sets the same). */
@@ -120,14 +148,34 @@ function naturalWidth(element: HTMLElement): number {
   return Math.ceil(content + gaps + box)
 }
 
-/** Fits an artboard's width at the top, refitted as the canvas changes size. */
-function spanHold(item: { left: number; width: number }): CameraHold {
-  return { kind: 'span', span: { left: item.left, width: item.width }, offset: { x: 0, y: 0 } }
+/** Fits an artboard's width at the top (of its row), refitted as the canvas changes size. */
+function spanHold(item: { left: number; top: number; width: number }): CameraHold {
+  return {
+    kind: 'span',
+    span: { left: item.left, width: item.width },
+    offset: { x: 0, y: item.top },
+  }
 }
 
 /** How the camera fits the canvas (`camera-fit.ts`), below `top` px of bars. */
 function fitOptions(top: number): FitOptions {
   return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
+}
+
+/**
+ * A field for one message to a host's chat, below an element (`node`) or the top of an artboard.
+ * One at a time: a comment being written or a thread opening closes it (`onCancel`), and Escape
+ * on the canvas closes it before anything else.
+ */
+export type CanvasPrompt = {
+  artboardId: string
+  node?: Pick<ArtboardNode, 'path' | 'tag' | 'id' | 'marker' | 'text' | 'rect'>
+  /** Changes when the host opens it again on the same target: the field takes the focus back. */
+  request?: unknown
+  placeholder: string
+  /** The text typed, never empty. */
+  onSubmit: (text: string) => void
+  onCancel: () => void
 }
 
 export type ArtboardCanvasProps = {
@@ -187,6 +235,8 @@ export type ArtboardCanvasProps = {
   renderBubbleMenuItems?: (selection: CanvasSelection) => readonly BubbleMenuItem[]
   /** Header buttons per artboard (after Settings). */
   renderArtboardActions?: (artboardId: string) => ReactNode
+  /** The host's message field, open (see {@link CanvasPrompt}). */
+  prompt?: CanvasPrompt
   /** A request to open an artboard's properties (from the bubble). */
   onOpenProperties?: (artboardId: string) => void
   /**
@@ -195,6 +245,13 @@ export type ArtboardCanvasProps = {
    * page. Absent or an unknown id: every artboard.
    */
   page?: string
+  /**
+   * Moving an artboard by dragging its name (a click still selects it, a double click focuses
+   * it): the moves, as `canvas_arrange` takes them, for the place it is dropped on (between two
+   * artboards of a row, below or above one, an empty cell). The host saves them; the canvas shows
+   * the new layout once its artboards' `row` and `column` change. Absent: no drag.
+   */
+  onArrange?: (moves: ArrangeMove[], artboardId: string) => void
   /** The canvas background: `dots` draws a dot grid that follows the camera. Default `none`. */
   background?: 'none' | 'dots'
   className?: string
@@ -226,8 +283,10 @@ export function ArtboardCanvas({
   commentSettled,
   onHandleHover,
   renderArtboardActions,
+  prompt,
   onOpenProperties,
   page,
+  onArrange,
   background = 'none',
   className,
 }: ArtboardCanvasProps) {
@@ -276,8 +335,7 @@ export function ArtboardCanvas({
   )
   const layout = useMemo(() => {
     void documents.revision
-    let left = 0
-    return shownArtboards.map((artboard) => {
+    const sized = shownArtboards.map((artboard) => {
       const entry = documents.read(artboard.id)
       const frameHtml = entry?.frameHtml ?? artboard.html
       const frameKey = entry?.frameKey ?? 0
@@ -291,7 +349,6 @@ export function ArtboardCanvas({
         artboard,
         frameHtml,
         frameKey,
-        left,
         width,
         /** Height measured in this load: only with it can a still be rendered. */
         measured: current,
@@ -299,9 +356,23 @@ export function ArtboardCanvas({
         lastHeight: measured,
         height: artboardHeight(artboard.height, measured, viewport),
       }
-      left += width + GAP
       return item
     })
+    const places = gridPlaces(
+      sized.map((item) => ({
+        id: item.artboard.id,
+        ...(item.artboard.row ? { row: item.artboard.row } : {}),
+        ...(item.artboard.column ? { column: item.artboard.column } : {}),
+        width: item.width,
+        height: item.height,
+      })),
+      GAP,
+      ROW_GAP,
+    )
+    return sized.map((item) => ({
+      ...item,
+      ...(places.get(item.artboard.id) ?? { left: 0, top: 0 }),
+    }))
   }, [shownArtboards, viewport, heights, documents, canvasId])
   useEffect(() => {
     for (const item of layout) {
@@ -310,12 +381,18 @@ export function ArtboardCanvas({
     }
   }, [layout, canvasId, viewport])
 
-  const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
-  const worldHeight = layout.reduce((tallest, item) => Math.max(tallest, item.height), 0)
+  const worldWidth = layout.reduce((right, item) => Math.max(right, item.left + item.width), 0)
+  const worldHeight = layout.reduce((bottom, item) => Math.max(bottom, item.top + item.height), 0)
+  // With artboards stacked under others, a fit shows the top of every one (the first screen of the
+  // lowest); one row fits its width, and tall pages scroll as before.
+  const fitHeight = gridFitHeight(layout, FIT_ROW_HEIGHT)
+  const fitWorld = useMemo(
+    () => ({ width: worldWidth, height: worldHeight, ...(fitHeight ? { fitHeight } : {}) }),
+    [worldWidth, worldHeight, fitHeight],
+  )
   const camera = useMemo(
-    () =>
-      resolveCamera(hold, box, { width: worldWidth, height: worldHeight }, fitOptions(topInset)),
-    [hold, box, worldWidth, worldHeight, topInset],
+    () => resolveCamera(hold, box, fitWorld, fitOptions(topInset)),
+    [hold, box, fitWorld, topInset],
   )
   const cameraRef = useRef(camera)
   cameraRef.current = camera
@@ -362,8 +439,8 @@ export function ArtboardCanvas({
   boxRef.current = box
   const layoutRef = useRef(layout)
   layoutRef.current = layout
-  const worldWidthRef = useRef(worldWidth)
-  worldWidthRef.current = worldWidth
+  const fitWorldRef = useRef(fitWorld)
+  fitWorldRef.current = fitWorld
   useEffect(
     () =>
       attachCamera(editor.camera, {
@@ -371,18 +448,20 @@ export function ArtboardCanvas({
         set: (next) => setHold({ kind: 'user', camera: { ...next, zoom: clampZoom(next.zoom) } }),
         panBy: (dx, dy) =>
           setHold((current) =>
-            panHold(current, dx, dy, cameraRef.current.zoom, worldWidthRef.current),
+            panHold(current, dx, dy, cameraRef.current.zoom, fitWorldRef.current),
           ),
         zoomAt,
         fit: () => setHold(FIT),
-        pin: () => setHold((current) => pinHold(current, worldWidthRef.current)),
+        pin: () => setHold((current) => pinHold(current, fitWorldRef.current)),
         focusArtboard: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
           if (item) setHold(spanHold(item))
         },
         artboardRect: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
-          return item ? { x: item.left, y: 0, width: item.width, height: item.height } : undefined
+          return item
+            ? { x: item.left, y: item.top, width: item.width, height: item.height }
+            : undefined
         },
         size: () => boxRef.current,
         element: () => viewportBox.current,
@@ -451,7 +530,7 @@ export function ArtboardCanvas({
       const pan = panToReveal(
         {
           x: x + (frame.left + rect.x) * zoom,
-          y: y + rect.y * zoom,
+          y: y + (frame.top + rect.y) * zoom,
           width: rect.width * zoom,
           height: rect.height * zoom,
         },
@@ -463,7 +542,7 @@ export function ArtboardCanvas({
         },
       )
       if (!pan) return
-      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, worldWidthRef.current))
+      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, fitWorldRef.current))
     },
     [layout, box, topInset],
   )
@@ -536,6 +615,135 @@ export function ArtboardCanvas({
     dragFrom.current = null
     setPanning(false)
   }, [])
+
+  // Dragging an artboard by its name (`drop-target.ts`): past a few px it follows the pointer, and
+  // the drop sends the moves to the host.
+  const [moving, setMoving] = useState<{
+    id: string
+    /** The ghost's top left corner, in world px. */
+    at: { x: number; y: number }
+    target?: DropTarget
+  }>()
+  const onArrangeRef = useRef(onArrange)
+  onArrangeRef.current = onArrange
+  const arrangeEnabled = Boolean(onArrange) && !pageArtboard && artboards.length > 1
+  const dragsNames = arrangeEnabled && !panMode
+  // "Drag to move" replaces the name's hint the first few times (`arrange-hint.ts`).
+  const [hintCount, setHintCount] = useState(arrangeHintCount)
+  const dragHint = dragsNames && hintCount < ARRANGE_HINT_LIMIT
+  const countDragHint = useCallback(
+    () => setHintCount(saveArrangeHintCount(arrangeHintCount() + 1)),
+    [],
+  )
+  const startArrange = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>, artboardId: string) => {
+      if (event.button !== 0 || !onArrangeRef.current) return
+      const handle = event.currentTarget
+      const pointerId = event.pointerId
+      const start = { x: event.clientX, y: event.clientY }
+      let last = start
+      let dragging = false
+      let frame = 0
+      let offset = { x: 0, y: 0 }
+      let target: DropTarget | undefined
+      const toWorld = (point: { x: number; y: number }) => {
+        const rect = viewportBox.current?.getBoundingClientRect()
+        const { x, y, zoom } = cameraRef.current
+        return {
+          x: (point.x - (rect?.left ?? 0) - x) / zoom,
+          y: (point.y - (rect?.top ?? 0) - y) / zoom,
+        }
+      }
+      const update = () => {
+        const world = toWorld(last)
+        const items = layoutRef.current
+        target = dropTarget({
+          items: items.map((item) => ({
+            id: item.artboard.id,
+            ...(item.artboard.row ? { row: item.artboard.row } : {}),
+            ...(item.artboard.column ? { column: item.artboard.column } : {}),
+            width: item.width,
+            height: item.height,
+          })),
+          places: new Map(items.map((item) => [item.artboard.id, item])),
+          dragged: artboardId,
+          point: world,
+          gap: GAP,
+          rowGap: ROW_GAP,
+          zoom: cameraRef.current.zoom,
+        })
+        setMoving({
+          id: artboardId,
+          at: { x: world.x - offset.x, y: world.y - offset.y },
+          ...(target ? { target } : {}),
+        })
+      }
+      // Near an edge of the canvas the camera moves under the pointer.
+      const edgePan = () => {
+        frame = 0
+        const rect = viewportBox.current?.getBoundingClientRect()
+        if (!dragging || !rect) return
+        const speed = (inside: number) =>
+          inside < EDGE_PAN
+            ? Math.round(((EDGE_PAN - Math.max(0, inside)) / EDGE_PAN) * EDGE_PAN_SPEED)
+            : 0
+        const dx = speed(last.x - rect.left) - speed(rect.right - last.x)
+        const dy = speed(last.y - rect.top) - speed(rect.bottom - last.y)
+        if (!dx && !dy) return
+        updateCamera((current) => ({ ...current, x: current.x + dx, y: current.y + dy }))
+        update()
+        frame = requestAnimationFrame(edgePan)
+      }
+      const move = (next: PointerEvent) => {
+        if (next.pointerId !== pointerId) return
+        last = { x: next.clientX, y: next.clientY }
+        if (!dragging) {
+          if (Math.hypot(last.x - start.x, last.y - start.y) < ARRANGE_THRESHOLD) return
+          dragging = true
+          const place = layoutRef.current.find((item) => item.artboard.id === artboardId)
+          const from = toWorld(start)
+          offset = { x: from.x - (place?.left ?? 0), y: from.y - (place?.top ?? 0) }
+        }
+        next.preventDefault()
+        update()
+        if (!frame) frame = requestAnimationFrame(edgePan)
+      }
+      const finish = (drop: boolean) => {
+        handle.removeEventListener('pointermove', move)
+        handle.removeEventListener('pointerup', up)
+        handle.removeEventListener('pointercancel', cancel)
+        handle.removeEventListener('lostpointercapture', cancel)
+        window.removeEventListener('keydown', onEscape, true)
+        cancelAnimationFrame(frame)
+        if (!dragging) return
+        setMoving(undefined)
+        if (drop && target) {
+          onArrangeRef.current?.(target.moves, artboardId)
+          setHintCount(saveArrangeHintCount(ARRANGE_HINT_LIMIT))
+        }
+        // The click that follows the drag selects the artboard it moved, as a click would.
+      }
+      const up = (next: PointerEvent) => {
+        if (next.pointerId === pointerId) finish(true)
+      }
+      const cancel = () => finish(false)
+      const onEscape = (key: KeyboardEvent) => {
+        if (key.key !== 'Escape' || !dragging) return
+        key.preventDefault()
+        key.stopPropagation()
+        finish(false)
+      }
+      try {
+        handle.setPointerCapture(pointerId)
+      } catch {}
+      handle.addEventListener('pointermove', move)
+      handle.addEventListener('pointerup', up)
+      handle.addEventListener('pointercancel', cancel)
+      handle.addEventListener('lostpointercapture', cancel)
+      window.addEventListener('keydown', onEscape, true)
+    },
+    [viewportBox, updateCamera],
+  )
 
   const switchViewport = (next: CanvasViewport) => {
     editor.setViewport(next)
@@ -626,6 +834,7 @@ export function ArtboardCanvas({
         items: layout.map((item) => ({
           id: item.artboard.id,
           left: item.left,
+          top: item.top,
           width: item.width,
           height: item.height,
         })),
@@ -671,7 +880,7 @@ export function ArtboardCanvas({
       if (!frame) return { left: 0, top: 0 }
       return {
         left: camera.x + (frame.left + Math.min(rect.x + rect.width, frame.width)) * camera.zoom,
-        top: camera.y + rect.y * camera.zoom,
+        top: camera.y + (frame.top + rect.y) * camera.zoom,
       }
     },
     [layout, camera],
@@ -681,6 +890,84 @@ export function ArtboardCanvas({
     (artboardId: string) => artboards.find((artboard) => artboard.id === artboardId)?.name ?? '',
     [artboards],
   )
+
+  // The host's prompt: Escape on the canvas (or in an artboard) closes it first, and a comment
+  // being written or a thread opening closes it, so one field is open at a time.
+  const promptRef = useRef(prompt)
+  promptRef.current = prompt
+  useEffect(() => {
+    const extensions = editor.extensions.current
+    extensions.onEscape = () => {
+      const open = promptRef.current
+      if (!open) return false
+      open.onCancel()
+      return true
+    }
+    return () => {
+      extensions.onEscape = undefined
+    }
+  }, [editor.extensions])
+  useEffect(() => {
+    if (commentDraft || thread) promptRef.current?.onCancel()
+  }, [commentDraft, thread])
+  // A field that closes with the focus in it leaves it on `<body>`, where no key reaches the
+  // canvas (Escape, Delete, ⌘Z): it goes back to the canvas.
+  const fieldOpen = Boolean(prompt || commentDraft)
+  const fieldWasOpen = useRef(fieldOpen)
+  useEffect(() => {
+    const closed = fieldWasOpen.current && !fieldOpen
+    fieldWasOpen.current = fieldOpen
+    const active = document.activeElement
+    if (closed && (!active || active === document.body)) {
+      root.current?.focus({ preventScroll: true })
+    }
+  }, [fieldOpen, root])
+  /** Where the prompt goes and what it stays clear of, in canvas px. */
+  const promptPlace = () => {
+    if (!prompt) return undefined
+    const frame = layout.find((entry) => entry.artboard.id === prompt.artboardId)
+    const bounds = {
+      left: 12,
+      top: topInset,
+      right: box.width - 12,
+      bottom: box.height - REVEAL_BOTTOM,
+    }
+    if (!frame) return { target: { left: 12, top: topInset, right: 12, bottom: topInset }, bounds }
+    const { x, y, zoom } = camera
+    const left = x + frame.left * zoom
+    const top = y + frame.top * zoom
+    const rect = prompt.node?.rect
+    const target = rect
+      ? {
+          left: left + rect.x * zoom,
+          top: top + rect.y * zoom,
+          right: left + Math.min(rect.x + rect.width, frame.width) * zoom,
+          bottom: top + (rect.y + rect.height) * zoom,
+        }
+      : artboardPromptTarget(
+          { left, top, right: left + frame.width * zoom, bottom: top + frame.height * zoom },
+          bounds,
+          HEADER_SPACE,
+        )
+    return { target, bounds }
+  }
+  const placedPrompt = promptPlace()
+  /** The selection bubble, beside an element's prompt. */
+  const promptAvoid = () => {
+    const viewportElement = viewportBox.current
+    const bar = viewportElement?.querySelector('.c4a-selection-bar')
+    if (!viewportElement || !bar) return []
+    const origin = viewportElement.getBoundingClientRect()
+    const rect = bar.getBoundingClientRect()
+    return [
+      {
+        left: rect.left - origin.left,
+        top: rect.top - origin.top,
+        right: rect.right - origin.left,
+        bottom: rect.bottom - origin.top,
+      },
+    ]
+  }
 
   // A thread opened from the comments panel: bring its element into view once it is located.
   const revealedThread = useRef<string | undefined>(undefined)
@@ -775,6 +1062,7 @@ export function ArtboardCanvas({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it. */}
       <div
         className={['c4a-root c4a-canvas', className].filter(Boolean).join(' ')}
+        data-arranging={moving ? '' : undefined}
         onKeyDown={editor.onRootKeyDown}
         onKeyUp={editor.onRootKeyUp}
         ref={root}
@@ -858,11 +1146,15 @@ export function ArtboardCanvas({
                     id={artboard.id}
                     key={artboard.id}
                     left={item.left}
+                    top={item.top}
                     live={live}
                     name={artboard.name}
-                    nameHint={t.artboardHint}
+                    nameHint={dragHint ? t.artboardDragHint : t.artboardHint}
                     onEvent={editor.onFrameEvent}
                     onFocusArtboard={focusArtboard}
+                    onNamePointerDown={dragsNames ? startArrange : undefined}
+                    onNameRest={dragHint ? countDragHint : undefined}
+                    moving={moving?.id === artboard.id}
                     onPin={(commentId) => {
                       if (commentId !== 'draft') editor.openCommentThread(commentId)
                     }}
@@ -944,11 +1236,18 @@ export function ArtboardCanvas({
                   />
                 )
               })}
+              {moving ? (
+                <ArrangeOverlay layout={layout} moving={moving} zoom={camera.zoom} />
+              ) : null}
             </div>
           ) : (
             <p className="c4a-empty">{t.empty}</p>
           )}
           {drawMode ? <DrawLayer editor={editor} /> : null}
+          {moving ? (
+            // Covers the artboards so the iframes do not take the drag's pointer.
+            <div aria-hidden className="c4a-drag-layer" style={{ cursor: 'grabbing' }} />
+          ) : null}
           {panMode || panning ? (
             // Drag layer: covers the artboards so the iframes do not swallow the gesture.
             <div
@@ -1284,6 +1583,23 @@ export function ArtboardCanvas({
               typed={editor.composerTyped}
             />
           ) : null}
+          {prompt && placedPrompt ? (
+            <PromptComposer
+              artboardName={artboardName(prompt.artboardId)}
+              {...(prompt.node ? { avoid: promptAvoid } : {})}
+              bounds={placedPrompt.bounds}
+              copy={t.comments}
+              key={`${prompt.artboardId}\n${prompt.node?.path ?? ''}`}
+              {...(prompt.node
+                ? { label: layerName(prompt.node, t.layer), text: prompt.node.text }
+                : {})}
+              onCancel={prompt.onCancel}
+              onSubmit={prompt.onSubmit}
+              placeholder={prompt.placeholder}
+              request={prompt.request}
+              target={placedPrompt.target}
+            />
+          ) : null}
           {thread && threadComment ? (
             <CommentThread
               at={canvasPointOf(threadComment.artboardId, editor.commentRect(threadComment))}
@@ -1304,5 +1620,62 @@ export function ArtboardCanvas({
         </div>
       </div>
     </ColorFieldContext.Provider>
+  )
+}
+
+/**
+ * What an artboard dragged by its name shows, in the world: a ghost of it under the pointer and
+ * where it would land (a bar), their lines as thick on screen at any zoom.
+ */
+function ArrangeOverlay({
+  layout,
+  moving,
+  zoom,
+}: {
+  layout: readonly { artboard: { id: string; name: string }; width: number; height: number }[]
+  moving: { id: string; at: { x: number; y: number }; target?: DropTarget }
+  zoom: number
+}) {
+  const item = layout.find((entry) => entry.artboard.id === moving.id)
+  const indicator = moving.target?.indicator
+  const line = 3 / zoom
+  return (
+    <>
+      {item ? (
+        <div
+          aria-hidden
+          className="c4a-arrange-ghost"
+          style={{
+            left: moving.at.x,
+            top: moving.at.y,
+            width: item.width,
+            height: item.height,
+            borderWidth: 2 / zoom,
+          }}
+        />
+      ) : null}
+      {indicator ? (
+        <div
+          aria-hidden
+          className="c4a-arrange-drop"
+          data-kind="line"
+          style={
+            indicator.axis === 'y'
+              ? {
+                  left: indicator.x - line / 2,
+                  top: indicator.y,
+                  width: line,
+                  height: indicator.length,
+                }
+              : {
+                  left: indicator.x,
+                  top: indicator.y - line / 2,
+                  width: indicator.length,
+                  height: line,
+                }
+          }
+        />
+      ) : null}
+    </>
   )
 }

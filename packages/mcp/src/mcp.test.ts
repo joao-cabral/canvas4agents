@@ -20,7 +20,7 @@ import {
 } from 'canvas4agents/agent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
-import { type CanvasAppOptions, MCP_APP_MIME_TYPE, MCP_APPS_EXTENSION } from './app.js'
+import { type CanvasAppOptions, MCP_APP_MIME_TYPE, MCP_APPS_EXTENSION, viewHash } from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { createCanvasMcpServer } from './server.js'
@@ -561,7 +561,11 @@ describe('Studio app (MCP Apps)', () => {
     expect((await declared.client.listResources()).resources).toHaveLength(1)
     const { client, reads } = await appServer()
     const { tools } = await client.listTools()
-    const uri = 'ui://canvas4agents/studio-9.9.9.html'
+    // The version and a hash of the build: a rebuilt View of the same version is a new address.
+    const hash = await viewHash(VIEW)
+    expect(hash).toMatch(/^[0-9a-f]{10}$/)
+    expect(await viewHash(`${VIEW} `)).not.toBe(hash)
+    const uri = `ui://canvas4agents/studio-9.9.9-${hash}.html`
     const byName = (name: string) => tools.find((tool) => tool.name === name)
     expect(byName('canvas_open')?._meta).toEqual({
       ui: { resourceUri: uri },

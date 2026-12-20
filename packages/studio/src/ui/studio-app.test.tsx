@@ -520,8 +520,25 @@ describe('StudioApp', () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => shown().length === 2)
     expect(button('Chat')).toBeUndefined()
-    expect(button('Delete')).toBeDefined()
     expect(button('Design')).toBeUndefined()
+    expect(document.querySelector('[aria-label="More actions"]')).not.toBeNull()
+  })
+
+  test('Chat sends the artboard at once to a host that adds it to the person’s message', async () => {
+    const posted: StudioOutMessage[] = []
+    const host: StudioHostAdapter = {
+      post: (message) => {
+        posted.push(message)
+        return true
+      },
+    }
+    await act(async () => root.render(<StudioApp api={seed()} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    await act(async () => button('Chat')?.click())
+    expect(document.querySelector('.c4a-prompt')).toBeNull()
+    const note = posted.find((message) => message.type === 'artboard')
+    expect(note).toMatchObject({ type: 'artboard', name: 'Home' })
+    expect(note).not.toHaveProperty('instruction')
   })
 
   test('shows the design-check findings and sends a fix or a design pass to the host', async () => {

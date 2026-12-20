@@ -136,7 +136,7 @@
   cursor: pointer;
 }
 
-/* Artboard header actions (Chat, Delete), next to "Keep this". */
+/* Artboard header actions (Design, Chat, "⋯"), next to "Keep this". */
 .c4a-studio-action {
   height: 22px;
   padding: 0 8px;
@@ -154,6 +154,42 @@
 .c4a-studio-action[data-danger] {
   border-color: var(--c4a-danger);
   color: var(--c4a-danger);
+}
+.c4a-studio-more-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 0 4px;
+}
+.c4a-studio-more-confirm {
+  padding: 6px 8px 4px;
+}
+/* A header action that folds into the artboard's "⋯" (artboard-more.tsx): Keep this and the
+   findings in a header under 360 px, Design and Chat under 260 px. The page mode bar is wider
+   and folds them under 760 and 600 px. */
+.c4a-studio-fold {
+  display: contents;
+}
+@container c4a-artboard-header (max-width: 359px) {
+  .c4a-studio-fold[data-c4a-fold="first"] {
+    display: none;
+  }
+}
+@container c4a-artboard-header (max-width: 259px) {
+  .c4a-studio-fold[data-c4a-fold="last"] {
+    display: none;
+  }
+}
+@container c4a-studio-page-header (max-width: 759px) {
+  .c4a-studio-fold[data-c4a-fold="first"] {
+    display: none;
+  }
+}
+@container c4a-studio-page-header (max-width: 599px) {
+  .c4a-studio-fold[data-c4a-fold="last"] {
+    display: none;
+  }
 }
 
 /* A narrow Studio (chrome-layout.ts). The switchers' pill gets a max width up to the pills on
@@ -356,6 +392,7 @@
   background: var(--c4a-bg);
   color: var(--c4a-fg);
   white-space: nowrap;
+  container: c4a-studio-page-header / inline-size;
 }
 .c4a-studio-page-back {
   gap: 8px;

@@ -32,7 +32,7 @@ Inside the canvas folder (`.canvas4agents/` by default, `openProject(dir, { fold
 
 ```
 files.json            names and order of the files, the one the editor shows
-files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, widths), comments.json
+files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, widths, rows), comments.json
 .trash/               what "Keep this" removed, for Undo (the latest 20)
 ```
 

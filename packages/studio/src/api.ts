@@ -2,7 +2,7 @@
 // versions, comments, "Keep this", components and the agent's activity. The Studio server
 // (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
 // (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
-import type { ActivityState, DesignFinding } from 'canvas4agents/agent'
+import type { ActivityState, ArrangeMove, DesignFinding } from 'canvas4agents/agent'
 
 /** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
 export type StudioArtboard = {
@@ -12,6 +12,10 @@ export type StudioArtboard = {
   group?: string
   /** Desktop width in px. */
   width?: number
+  /** Its row in the file's layout (rows top to bottom); none: the unnamed row. */
+  row?: string
+  /** The column (1-based) it is anchored to in its row. */
+  column?: number
   version: string
   createdAt: number
   /** When its file last changed (ms). */
@@ -87,6 +91,17 @@ export type StudioKeepResult = {
   trash: string
 }
 
+/**
+ * What {@link StudioApi.arrange} answers: the file's artboards after the moves (`ok`), or as they
+ * are when the layout changed since `baseVersion` (`conflict`: nothing moved). `version` is the
+ * layout's (`layoutVersion`).
+ */
+export type StudioArrangeResult = {
+  status: 'ok' | 'conflict'
+  version: string
+  artboards: StudioArtboard[]
+}
+
 /** A component marked on the project's components file, as `projectInsertables` takes it. */
 export type StudioComponent = {
   name: string
@@ -141,6 +156,18 @@ export interface StudioApi {
   keepProposal(file: string, id: string): Promise<StudioKeepResult>
   /** Undo of a keep: the ids put back. */
   restoreProposals(file: string, trash: string): Promise<{ restored: string[] }>
+
+  /**
+   * Moves artboards of a file in its layout (rows and columns), as the agent's `canvas_arrange`
+   * does: all the moves or none, only while the layout is at `baseVersion` (`layoutVersion` of
+   * its artboards). A move the layout cannot make rejects. Optional: without it the Studio's
+   * artboards are not dragged. Over HTTP: `POST /api/canvases/<file>/arrange`.
+   */
+  arrange?(
+    file: string,
+    moves: readonly ArrangeMove[],
+    baseVersion: string,
+  ): Promise<StudioArrangeResult>
 
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
@@ -228,7 +255,14 @@ export type StudioOutMessage =
   | { type: 'files'; project: string; file: string }
   | { type: 'typing'; on: boolean }
   | { type: 'activity' }
-  | { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice'; [key: string]: unknown }
+  /**
+   * An item with its note; an `element` or `artboard` sent from a host's `askInstruction` field
+   * also has `instruction`, what the person typed.
+   */
+  | {
+      type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice' | 'move'
+      [key: string]: unknown
+    }
   /**
    * The comments the person left in this Studio since it opened that are still open and not
    * sent to the agent (newest last, at most 10), as `comment` notes: a host may keep them in the
@@ -280,6 +314,16 @@ export interface StudioHostAdapter {
    * asks the person to allow each message.
    */
   sendNotice?: string
+  /**
+   * `true`: a note this host gets starts a turn in its chat at once (it cannot add the note to
+   * the person's own message). Chat on an artboard or an element then opens a field in the
+   * Studio for the instruction, and the note goes with it as `instruction`; the bare note is
+   * never sent. Default `false`: Chat sends the note as is (a host that adds it to the person's
+   * message, as an attachment or a mention).
+   */
+  askInstruction?: boolean
+  /** The placeholder of that field. Default "Ask the agent about this…". */
+  instructionPlaceholder?: string
   /** Messages from the host; returns the unsubscribe. */
   onMessage?(listener: (message: StudioInMessage) => void): () => void
   /**

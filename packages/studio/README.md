@@ -114,8 +114,14 @@ mountStudio(element, {
 
 `StudioApp` is the same as a React component. A backend of your own implements `StudioApi`. An
 app that embeds the Studio passes `host` (`StudioHostAdapter`): it gets `selection`, `element`,
-`artboard`, `comment` and `choice` messages with a note for its agent, and can send `canvas` (show
-a project or file) and `submitted`.
+`artboard`, `comment`, `choice` and `move` (an artboard dragged to a new place, with `place`)
+messages with a note for its agent, and can send `canvas` (show a project or file) and
+`submitted`. With `StudioApi.arrange` (`POST /api/canvases/<file>/arrange`, the `arrange` op:
+`{ moves, baseVersion }` → `{ status, version, artboards }`, the backend of `canvas_arrange`),
+artboards are dragged by their name to arrange them; ⌘Z undoes the last move while no edit came
+after it. A host whose chat starts a turn with each note (it cannot add the note to the person's
+own message) sets `askInstruction`: Chat then asks for the instruction in a field on the canvas
+(`instructionPlaceholder`) and the note carries it as `instruction`.
 
 `lockProject` keeps the Studio on one project: `project`, else the address's `canvas` when it
 opens, else the first the state lists. It has no project switcher, ignores a `canvas` message for
@@ -154,8 +160,13 @@ await app.connect()
   base64.
 - `mcpHostAdapter(app)` feature-detects what the host offers (`getHostCapabilities()`), never its
   name: notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, batched
-  into one message; the selection, the comments left in the Studio (`comments` message) and kept
-  proposals → `ui/update-model-context`, one block that replaces the last; exports →
+  into one message; with `ui/message` it sets `askInstruction`, so Chat on an element or artboard
+  first asks what to do in a field on the canvas and the message starts with that text (never the
+  bare selection: an `element` or `artboard` note without `instruction` is refused); the
+  selection, the comments left in the Studio (`comments` message) and kept proposals →
+  `ui/update-model-context`, one block that replaces the last and starts by saying it is context,
+  not a request; `hostName` (the `hostInfo.name` of the handshake, if any; else "the chat") only
+  names the host in the status texts and the field's placeholder; exports →
   `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
   text; without either, `chat` is `false` and the Studio hides its chat actions.
 - The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB (they throw in the
@@ -268,9 +279,12 @@ zoomed, as Chromium does).
 
 ## Export
 
-The Export menu (top right, ⇧⌘E; also in each artboard's header and the selection bubble) saves
-the artboard shown, the selected element or every artboard of the file as PNG (1x or 2x, an
-element optionally on a transparent background), SVG, PDF or HTML. Several artboards come as one
+The Export menu (top right, ⇧⌘E; also in each artboard's "⋯" menu, next to Delete, and the
+selection bubble's) saves the artboard shown, the selected element or every artboard of the file
+as PNG (1x or 2x, an element optionally on a transparent background), SVG, PDF or HTML. An
+artboard's header keeps settings, the findings, Design, Keep this and Chat as buttons and folds
+them into its "⋯" when narrow (Keep this and the findings under 360 px, Design and Chat under
+260 px). Delete there asks first. Several artboards come as one
 ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
 (see its limits in the main README).
 

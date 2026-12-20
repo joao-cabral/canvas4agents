@@ -187,6 +187,8 @@ export function CanvasCard({
           id: artboard.id,
           width: artboard.width ?? 1280,
           ...(heights[artboard.id] ? { height: heights[artboard.id] } : {}),
+          ...(artboard.row ? { row: artboard.row } : {}),
+          ...(artboard.column ? { column: artboard.column } : {}),
         })),
         { width: width || 600, height, ...(latest ? { focus: latest.id } : {}) },
       ),
@@ -306,6 +308,7 @@ export function CanvasCard({
     <section
       aria-label={`${fileName}: ${count} artboard${count === 1 ? '' : 's'}`}
       className="c4a-root c4a-card"
+      data-more-rows={layout.moreRows || undefined}
       data-narrow={narrow || undefined}
       ref={card}
       style={{ height }}
@@ -431,6 +434,18 @@ export function CanvasCard({
         <ExpandIcon size={14} />
         Open
       </button>
+
+      {layout.moreRows ? (
+        <button
+          className="c4a-card-pill c4a-card-more"
+          data-place="bottom-end"
+          onClick={() => open()}
+          title="Open the Studio to see every row"
+          type="button"
+        >
+          {`+${layout.moreRows} row${layout.moreRows === 1 ? '' : 's'}`}
+        </button>
+      ) : null}
 
       {error || status || project?.openComments ? (
         <div aria-live="polite" className="c4a-card-pill" data-place="bottom-start">

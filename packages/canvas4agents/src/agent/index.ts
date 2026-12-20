@@ -27,6 +27,23 @@ export {
 } from './activity.js'
 export { ActivityHub, BUSY_STALE_MS, EVENT_LIMIT, REPLAY_MS, sse } from './activity-hub.js'
 export {
+  ARRANGE_OPS,
+  ArrangeError,
+  type ArrangeMove,
+  type ArrangePlace,
+  arrange,
+  COLUMN_LIMIT,
+  cleanRow,
+  type LayoutItem,
+  type LayoutRow,
+  layoutRows,
+  layoutVersion,
+  ROW_NAME_LIMIT,
+  type RowRef,
+  restoreMoves,
+  validColumn,
+} from './arrange.js'
+export {
   type CollectionInfo,
   type CollectionStore,
   collectionSlug,
@@ -181,6 +198,7 @@ export {
   type LiveEditors,
   liveProject,
   storeProject,
+  type ToolArrangeResult,
   type ToolArtboard,
   type ToolArtboardInput,
   type ToolFile,

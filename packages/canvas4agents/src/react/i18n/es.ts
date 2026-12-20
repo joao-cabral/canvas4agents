@@ -31,6 +31,7 @@ export const canvasEs: CanvasDictionary = {
   zoomFit: 'Ajustar a la pantalla',
   artboardViewport: 'Cambiar entre escritorio y móvil',
   artboardHint: 'Haz clic para elegir esta mesa de trabajo. Doble clic para hacer zoom en ella.',
+  artboardDragHint: 'Arrastra para mover',
   openSettings: 'Abrir ajustes',
   wake: 'Mostrar {{artboard}} (clic para editar)',
   elementBar: 'Acciones del elemento',

@@ -32,6 +32,7 @@ export const canvasEn = {
   zoomFit: 'Zoom to fit',
   artboardViewport: 'Switch between desktop and mobile',
   artboardHint: 'Click to choose this artboard. Double-click to zoom to it.',
+  artboardDragHint: 'Drag to move',
   openSettings: 'Open settings',
   wake: 'Show {{artboard}} (click to edit)',
   elementBar: 'Element actions',

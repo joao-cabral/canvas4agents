@@ -1,6 +1,6 @@
 // The Export menu: a format (PNG 1x or 2x, SVG, PDF, HTML) and what to export (this artboard, the
-// selected element, every artboard of the file). The format picked last is remembered. In the
-// artboard header and the selection bubble the place is fixed, so the menu lists the formats.
+// selected element, every artboard of the file). The format picked last is remembered. In an
+// artboard's "⋯" menu and the selection bubble the place is fixed, so the menu lists the formats.
 // The top right menu also lists the project's recent exports, with Open and Reveal when the host
 // or the server can.
 import type { ExportFormat } from 'canvas4agents/export'
@@ -205,8 +205,8 @@ export function ExportMenu({
   /** Recent exports to list; an action closes the menu. */
   recent?: ExportList | undefined
   menu?: ReturnType<typeof usePopover>
-  /** The button's look: the top right pill, an artboard header action or the selection bubble. */
-  trigger: 'pill' | 'action' | 'bubble'
+  /** The button's look: the top right pill or the selection bubble. */
+  trigger: 'pill' | 'bubble'
 }) {
   const own = usePopover()
   const menu = given ?? own
@@ -227,23 +227,6 @@ export function ExportMenu({
         type="button"
       >
         <UploadIcon size={14} />
-      </button>
-    )
-  } else if (trigger === 'action') {
-    button = (
-      <button
-        aria-expanded={menu.open}
-        aria-haspopup="menu"
-        aria-label="Export"
-        className="c4a-studio-action"
-        disabled={busy}
-        onClick={toggle}
-        ref={menu.anchor}
-        title="Export this artboard as PNG, SVG, PDF or HTML"
-        type="button"
-      >
-        <UploadIcon className="c4a-action-icon" size={14} />
-        <span className="c4a-action-label">Export</span>
       </button>
     )
   } else {

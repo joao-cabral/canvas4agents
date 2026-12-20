@@ -57,12 +57,27 @@ export type CanvasAppOptions = {
   domains?: readonly string[]
   /** How the host should first show the View, a hint it may ignore. Default `fullscreen`. */
   preferredDisplayMode?: 'inline' | 'fullscreen'
-  /** In the resource's address, so hosts that cache by address load a new View. */
+  /**
+   * In the resource's address with a hash of the HTML, so hosts that cache by address load a new
+   * View (a new version, or a new build of the same one).
+   */
   version?: string
 }
 
-/** The address of the Studio View of a version. */
-export const studioResourceUri = (version: string) => `ui://canvas4agents/studio-${version}.html`
+/**
+ * The address of the Studio View of a version and, with `hash` (`viewHash`), of that build of
+ * it: a host that caches the View by address loads a rebuilt one with the same version too.
+ */
+export const studioResourceUri = (version: string, hash?: string) =>
+  `ui://canvas4agents/studio-${version}${hash ? `-${hash}` : ''}.html`
+
+/** A short hash of the View's HTML (the first 10 hex digits of its SHA-256). */
+export async function viewHash(html: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(html))
+  return Array.from(new Uint8Array(digest).slice(0, 5), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+}
 
 /** Any version's address: a host that cached an older one still gets the current View. */
 export const isStudioResourceUri = (uri: string) =>

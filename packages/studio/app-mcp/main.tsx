@@ -90,15 +90,16 @@ function View({
   const [zoom, setZoom] = useState(pageZoomNow)
   useEffect(() => onPageZoomChange(setZoom), [])
   const api = useMemo(() => mcpStudioApi(app), [])
-  const host = useMemo<McpHostAdapter>(
-    () =>
-      mcpHostAdapter(app, {
-        agentName: AGENT,
-        hostName: app.getHostVersion()?.name || 'the chat',
-        onError: (what, cause) => console.warn(`[canvas4agents] ${what}:`, cause),
-      }),
-    [],
-  )
+  const host = useMemo<McpHostAdapter>(() => {
+    // The name the host gave in its handshake (`hostInfo`), if any: the adapter says "the chat"
+    // without one.
+    const hostName = app.getHostVersion()?.name
+    return mcpHostAdapter(app, {
+      agentName: AGENT,
+      ...(hostName ? { hostName } : {}),
+      onError: (what, cause) => console.warn(`[canvas4agents] ${what}:`, cause),
+    })
+  }, [])
   useEffect(() => () => host.dispose(), [host])
 
   useEffect(() => {

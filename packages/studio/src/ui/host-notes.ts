@@ -21,7 +21,7 @@ export type NotePlace = {
 /** A note message: an item the person points the agent at. */
 export type NoteMessage = Extract<
   StudioOutMessage,
-  { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice' }
+  { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice' | 'move' }
 >
 
 /** A message for the host with the item's fields, the project and the rendered note. */

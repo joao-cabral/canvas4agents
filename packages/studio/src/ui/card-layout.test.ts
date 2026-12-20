@@ -4,6 +4,7 @@ import {
   CARD_MIN_HEIGHT,
   CARD_MIN_WIDTH,
   CARD_PAD,
+  CARD_ROW_GAP,
   CARD_TOP,
   cardLayout,
   guessHeight,
@@ -116,5 +117,73 @@ describe('cardLayout', () => {
     expect(guessHeight(390)).toBeGreaterThan(390)
     expect(guessHeight(1280)).toBe(900)
     expect(cardLayout([], wide).items).toEqual([])
+  })
+
+  test('rows stack with their columns lined up, at the shared scale', () => {
+    const layout = cardLayout(
+      [
+        { id: 'cover', width: 390, height: 800 },
+        { id: 'a', width: 1280, height: 2400 },
+        { id: 'b', width: 1280, height: 900 },
+        { id: 'a2', width: 1280, height: 900, row: 'Row 2', column: 2 },
+      ],
+      { ...wide, focus: 'a' },
+    )
+    const a = byId(layout, 'a')
+    const a2 = byId(layout, 'a2')
+    expect(a2.x).toBe(a.x)
+    expect(a2.scale).toBe(a.scale)
+    expect(a.y).toBe(CARD_TOP)
+    // A2 right under A; A and A2 share the column's room, the tall A is cropped.
+    expect(a2.y).toBe(Math.round(CARD_TOP + a.height + CARD_ROW_GAP))
+    expect(a.cropped).toBe(true)
+    expect(a2.y + a2.height).toBeLessThanOrEqual(280)
+    expect(layout.moreRows).toBe(0)
+  })
+
+  test('a column stacks: under a short cover next to a tall page, the next sits right under it', () => {
+    const layout = cardLayout(
+      [
+        { id: 'home', width: 1280, height: 4200 },
+        { id: 'a', width: 1500, height: 200 },
+        { id: 'b', width: 1500, height: 200, row: 'Row 2', column: 2 },
+      ],
+      { ...wide, focus: 'home' },
+    )
+    const home = byId(layout, 'home')
+    const a = byId(layout, 'a')
+    const b = byId(layout, 'b')
+    expect(b.x).toBe(a.x)
+    // A keeps its height; B starts right under it, not under the cropped Home.
+    expect(a.cropped).toBe(false)
+    expect(a.height).toBe(Math.round(200 * layout.scale))
+    expect(b.y).toBe(a.y + a.height + CARD_ROW_GAP)
+    expect(b.y + b.height).toBeLessThanOrEqual(wide.height)
+    // Home has its column to itself: cropped at the card's bottom.
+    expect(home.cropped).toBe(true)
+    expect(home.height).toBe(wide.height - CARD_TOP - 8)
+  })
+
+  test('rows past the room are left out and counted, keeping the focused row', () => {
+    const boards = [
+      { id: 'r1', width: 1280 },
+      { id: 'r2', width: 1280, row: 'Two' },
+      { id: 'r3', width: 1280, row: 'Three' },
+      { id: 'r4', width: 1280, row: 'Four' },
+    ]
+    const top = cardLayout(boards, { ...wide, focus: 'r1' })
+    expect(top.items.map((item) => item.id)).toEqual(['r1', 'r2'])
+    expect(top.moreRows).toBe(2)
+    const focused = cardLayout(boards, { ...wide, focus: 'r4' })
+    expect(focused.items.map((item) => item.id)).toEqual(['r3', 'r4'])
+    // A 240 px panel still fits: boxes inside the card's height, a peek of the next column.
+    const narrow = cardLayout([...boards, { id: 'r1b', width: 1280 }], {
+      width: 240,
+      height: 260,
+      focus: 'r1',
+    })
+    for (const item of narrow.items) expect(item.y + item.height).toBeLessThanOrEqual(260)
+    expect(byId(narrow, 'r1').width).toBeLessThan(240 - 2 * CARD_PAD)
+    expect(byId(narrow, 'r1b').x).toBeLessThan(240)
   })
 })

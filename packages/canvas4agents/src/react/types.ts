@@ -22,6 +22,13 @@ export type CanvasArtboard = {
   height?: number
   /** Variations made together (an agent's proposals) share a group: "Keep this" keeps one of them. */
   group?: string
+  /**
+   * Its row: the canvas shows rows top to bottom, in the order their first artboard comes, with
+   * columns that line up across rows. Without it, the unnamed row (all of them: one row).
+   */
+  row?: string
+  /** The column (1-based) it is anchored to in its row, when not right after the previous one. */
+  column?: number
 }
 
 export type ArtboardStyleOptions = {

@@ -12,6 +12,7 @@ export {
   MCP_APPS_EXTENSION,
   STUDIO_APP_DOMAINS,
   studioResourceUri,
+  viewHash,
 } from './app.js'
 export {
   createDirectoryStore,

@@ -50,7 +50,9 @@ npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
 Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
 or nothing), `canvas_create`, `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
 `canvas_capture` (it needs the live editor or the Studio open in the chat, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
-(the project's DESIGN.md and PRODUCT.md) (from `createCanvasTools` in `canvas4agents/agent`).
+(the project's DESIGN.md and PRODUCT.md) and `canvas_arrange` (moves artboards and rows of a
+file's layout, such as A2 right below A, with a version check; `canvas_describe` without an `id`
+answers the layout and its `layoutVersion`) (from `createCanvasTools` in `canvas4agents/agent`).
 
 With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
 project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project,
@@ -72,7 +74,9 @@ With `--project` or `--studio`, the server also offers the Studio as an
   the card in the chat or the side panel.
 - `canvas_studio` is the tool the View calls (`{ op, ...args }`, the ops of `createStudioBackend`).
   It is marked app-only, so hosts that honor that keep it from the model.
-- `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
+- `ui://canvas4agents/studio-<version>-<hash>.html` is the View, one HTML file (`<hash>`: of its
+  HTML, so a host that caches by address loads a rebuilt View; any older address still reads the
+  current one).
 
 **The View is the Studio.** In the chat it is a card that is a piece of the canvas: every artboard
 of the file at one scale, in a row that scrolls sideways and starts at the one edited last, with
@@ -86,8 +90,10 @@ The person can talk to the agent from there:
 
 - **A comment that mentions `@Agent`** (or with "Send to Agent" checked), **Chat** on an element or
   an artboard, and the Design menu send a note to the chat (`ui/message`): the chat starts a turn
-  with it. Notes sent together, or while the chat waits, go as one message. Claude asks the person
-  to allow each message; the Studio says so in its status line.
+  with it. Chat first opens a field next to the element or artboard ("Ask the agent about this… or
+  type in the chat"): the message is what the person types, then what they point at; an empty
+  field sends nothing, Escape closes it. Notes sent together, or while the chat waits, go as one
+  message. Claude asks the person to allow each message; the Studio says so in its status line.
 - **The selection and the comments left on the canvas** go to the model's context
   (`ui/update-model-context`): in the person's next message, "this" is the selected element.
 - **Export** saves through the chat (`ui/download-file`) when the host offers it, else in the

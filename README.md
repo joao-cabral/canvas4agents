@@ -107,6 +107,23 @@ const editor = useCanvasEditor({
 />
 ```
 
+A host whose chat starts a turn with each message can ask what to do first: `prompt` opens a
+field next to the element (or the artboard) that sends only a typed text, Enter to send, Escape
+to give up:
+
+```tsx
+;<ArtboardCanvas
+  editor={editor}
+  prompt={{
+    artboardId,
+    node: selection.node,
+    placeholder: 'Ask the agent about this…',
+    onSubmit,
+    onCancel,
+  }}
+/>
+```
+
 The camera is on the editor, and the canvas has a page mode and a dotted background:
 
 ```tsx
@@ -192,7 +209,8 @@ variations with a `group`), `canvas_comments`, `canvas_reply_comment`, `canvas_c
 `canvas_capture` (it needs the live editor open, and says where to open it otherwise); with
 `--project`, `canvas_design_context` (the
 project's DESIGN.md and PRODUCT.md, summarized), and with a folder (`--project`, `--studio`,
-`--dir`) `canvas_export` (files in the project folder, see [Export](#export)). Then ask: _"Change the coffee shop headline to 'Fresh every
+`--dir`) `canvas_export` (files in the project folder, see [Export](#export)). With `--project` or
+`--studio`, `canvas_arrange` lays the artboards out (see [Layout](#layout)). Then ask: _"Change the coffee shop headline to 'Fresh every
 morning'"_. The agent describes the artboard, sends
 `{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
@@ -270,6 +288,43 @@ finding, up to 100 per artboard, in a `DesignFindings` store; give the same stor
 (`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text form, still
 adds its lines. `canvas4agents/agent/findings` has the type, the grouping (`findingGroupLines`,
 `findingLines`) and the store without the HTML parser, for a page to import.
+
+### Layout
+
+A canvas file shows its artboards in rows, top to bottom, with columns that line up across rows;
+in a column each artboard sits right under the one above it (rows order the artboards, they are
+not bands), so an artboard can sit right below another one, even next to a taller page. Rows are
+layout only: `group` still marks the proposals "Keep this" compares. `canvas_arrange` moves
+artboards and rows without touching their HTML, with a version check like `canvas_apply`
+(`baseVersion` is the `layoutVersion` from `canvas_describe` without an `id`, which answers the
+layout as text, or from `canvas_list`). For _"put A2 below A"_:
+
+```json
+{
+  "baseVersion": "0f3a9c2e81b4d7",
+  "moves": [{ "op": "move", "artboards": ["main:a2"], "below": "main:a" }]
+}
+```
+
+`move` places `artboards` `below` an artboard (the row under its row, in its column; a new row
+right under it when that place is taken), `before` or `after` one, or into a `row` (a name or
+number; a new name makes a row at the bottom) at `column`; `moveRow` moves a row `before` or
+`after` another, or `to` a number; `renameRow` names one. All moves or none; the result shows the
+new layout, and `conflict` the current one when someone changed it meanwhile. `canvas_create` takes
+the same `below`, `before`, `after`, `row` and `column`, so new proposals go where they belong at
+once. In the manifest, an artboard's `row` names its row (none: the unnamed row; a manifest
+without rows is one row, as before) and `column` anchors it to a column; `arrange`,
+`layoutRows` and `layoutVersion` in `canvas4agents/agent` do the same on any list, and a host's
+own `ToolProject` gets the tool with `canArrange` and `ToolFile.arrange`. The canvas
+(`ArtboardCanvas`) shows `CanvasArtboard.row` and `column` the same way.
+
+People arrange by hand too: with `onArrange(moves, artboardId)`, `ArtboardCanvas` drags an
+artboard by its name (past 4 px, so a click still selects), shows where it lands (a bar before or
+after an artboard, or right under or over one in its column; Escape cancels) and hands over
+the same `moves` `canvas_arrange` takes; without it nothing drags. The Studio saves them like the
+tool, at the `layoutVersion` it shows (a conflict reloads the layout and says so), tells the
+agent's context the layout changed, and undoes the last move with ⌘Z while it is the latest
+thing done (`restoreMoves(current, previous)` in `canvas4agents/agent` gives the moves back).
 
 `canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
 the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives

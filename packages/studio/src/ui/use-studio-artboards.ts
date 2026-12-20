@@ -1,12 +1,20 @@
-import { contentVersion } from 'canvas4agents/agent'
+import {
+  type ArrangeMove,
+  arrange as arrangeLayout,
+  contentVersion,
+  type LayoutItem,
+  layoutVersion,
+} from 'canvas4agents/agent'
 import type { CanvasArtboard } from 'canvas4agents/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { StudioApi, StudioArtboard } from '../api.js'
+import type { StudioApi, StudioArrangeResult, StudioArtboard } from '../api.js'
 
 /** Versions per artboard this page had (loaded, edited, written by the agent through it). */
 const SEEN_LIMIT = 50
 /** Hand edits are saved this long after the last change. */
 const SAVE_DELAY_MS = 300
+/** A layout moved here stays shown this long after it is saved, until a state lists it. */
+const LAYOUT_HOLD_MS = 3000
 
 /** What the canvas shows of an artboard: `group · name` for a proposal. */
 export const artboardLabel = (artboard: Pick<StudioArtboard, 'name' | 'group'>) =>
@@ -22,10 +30,34 @@ function sameList(a: readonly CanvasArtboard[], b: readonly CanvasArtboard[]) {
         item.name === other.name &&
         item.html === other.html &&
         item.width === other.width &&
-        item.group === other.group
+        item.group === other.group &&
+        item.row === other.row &&
+        item.column === other.column
       )
     })
   )
+}
+
+/** `current` in the order, rows and columns of `layout` (artboards it lacks go last). */
+export function relayout<T extends LayoutItem>(
+  current: readonly T[],
+  layout: readonly LayoutItem[],
+): T[] {
+  const byId = new Map(current.map((item) => [item.id, item]))
+  const placed = layout.flatMap((place) => {
+    const item = byId.get(place.id)
+    if (!item) return []
+    byId.delete(place.id)
+    const { row: _row, column: _column, ...rest } = item as T & { row?: string; column?: number }
+    return [
+      {
+        ...rest,
+        ...(place.row ? { row: place.row } : {}),
+        ...(place.column ? { column: place.column } : {}),
+      } as T,
+    ]
+  })
+  return [...placed, ...byId.values()]
 }
 
 export type StudioArtboards = {
@@ -36,6 +68,11 @@ export type StudioArtboards = {
   create: (input?: { name?: string; html?: string; from?: string }) => Promise<string>
   rename: (id: string, name: string) => Promise<void>
   remove: (id: string) => Promise<void>
+  /**
+   * Moves artboards in the layout (`StudioApi.arrange`, at the layout shown): shown at once, and
+   * back as the file has it on a conflict or a failure. Absent when the API cannot arrange.
+   */
+  arrange?: (moves: readonly ArrangeMove[]) => Promise<StudioArrangeResult>
   /** The last load or save failure, until one works. */
   error: string | undefined
 }
@@ -68,6 +105,10 @@ export function useStudioArtboards({
   const [error, setError] = useState<string>()
   const apiRef = useRef(api)
   apiRef.current = api
+  const artboardsRef = useRef(artboards)
+  artboardsRef.current = artboards
+  /** A layout moved here, shown over the states that do not list it yet. */
+  const moved = useRef<{ layout: LayoutItem[]; version: string; saved?: number }>(undefined)
 
   const remember = useCallback((id: string, version: string) => {
     const list = seen.current.get(id) ?? []
@@ -128,9 +169,17 @@ export function useStudioArtboards({
               html: text,
               ...(meta.group ? { group: meta.group } : {}),
               ...(meta.width ? { width: meta.width } : {}),
+              ...(meta.row ? { row: meta.row } : {}),
+              ...(meta.column ? { column: meta.column } : {}),
             },
           ]
         })
+        const held = moved.current
+        if (held && layoutVersion(next) === held.version) moved.current = undefined
+        else if (held && (!held.saved || Date.now() - held.saved < LAYOUT_HOLD_MS)) {
+          const shown = relayout(next, held.layout)
+          return sameList(current, shown) ? current : shown
+        } else moved.current = undefined
         return sameList(current, next) ? current : next
       })
     })()
@@ -207,6 +256,36 @@ export function useStudioArtboards({
     [file],
   )
 
+  const arrange = useCallback(
+    async (moves: readonly ArrangeMove[]): Promise<StudioArrangeResult> => {
+      const save = apiRef.current.arrange
+      if (!save) throw new Error('This Studio cannot arrange the artboards.')
+      const before = artboardsRef.current
+      const after = arrangeLayout(before, moves)
+      const layout = after.map(({ id, row, column }) => ({ id, row, column }))
+      moved.current = { layout, version: layoutVersion(after) }
+      setArtboards(after)
+      const undo = () => {
+        moved.current = undefined
+        setArtboards((current) => relayout(current, before))
+      }
+      try {
+        const result = await save.call(apiRef.current, file, moves, layoutVersion(before))
+        if (result.status === 'ok') {
+          moved.current = { layout, version: result.version, saved: Date.now() }
+        } else {
+          moved.current = undefined
+          setArtboards((current) => relayout(current, result.artboards))
+        }
+        return result
+      } catch (cause) {
+        undo()
+        throw cause
+      }
+    },
+    [file],
+  )
+
   // Saves what is waiting when the page goes away (the tab closes, another file opens).
   useEffect(() => {
     const flush = () => {
@@ -222,5 +301,13 @@ export function useStudioArtboards({
     }
   }, [save])
 
-  return { artboards, onChange, remove, create, rename, error }
+  return {
+    artboards,
+    onChange,
+    remove,
+    create,
+    rename,
+    ...(api.arrange ? { arrange } : {}),
+    error,
+  }
 }

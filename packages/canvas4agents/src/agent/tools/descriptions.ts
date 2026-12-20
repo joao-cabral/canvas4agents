@@ -1,5 +1,6 @@
 import { DEFAULT_EXPORT_FOLDER } from '../../export/files.js'
 import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
+import { ARRANGE_OPS, COLUMN_LIMIT, ROW_NAME_LIMIT } from '../arrange.js'
 import { DEFAULT_COMPONENTS_COLLECTION } from '../components.js'
 import { OPERATION_TYPES } from '../operations.js'
 
@@ -15,6 +16,7 @@ export type CanvasToolName =
   | 'canvas_reply_comment'
   | 'canvas_components'
   | 'canvas_design_context'
+  | 'canvas_arrange'
 
 export type ToolTextOptions = {
   /**
@@ -41,6 +43,12 @@ export type ToolTextOptions = {
   designBrief?: boolean
   /** How the agent can write a missing DESIGN.md (a skill it has), said when there is none. */
   briefSetup?: string
+  /**
+   * The files have a layout of rows and columns (canvas_arrange): canvas_create and
+   * canvas_describe say how to place and see artboards. Default `false`; `createCanvasTools` sets
+   * it from `ToolProject.canArrange`.
+   */
+  arrange?: boolean
   /** Sentences added at the end of a tool's description (a check, a host's own rules). */
   notes?: Partial<Record<CanvasToolName, string>>
 }
@@ -64,6 +72,9 @@ export function toolDescriptions(options: ToolTextOptions = {}): Record<CanvasTo
     : ''
   const share = options.editorLink !== 'none'
   const note = (name: CanvasToolName) => (options.notes?.[name] ? ` ${options.notes[name]}` : '')
+  const arrange = options.arrange === true
+  const layout =
+    "The canvas shows a file's artboards in rows, top to bottom, with columns that line up across rows."
   return {
     canvas_create:
       [
@@ -71,12 +82,17 @@ export function toolDescriptions(options: ToolTextOptions = {}): Record<CanvasTo
         'Pass one artboard, or 2 to 4 variations of the same thing with a `group` name: they are placed next to each other so the user can compare them, edit any of them and delete the ones they do not want.',
         rule + brief,
         `\`file\` names the canvas file (created when new, such as a new "Onboarding" flow); without it the artboards go to the file open in ${editor}, else the default one. ${reuse} The result warns when new HTML looks like a project component without reusing it.`,
+        ...(arrange
+          ? [
+              `${layout} Place the new artboards with \`below\` an artboard (right under it), \`before\` or \`after\` one (in its row), or \`row\` (a row name or number; a new name makes a new row at the bottom) and \`column\`; without them, they go after the others. To move artboards later, use canvas_arrange.`,
+            ]
+          : []),
         'To change an existing artboard use canvas_apply, never create it again.',
         "After creating, stop and wait: the user's edits, selections and comments arrive in their next message.",
       ].join(' ') + note('canvas_create'),
     canvas_list: `${workflow} ${files} List the canvas files and their artboards: id (qualified by file), name, group, version, size, and who edited each last ("human" or "agent"). \`file\` lists one file only. \`defaultFile\` is the file used when a tool gets none; with a live ${editor}, \`editor\` says whether it is open and on which file ("open on the file …", "open on another project" or "closed")${share ? ', and `editorUrl` is the address where the user opens it (share it when they do not see the canvas yet)' : ''}.${note('canvas_list')}`,
     canvas_read: `${workflow} Return an artboard's current HTML exactly as it is now, including the user's hand edits, and the \`version\` to send as \`baseVersion\` to canvas_apply. HTML from earlier in the conversation may be stale: read or describe before every change and after a conflict. Never rewrite an artboard from memory. ${files} ${drafts}${note('canvas_read')}`,
-    canvas_describe: `${workflow} Return a short outline of an artboard and its current \`version\`: one line per element with its id in brackets, tag, #id/.classes, useful attributes and short text. Use the ids as \`nodeId\` in canvas_apply (the nodeId in a selected-element note from the user is the same id). Cheaper than canvas_read for finding targets; when the outline is truncated, describe a subtree with \`root\`. ${files} ${drafts}${note('canvas_describe')}`,
+    canvas_describe: `${workflow} Return a short outline of an artboard and its current \`version\`: one line per element with its id in brackets, tag, #id/.classes, useful attributes and short text. Use the ids as \`nodeId\` in canvas_apply (the nodeId in a selected-element note from the user is the same id). Cheaper than canvas_read for finding targets; when the outline is truncated, describe a subtree with \`root\`.${arrange ? ` Without \`id\`, return the layout of a file instead (\`file\`, or the one open in ${editor}): its rows top to bottom with each artboard's column, and the \`layoutVersion\` canvas_arrange needs. Use it to check where artboards are.` : ''} ${files} ${drafts}${note('canvas_describe')}`,
     canvas_apply: `Change part of an artboard. Operations run in order on its CURRENT HTML; everything you do not target, including the user's hand edits, stays byte for byte. All or nothing: if one operation fails, nothing is saved.
 
 Target each element by \`selector\` (CSS: prefer #id, [data-*] or a class unique to it) or by \`nodeId\` (from canvas_describe, or from a selected-element note). A target must match exactly one element unless \`all: true\`; otherwise nothing is saved and the error lists what matched.
@@ -93,6 +109,17 @@ The artboard is \`id\` in \`file\` (or a qualified id \`<file>:<id>\`); without 
     canvas_components: `List the project's components so you reuse them before inventing new ones: each element marked \`data-component="<Name>"\` (uppercase first letter, like a component in code) with \`data-variant\` on the artboards of the canvas file "${components}", with its variants, the artboard it is on and its reference HTML. Copy the reference HTML into new artboards keeping both attributes; the user also inserts them from the editor's Insert panel (up to ${limit} characters each).
 
 To build or update the ${components} file from the code: ${options.designBrief ? "read the project's DESIGN.md first (canvas_design_context; its tokens and component rules are the brief), then " : ''}read the repo's tokens (CSS variables, Tailwind config or theme) and its components (React or other component files: props, variants, states), then make one artboard per component or family with canvas_create (\`file: "${components}"\`) or change them with canvas_apply. Show every variant and state (default, hover, disabled, error…) as its own element with \`data-component\` and \`data-variant\` (such as "primary", "secondary-disabled"), self-contained: inline styles with the token values (CSS variables with literal fallbacks), so a copy looks right on any artboard. Keep each under ${limit} characters when you can. The user may edit or add marked elements there by hand: anything marked counts.${options.designBrief ? ' Where the code and DESIGN.md disagree, the code wins: note it for the user.' : ''}${note('canvas_components')}`,
+    canvas_arrange: `Arrange the artboards of a canvas file without touching their HTML. ${layout} An artboard placed \`below\` another sits right under it.
+
+Moves run in order, all or nothing:
+- \`move\`: \`artboards\` (ids, in the order they go) \`below\` an artboard (the row under its row, in its column; a new row right under it when that place is taken), \`before\` or \`after\` an artboard (in its row), or into a \`row\` (a name or number; a name no row has makes a new row at the bottom), at its end or at \`column\` (1 is the leftmost).
+- \`moveRow\`: a whole \`row\` \`before\` or \`after\` another row, or \`to\` a row number.
+- \`renameRow\`: a \`row\` gets \`name\`.
+For example, "put A2 below A, and B2 below B": [{ "op": "move", "artboards": ["a2"], "below": "a" }, { "op": "move", "artboards": ["b2"], "below": "b" }].
+
+\`baseVersion\` is required: the \`layoutVersion\` from canvas_describe without an id, from canvas_list, or from your last canvas_arrange. \`conflict\` means the layout changed since then (the user moved, added or deleted artboards): nothing moved; arrange again from the layout in the result. The result shows the new layout: check it says what the user asked.
+
+Rows are layout only. \`group\` marks proposals of the same thing ("Keep this" keeps one and deletes the others), so never make or rename a group to start a row. Never edit the canvas files (canvas.json, the artboards' HTML) by hand: use the canvas tools.${note('canvas_arrange')}`,
     canvas_design_context: `Return the project's design brief: the path and a short summary of DESIGN.md (the design system: tokens in its frontmatter, colors, typography, components, rules, decisions) and PRODUCT.md (product, users, voice) at the project root. Call it before designing a new screen or building the ${components} file, and follow what it says. With no DESIGN.md, do not invent a style: ${options.briefSetup ? `suggest ${options.briefSetup} first, or ` : ''}ask the user for the brand.${note('canvas_design_context')}`,
   }
 }
@@ -109,6 +136,26 @@ const FILE = {
   type: 'string',
   maxLength: 200,
   description: 'Canvas file name or slug, such as "Landing"; default: the file open in the editor',
+} as const
+
+const ROW = {
+  type: ['string', 'integer'],
+  description: 'A row: its name, or its number from the top (1 is the first)',
+} as const
+const COLUMN = {
+  type: 'integer',
+  minimum: 1,
+  maximum: COLUMN_LIMIT,
+  description: 'With row: the column (1 is the leftmost); default: the end of the row',
+} as const
+
+/** canvas_create's placement fields (with canvas_arrange's meaning). */
+export const PLACE = {
+  below: { type: 'string', description: 'Put them right under this artboard id' },
+  before: { type: 'string', description: 'Put them before this artboard id, in its row' },
+  after: { type: 'string', description: 'Put them after this artboard id, in its row' },
+  row: { ...ROW, description: `${ROW.description}; a new name makes a new row at the bottom` },
+  column: COLUMN,
 } as const
 
 const OPERATION = {
@@ -189,6 +236,7 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
           additionalProperties: false,
         },
       },
+      ...PLACE,
     },
     required: ['artboards'],
     additionalProperties: false,
@@ -209,7 +257,6 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
       maxNodes: { type: 'integer', minimum: 10, maximum: 2000, description: 'Default 250' },
       maxDepth: { type: 'integer', minimum: 0, maximum: 80 },
     },
-    required: ['id'],
     additionalProperties: false,
   },
   canvas_apply: {
@@ -308,4 +355,58 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
   },
   canvas_components: { type: 'object', properties: {}, additionalProperties: false },
   canvas_design_context: { type: 'object', properties: {}, additionalProperties: false },
+  canvas_arrange: {
+    type: 'object',
+    properties: {
+      file: FILE,
+      baseVersion: {
+        type: 'string',
+        minLength: 1,
+        description: 'The layoutVersion you last saw (canvas_describe without id, canvas_list)',
+      },
+      moves: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 50,
+        items: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', enum: [...ARRANGE_OPS] },
+            artboards: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              items: { type: 'string' },
+              description: 'move: the artboard ids, in the order they go',
+            },
+            below: { type: 'string', description: 'move: right under this artboard' },
+            before: {
+              type: ['string', 'integer'],
+              description: 'move: before this artboard id; moveRow: before this row',
+            },
+            after: {
+              type: ['string', 'integer'],
+              description: 'move: after this artboard id; moveRow: after this row',
+            },
+            row: {
+              ...ROW,
+              description: `${ROW.description}; move: into it (a new name makes a row)`,
+            },
+            column: COLUMN,
+            to: { type: 'integer', minimum: 1, description: 'moveRow: its new row number' },
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: ROW_NAME_LIMIT,
+              description: 'renameRow: the new name',
+            },
+          },
+          required: ['op'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['baseVersion', 'moves'],
+    additionalProperties: false,
+  },
 }

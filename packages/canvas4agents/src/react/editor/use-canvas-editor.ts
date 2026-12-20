@@ -83,6 +83,8 @@ export type CanvasCommentDraft = {
 export type CanvasEditorExtensions = {
   /** Keys after undo and before the tools (zoom keys). `true` = handled. */
   onKey?: (input: CanvasKeyInput) => boolean
+  /** Escape, before anything else it closes (a field the canvas shows for its host). `true` = handled. */
+  onEscape?: () => boolean
   /** Escape with nothing open or selected. `true` = handled. */
   onEscapeIdle?: () => boolean
   /** Wheel/pinch forwarded by a bridge, in page px of that artboard. */
@@ -127,6 +129,11 @@ export type CanvasEditorOptions = {
    * key. Read on every key, so a new array each render is fine.
    */
   keyHandlers?: readonly ((input: CanvasKeyInput) => boolean)[]
+  /**
+   * Runs first on undo and redo (⌘Z, ⇧⌘Z, ⌘Y and `stepFromBar`): return `true` to take the step,
+   * for a step of the host's own that came after the artboards' edits (a layout move).
+   */
+  onHistory?: (direction: 'undo' | 'redo') => boolean
   /**
    * The draw tool (P): free-hand strokes saved in the artboard's HTML as an
    * `<svg data-component="sketch">`, one undo step each. Default on when editable; `false` hides it.
@@ -455,6 +462,10 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       const mod = input.meta || input.ctrl
       const key = input.key.toLowerCase()
       const artboardId = current?.artboardId ?? focusedArtboardId
+      if (mod && (key === 'z' || key === 'y')) {
+        const direction = key === 'y' || input.shift ? 'redo' : 'undo'
+        if (hostRef.current.onHistory?.(direction)) return true
+      }
       if (mod && (key === 'z' || key === 'y') && artboardId) {
         // Undo reloads the document: with the shortcut coming from inside it, focus would fall to
         // `<body>` with the old iframe and the next ⌘Z (or Escape, Delete) would reach nothing.
@@ -482,6 +493,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         return true
       }
       if (key === 'escape') {
+        if (extensions.current.onEscape?.()) return true
         const layer = layers.current
         if (layer.insert) {
           setTool('select')
@@ -1060,6 +1072,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
    */
   const stepFromBar = useCallback(
     (artboardId: string, direction: 'undo' | 'redo') => {
+      if (hostRef.current.onHistory?.(direction)) return
       stepDocument(artboardId, direction)
       const entry = readDocument(artboardId)
       if (!(direction === 'undo' ? entry?.undo : entry?.redo)?.length) focusRoot()

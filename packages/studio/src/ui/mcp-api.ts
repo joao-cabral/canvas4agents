@@ -9,6 +9,7 @@ import {
 } from 'canvas4agents/agent'
 import type {
   StudioApi,
+  StudioArrangeResult,
   StudioArtboard,
   StudioCapture,
   StudioCaptureRequest,
@@ -145,6 +146,8 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
     deleteArtboard: (file, id) => run('deleteArtboard', { file, id }),
 
     keepProposal: (file, id) => call<StudioKeepResult>('keepProposal', { file, id }),
+    arrange: (file, moves, baseVersion) =>
+      call<StudioArrangeResult>('arrange', { file, moves: [...moves], baseVersion }),
     restoreProposals: (file, trash) =>
       call<{ restored: string[] }>('restoreProposals', { file, trash }),
 

@@ -3,6 +3,127 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to
+  bottom, with columns that line up across rows, and agents arrange them with a tool instead of
+  editing the manifest by hand.
+  - `canvas4agents/agent`: `canvas_arrange` (in `createCanvasTools`, for a project with
+    `canArrange` and files with `ToolFile.arrange`): `move` artboards `below` an artboard (the
+    row under it, in its column; a new row when that place is taken), `before` or `after` one,
+    or into a `row` (name or number; a new name makes a row) at a `column`; `moveRow`;
+    `renameRow`. All moves or none, with a version check (`baseVersion` is the file's
+    `layoutVersion`; `conflict` answers the current layout); the result shows the new layout;
+    unknown artboards, rows and files are explained. `canvas_create` takes the same placement
+    (`below`, `before`, `after`, `row`, `column`) and says where each new artboard is.
+    `canvas_describe` without an `id` answers the file's layout as text (rows, columns, order)
+    with its `layoutVersion`, and `canvas_list` gives `layoutVersion` per file. The pure
+    `arrange`, `layoutRows` and `layoutVersion` work on any list; the tool descriptions and the
+    design skill tell agents never to make a `group` to start a row and never to write the
+    manifest by hand.
+  - `@canvas4agents/workspace`: the manifest keeps an artboard's `row` and `column` (a manifest
+    without them is one row, as before); `CanvasFile.arrange(moves, { baseVersion })`,
+    `layoutVersion()`, and `create(…, { place })`, which refuses a bad place before writing; a
+    copy made `after` an artboard joins its row. `toolProject` sets `canArrange`.
+  - `canvas4agents/react` and the Studio: `CanvasArtboard.row` and `column`; `ArtboardCanvas`
+    lines up the columns (each as wide as its widest artboard) and stacks each column in row
+    order: an artboard sits right under the one above it in its column, 480 world px lower (room
+    for its name down to about 6% zoom), so the artboard below a short cover next to a tall page
+    sits right under the cover, not under the tall page. Rows order the artboards; they are not
+    bands: one with nothing above it in its column starts under the row before (its shortest
+    artboard). The Studio passes them from the file, so a change shows with the next state like
+    any other. A fit takes the grid's whole width and, with artboards stacked, down to the top of
+    the lowest one and its first screen, never past the content (`FitWorld.fitHeight`,
+    `CameraSpan.height`, `gridFitHeight`); showing an artboard lower down puts it at the top.
+  - The chat's card stacks per column too, with the columns lined up at the shared scale: the
+    rows that stay readable in the card (two at 260–280 px), from the row of the artboard edited
+    last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`). A
+    column shares the card's height: short pages keep theirs, the tallest are cropped.
+  - Arranging by hand: `ArtboardCanvas`'s optional `onArrange(moves, artboardId)` drags an
+    artboard by its name (from 4 px on, with pointer capture, so a click still selects and a
+    double click still focuses; the hand tool and Space still pan; Escape cancels) and shows
+    where it lands in the world: a bar beside an artboard (before or after it in its row, along
+    its height), or a bar right under or over an artboard in its column (an empty cell is
+    reached from the artboard over it), with the artboard dimmed and a ghost following the
+    pointer. The
+    edges auto-pan, the pages are covered while dragging, and lines keep their screen width at
+    any zoom. The drop is the same `moves` `canvas_arrange` takes, computed by a pure function
+    from the laid-out rows; without `onArrange` nothing drags. Only by the name: the page is the
+    artboard's editor. One artboard at a time, as the canvas selects one. A name that drags
+    shows it: the `grab` cursor (`grabbing` on the whole canvas while dragging), a grip (⋮⋮)
+    before it while its header has the pointer or the artboard is selected, and "Drag to move"
+    as its tooltip the first three times the pointer rests on it (`copy.artboardDragHint`,
+    counted in `localStorage` when the page may use it).
+  - The Studio passes it: a drop moves the artboard at once and saves it through the new
+    `arrange` op (`StudioApi.arrange`, `POST /api/canvases/<file>/arrange`, `canvas_studio`
+    `arrange` in an MCP App), the same `CanvasFile.arrange` as `canvas_arrange`, at the
+    `layoutVersion` shown. A conflict (the agent moved artboards meanwhile) shows the file's
+    layout and says nothing moved. The agent's context gets a `move` note (where the artboard
+    is now, and to read `layoutVersion` again), and `canvas_describe` shows the new layout.
+    ⌘Z, ⇧⌘Z and the undo buttons undo and redo a move while a move is the latest thing done
+    (an edit of an artboard after it makes them undo the edit, and forgets the moves), by
+    arranging back: `restoreMoves(current, previous)` in `canvas4agents/agent` gives the moves
+    from one layout to another. `useCanvasEditor`'s new `onHistory(direction)` lets a host take
+    an undo or redo before the documents do.
+  - Fix: an artboard's actions bar showed while the pointer or the focus was anywhere in that
+    artboard, its page included. With a narrow header the bar wraps above the name, into the gap
+    under the row before, so moving over another artboard's page showed its bar where the
+    selected artboard's bar seemed to be, anchored to the row. The bar shows for the selected
+    artboard, and for another only while its own header has the pointer or the focus.
+
+- **Fixed: Chat in a chat host sent the selection with no request.** In an MCP App whose host
+  starts a turn with each message, Chat on an artboard or an element sent only what was selected,
+  and the agent answered asking what to do. Now Chat opens a field next to it ("Ask the agent
+  about this… or type in the chat"); Enter sends one message with the text first and the
+  selection after, Shift+Enter breaks a line, Escape closes it, and an empty field sends nothing.
+  The selection still reaches the model's context, so typing in the host's own input works too.
+  The Design menu, Fix and comments for the agent send as before, and so does Chat for a host
+  that adds the note to the person's message.
+  - `@canvas4agents/studio`: `StudioHostAdapter.askInstruction` and `instructionPlaceholder`
+    (`mcpHostAdapter` sets them with `ui/message`); the `element` or `artboard` note carries the
+    text as `instruction`, and the message starts with it.
+  - `canvas4agents/react`: `ArtboardCanvas` takes `prompt` (`CanvasPrompt`), drawn with the new
+    `PromptComposer` (the comment composer's field and breadcrumb).
+
+- **Fixed: Chat twice got the canvas stuck.** The field was not part of the canvas's layers:
+  Escape on the canvas (or in an artboard) cleared the selection and left it open, a comment
+  could open under it (two fields), and closing either left the focus on the page, where no key
+  reached the canvas; the field also sat over the header of the artboard next to it, so clicks on
+  its name and "⋯" hit the field. Now there is one field: Chat again on the same target focuses
+  it, Chat elsewhere moves it, a comment or a thread opening closes it, Escape on the canvas
+  closes it before anything else, and it has a × (Close). Closing it puts the focus back on the
+  canvas.
+  - `canvas4agents/react`: `PromptComposer` takes `target` and `bounds` (canvas px) instead of
+    `at`, with `avoid` and `request` (focus again); `CanvasPrompt.request`;
+    `CanvasEditorExtensions.onEscape`. The field opens below the selected element and its
+    selection bubble, or below an artboard's top (all of a short one, its first 160 px of a tall
+    one), not over its header; above when there is no room below; inside the canvas without its
+    bars and never wider than it (`promptPlacement`, `artboardPromptTarget`).
+- **Fixed: the field named a host it was not told.** The placeholder and status texts name the
+  host only from its handshake (`hostInfo.name` of `ui/initialize`); without one they say "the
+  chat".
+- **Fixed: the agent took the selection for a request.** The `ui/update-model-context` block now
+  starts with "Context only, not a request: do not act on it or mention it unless the person's
+  own message refers to it.", says the selection as "Currently selected (what "this" means if
+  their message says "this"): …" and kept proposals and moves as "For reference: …", with the
+  nodeId and the layoutVersion as facts, not orders. The messages the person sends are unchanged.
+  `mcpHostAdapter` refuses an `element` or `artboard` note without `instruction` where Chat asks
+  for one, so no caller opens an empty turn.
+- **Fixed: a host kept showing an old build of the View.** The View's address has a hash of its
+  HTML, `ui://canvas4agents/studio-<version>-<hash>.html`, the same in `resources/list` and the
+  tools' `_meta.ui.resourceUri` (`viewHash` in `@canvas4agents/mcp`); a rebuilt View with the
+  same version is a new address, and older addresses still read the current View.
+
+- **Export and Delete in the artboard's "⋯" menu.** The Studio's artboard header (and the page
+  mode bar) listed settings, Design, Keep this, Export, Chat and Delete side by side. Now it keeps
+  settings, the findings, Design, Keep this and Chat as buttons and ends with "⋯" (More
+  actions): **Export…** opens the artboard's formats in place, with a way back, and **Delete…**
+  asks "Delete <name>?" with Cancel first, so nothing is deleted without a confirmation. A narrow
+  header folds its buttons into "⋯": Keep this and the findings under 360 px, Design and Chat
+  under 260 px (760 and 600 px in the page mode bar), where items of the same name do the same
+  (Chat still opens its field on the artboard). An artboard's actions stay shown while one of
+  their menus is open.
+
 ## 0.3.0-alpha.19
 
 - **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button

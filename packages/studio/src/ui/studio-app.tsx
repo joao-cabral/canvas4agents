@@ -1,4 +1,12 @@
-import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
+import {
+  type ActivityState,
+  type ArrangeMove,
+  type ContextItem,
+  EMPTY_ACTIVITY,
+  type LayoutItem,
+  layoutRows,
+  restoreMoves,
+} from 'canvas4agents/agent'
 import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
 import {
   AgentPresenceLayer,
@@ -10,6 +18,8 @@ import {
   type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
+  type CanvasPrompt,
+  CheckIcon,
   CommentIcon,
   CommentsPanel,
   captureArtboardPage,
@@ -28,7 +38,7 @@ import {
   RedoIcon,
   SidePanel,
   SlidersIcon,
-  TrashIcon,
+  SparkIcon,
   UndoIcon,
   UploadIcon,
   useAgentSession,
@@ -66,6 +76,7 @@ import type {
   StudioProject,
   StudioState,
 } from '../api.js'
+import { ArtboardMoreMenu, Fold, type FoldedItem } from './artboard-more.js'
 import { capturePage } from './capture-page.js'
 import {
   ActionsPill,
@@ -84,7 +95,10 @@ import { assistantSettled, mergeComments } from './comments-sync.js'
 import {
   DESIGN_COMMANDS,
   DesignFindingsButton,
+  DesignFindingsItems,
   DesignMenu,
+  DesignMenuItems,
+  findingsTitle,
   type StudioDesignCommand,
 } from './design.js'
 import {
@@ -197,6 +211,27 @@ const EMPTY_HINT =
 const USER = 'You'
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** A move of the layout made here, for undo and redo: the layout before and after it. */
+type LayoutStep = { before: LayoutItem[]; after: LayoutItem[]; id: string }
+
+const layoutOf = (list: readonly LayoutItem[]): LayoutItem[] =>
+  list.map(({ id, row, column }) => ({
+    id,
+    ...(row ? { row } : {}),
+    ...(column ? { column } : {}),
+  }))
+
+/** Where an artboard is in a layout, for people: `row 2 "Mobile", column 1`. */
+export function layoutPlace(list: readonly LayoutItem[], id: string): string | undefined {
+  for (const row of layoutRows(list)) {
+    const cell = row.cells.find((entry) => entry.item.id === id)
+    if (cell) {
+      return `row ${row.number}${row.name ? ` ${JSON.stringify(row.name)}` : ''}, column ${cell.column}`
+    }
+  }
+  return undefined
+}
 
 function queryParam(name: string): string | null {
   if (typeof location === 'undefined') return null
@@ -429,7 +464,6 @@ function StudioCanvas({
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
-  const [deleting, setDeleting] = useState<string>()
   const [exporting, setExporting] = useState(false)
   const [components, setComponents] = useState<ProjectComponents>({
     loaded: false,
@@ -575,10 +609,31 @@ function StudioCanvas({
     },
     [setExportOpen],
   )
+  // Undo of the layout: a move made here is undone (by another arrange) while it is the latest
+  // thing done; an edit of an artboard after it makes ⌘Z undo the edit, and the moves before it
+  // are no longer undone.
+  const layoutHistory = useRef<{ undo: LayoutStep[]; redo: LayoutStep[]; latest: boolean }>({
+    undo: [],
+    redo: [],
+    latest: false,
+  })
+  const [, layoutChanged] = useReducer((count: number) => count + 1, 0)
+  const filesRef = useRef(files)
+  filesRef.current = files
+  const editChange = files.onChange
+  const onEdit = useCallback(
+    (id: string, html: string) => {
+      layoutHistory.current = { undo: [], redo: [], latest: false }
+      editChange(id, html)
+    },
+    [editChange],
+  )
+  const stepLayout = useRef<(direction: 'undo' | 'redo') => boolean>(() => false)
   const editor = useCanvasEditor({
     artboards: files.artboards,
     copy,
-    onChange: files.onChange,
+    onChange: onEdit,
+    onHistory: (direction) => stepLayout.current(direction),
     comments,
     currentUserName: USER,
     insertables,
@@ -927,13 +982,8 @@ function StudioCanvas({
     },
   })
 
+  /** Deletes an artboard: its "⋯" menu asks first. */
   const remove = (id: string) => {
-    if (deleting !== id) {
-      setDeleting(id)
-      setTimeout(() => setDeleting((current) => (current === id ? undefined : current)), 3000)
-      return
-    }
-    setDeleting(undefined)
     attempt(async () => {
       await files.remove(id)
       refresh()
@@ -941,13 +991,137 @@ function StudioCanvas({
     }, 'Could not delete')
   }
 
-  const sendArtboard = (id: string) => {
+  /** An artboard dragged on the canvas: moved at once, saved, and told to the agent. */
+  const arrangeArtboards = (moves: ArrangeMove[], id: string) => {
+    const save = files.arrange
+    if (!save) return
+    const before = layoutOf(files.artboards)
+    attempt(
+      async () => {
+        const result = await save(moves)
+        if (result.status === 'conflict') {
+          setStatus('The layout changed meanwhile (the agent moved artboards): nothing moved')
+          return
+        }
+        const after = layoutOf(result.artboards)
+        const history = layoutHistory.current
+        history.undo = [...history.undo, { before, after, id }].slice(-50)
+        history.redo = []
+        history.latest = true
+        layoutChanged()
+        setStatus({
+          text: `Moved ${nameOf(id)}`,
+          action: { label: 'Undo', run: () => void stepLayout.current('undo') },
+        })
+        tellMoved(id, after)
+      },
+      `Could not move ${nameOf(id)}`,
+    )
+  }
+  /** The agent's context hears of a move: the layout it knew is old. */
+  const tellMoved = (id: string, layout: readonly LayoutItem[]) => {
+    const place = placeOf(id)
+    const where = layoutPlace(layout, id)
+    void post(
+      noteMessage({ type: 'move', ...placeItem(place), ...(where ? { place: where } : {}) }, place),
+    )
+  }
+  stepLayout.current = (direction) => {
+    const history = layoutHistory.current
+    const stack = direction === 'undo' ? history.undo : history.redo
+    const step = stack.at(-1)
+    const save = filesRef.current.arrange
+    if (!history.latest || !step || !save) return false
+    stack.pop()
+    const goal = direction === 'undo' ? step.before : step.after
+    const moves = restoreMoves(filesRef.current.artboards, goal)
+    if (!moves) {
+      layoutChanged()
+      setStatus(`Could not ${direction} the move of ${nameOf(step.id)}: its row is gone`)
+      return true
+    }
+    const done = () => {
+      ;(direction === 'undo' ? history.redo : history.undo).push(step)
+      layoutChanged()
+      setStatus(`${direction === 'undo' ? 'Undid' : 'Redid'} the move of ${nameOf(step.id)}`)
+    }
+    if (!moves.length) {
+      done()
+      return true
+    }
+    attempt(async () => {
+      const result = await save(moves)
+      if (result.status === 'conflict') {
+        layoutHistory.current = { undo: [], redo: [], latest: false }
+        layoutChanged()
+        setStatus(`The layout changed meanwhile: could not ${direction} the move`)
+        return
+      }
+      done()
+      tellMoved(step.id, goal)
+    }, `Could not ${direction} the move`)
+    return true
+  }
+
+  const sendArtboard = (id: string, instruction?: string) => {
     const place = placeOf(id)
     void tell(
-      noteMessage({ type: 'artboard', ...placeItem(place) }, place),
+      {
+        ...noteMessage({ type: 'artboard', ...placeItem(place) }, place),
+        ...(instruction ? { instruction } : {}),
+      },
       `Sent ${place.name} to the chat`,
     )
   }
+  const sendElement = (instruction?: string) => {
+    const current = editor.selection
+    if (!current) return
+    const place = placeOf(current.artboardId)
+    const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
+    void tell(
+      { ...noteMessage(item, place), ...(instruction ? { instruction } : {}) },
+      `Sent <${current.node.tag}> to the chat`,
+    )
+  }
+
+  // Chat where a note starts a turn in the host's chat: a field asks what to do first, on the
+  // artboard or on the selected element (its path); the selection moving elsewhere closes it.
+  // One field: Chat again on the same target focuses it (`request`), elsewhere moves it.
+  const [asking, setAsking] = useState<{ artboardId: string; path?: string; request: number }>()
+  const ask = (artboardId: string, path?: string) => {
+    editor.setCommentDraft(undefined)
+    editor.setThread(undefined)
+    setAsking((current) => ({
+      artboardId,
+      ...(path !== undefined ? { path } : {}),
+      request: (current?.request ?? 0) + 1,
+    }))
+  }
+  const askingNode =
+    asking?.path !== undefined &&
+    selection?.artboardId === asking.artboardId &&
+    selection.node.path === asking.path
+      ? selection.node
+      : undefined
+  const askingLost = Boolean(asking?.path !== undefined && !askingNode)
+  useEffect(() => {
+    if (askingLost) setAsking(undefined)
+  }, [askingLost])
+  const chatPrompt: CanvasPrompt | undefined =
+    asking && !askingLost
+      ? {
+          artboardId: asking.artboardId,
+          ...(askingNode ? { node: askingNode } : {}),
+          request: asking.request,
+          placeholder: host?.instructionPlaceholder ?? 'Ask the agent about this…',
+          onCancel: () => setAsking(undefined),
+          onSubmit: (text) => {
+            setAsking(undefined)
+            if (askingNode) sendElement(text)
+            else sendArtboard(asking.artboardId, text)
+          },
+        }
+      : undefined
 
   const askDesign = (id: string, command: string, findings?: DesignFinding[]) => {
     const place = placeOf(id)
@@ -1083,53 +1257,110 @@ function StudioCanvas({
     }
   }
 
+  /**
+   * An artboard's header actions (on the canvas and in page mode): the findings, Design, Keep
+   * this and Chat, then "⋯" with Export and Delete. A narrow header folds the first four into
+   * "⋯" too (`Fold`), where an item of the same name does the same.
+   */
   const artboardActions = (id: string) => {
     const findings = project.findings?.[id]
+    const focusFinding = (finding: DesignFinding) => {
+      if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
+    }
+    const fix = chat && findings ? () => askDesign(id, 'fix', findings) : undefined
+    const design = chat && designCommands.length > 0
+    const chatAbout = () => (host?.askInstruction ? ask(id) : sendArtboard(id))
+    const folds: FoldedItem[] = [
+      ...(findings?.length
+        ? [
+            {
+              name: 'findings',
+              label: findingsTitle(findings.length),
+              submenu: (close: () => void) => (
+                <DesignFindingsItems
+                  close={close}
+                  findings={findings}
+                  onFix={fix}
+                  onFocus={focusFinding}
+                />
+              ),
+            },
+          ]
+        : []),
+      ...(design
+        ? [
+            {
+              name: 'design',
+              label: 'Design',
+              icon: <SparkIcon />,
+              submenu: (close: () => void) => (
+                <DesignMenuItems
+                  close={close}
+                  commands={designCommands}
+                  onCommand={(command) => askDesign(id, command)}
+                />
+              ),
+            },
+          ]
+        : []),
+      ...(keep.canKeep(id)
+        ? [
+            {
+              name: 'keep',
+              label: editor.copy.proposals.keep,
+              icon: <CheckIcon />,
+              disabled: keep.busy,
+              run: () => keep.ask(id),
+            },
+          ]
+        : []),
+      ...(chat ? [{ name: 'chat', label: 'Chat', icon: <CommentIcon />, run: chatAbout }] : []),
+    ]
     return (
       <>
         {renderArtboardActions?.(file, id)}
         {findings?.length ? (
-          <DesignFindingsButton
-            findings={findings}
-            onFocus={(finding) => {
-              if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
-            }}
-            {...(chat ? { onFix: () => askDesign(id, 'fix', findings) } : {})}
-          />
+          <Fold name="findings" step="first">
+            <DesignFindingsButton
+              findings={findings}
+              onFocus={focusFinding}
+              {...(fix ? { onFix: fix } : {})}
+            />
+          </Fold>
         ) : null}
-        {chat && designCommands.length ? (
-          <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
+        {design ? (
+          <Fold name="design" step="last">
+            <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
+          </Fold>
         ) : null}
-        <KeepProposalButton artboardId={id} editor={editor} state={keep} />
-        <ExportMenu
-          busy={exporting}
-          onExport={(request) => runExport(request, id)}
-          scopes={{ artboard: nameOf(id) }}
-          trigger="action"
-        />
+        <Fold name="keep" step="first">
+          <KeepProposalButton artboardId={id} editor={editor} state={keep} />
+        </Fold>
         {chat ? (
-          <button
-            aria-label="Chat"
-            className="c4a-studio-action"
-            onClick={() => sendArtboard(id)}
-            title="Add this artboard to your message"
-            type="button"
-          >
-            <CommentIcon className="c4a-action-icon" size={14} />
-            <span className="c4a-action-label">Chat</span>
-          </button>
+          <Fold name="chat" step="last">
+            <button
+              aria-label="Chat"
+              className="c4a-studio-action"
+              onClick={chatAbout}
+              title={
+                host?.askInstruction
+                  ? 'Ask the agent about this artboard'
+                  : 'Add this artboard to your message'
+              }
+              type="button"
+            >
+              <CommentIcon className="c4a-action-icon" size={14} />
+              <span className="c4a-action-label">Chat</span>
+            </button>
+          </Fold>
         ) : null}
-        <button
-          aria-label={deleting === id ? 'Delete?' : 'Delete'}
-          className="c4a-studio-action"
-          data-danger={deleting === id || undefined}
-          onClick={() => remove(id)}
-          title="Delete this artboard"
-          type="button"
-        >
-          <TrashIcon className="c4a-action-icon" size={14} />
-          <span className="c4a-action-label">{deleting === id ? 'Delete?' : 'Delete'}</span>
-        </button>
+        <ArtboardMoreMenu
+          busy={exporting}
+          items={folds}
+          name={nameOf(id)}
+          onDelete={() => remove(id)}
+          onExport={(request) => runExport(request, id)}
+        />
       </>
     )
   }
@@ -1142,12 +1373,15 @@ function StudioCanvas({
         onClick={() => {
           const current = editor.selection
           if (!current) return
-          const place = placeOf(current.artboardId)
-          const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
-          void tell(noteMessage(item, place), `Sent <${current.node.tag}> to the chat`)
+          if (host?.askInstruction) ask(current.artboardId, current.node.path)
+          else sendElement()
         }}
         onPointerDown={(event) => event.stopPropagation()}
-        title="Add this element to your message"
+        title={
+          host?.askInstruction
+            ? 'Ask the agent about this element'
+            : 'Add this element to your message'
+        }
         type="button"
       >
         Chat
@@ -1280,7 +1514,9 @@ function StudioCanvas({
   // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
   const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
   useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
+  const layoutSteps = layoutHistory.current
   const canStep = (direction: 'undo' | 'redo') =>
+    Boolean(layoutSteps.latest && layoutSteps[direction].length) ||
     Boolean(active && editor.documents.read(active)?.[direction].length)
   const zoomBy = (action: 'in' | 'out' | 'fit' | 'reset') => {
     const key = zoomKey(action)
@@ -1296,7 +1532,7 @@ function StudioCanvas({
             disabled={!canStep('undo')}
             label="Undo (⌘Z)"
             onSelect={() => {
-              if (active) editor.stepFromBar(active, 'undo')
+              if (!stepLayout.current('undo') && active) editor.stepFromBar(active, 'undo')
             }}
           >
             <UndoIcon size={15} />
@@ -1305,7 +1541,7 @@ function StudioCanvas({
             disabled={!canStep('redo')}
             label="Redo (⇧⌘Z)"
             onSelect={() => {
-              if (active) editor.stepFromBar(active, 'redo')
+              if (!stepLayout.current('redo') && active) editor.stepFromBar(active, 'redo')
             }}
           >
             <RedoIcon size={15} />
@@ -1440,6 +1676,8 @@ function StudioCanvas({
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }
             renderArtboardActions={artboardActions}
+            {...(files.arrange && editor.editable ? { onArrange: arrangeArtboards } : {})}
+            {...(chatPrompt ? { prompt: chatPrompt } : {})}
             settingsOpen={panel === 'settings'}
             toolbarExtras={
               editor.editable ? (
@@ -1539,10 +1777,12 @@ function StudioCanvas({
               history={
                 editor.editable
                   ? {
-                      canUndo: Boolean(active && editor.documents.read(active)?.undo.length),
-                      canRedo: Boolean(active && editor.documents.read(active)?.redo.length),
+                      canUndo: canStep('undo'),
+                      canRedo: canStep('redo'),
                       onStep: (direction) => {
-                        if (active) editor.stepFromBar(active, direction)
+                        if (!stepLayout.current(direction) && active) {
+                          editor.stepFromBar(active, direction)
+                        }
                       },
                     }
                   : null

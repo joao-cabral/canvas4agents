@@ -1,9 +1,17 @@
 // An artboard's design actions in its header: the badge with the latest design-check findings (a
 // list; a finding selects its element, "Ask the agent to fix" sends them to the chat) and the
 // Design menu (a design pass by the agent). The check itself is the host's: the Studio only shows
-// what `StudioProject.findings` gives.
+// what `StudioProject.findings` gives. A narrow header has them in its "⋯" menu instead
+// (`DesignFindingsItems`, `DesignMenuItems`).
 import type { DesignFinding } from 'canvas4agents/agent'
-import { MenuItem, Popover, SparkIcon, usePopover } from 'canvas4agents/react'
+import {
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  Popover,
+  SparkIcon,
+  usePopover,
+} from 'canvas4agents/react'
 
 /** A design pass the person may ask the agent for. */
 export type StudioDesignCommand = { command: string; label: string; hint: string }
@@ -25,6 +33,14 @@ export const DESIGN_COMMANDS: readonly StudioDesignCommand[] = [
 ]
 
 const plural = (count: number) => `${count} finding${count === 1 ? '' : 's'}`
+
+/** "Design check: 3 findings", the badge's name and the list's title. */
+export const findingsTitle = (count: number) => `Design check: ${plural(count)}`
+
+/** A finding's second line: its severity, rule and where it is. */
+function findingRule(finding: DesignFinding) {
+  return `${finding.severity} · ${finding.rule}${finding.nodeId && finding.approximate ? ' · near' : ''}${!finding.nodeId && finding.scope === 'artboard' ? ' · whole artboard' : ''}`
+}
 
 /** The findings badge: their count; it opens the list. */
 export function DesignFindingsButton({
@@ -49,12 +65,12 @@ export function DesignFindingsButton({
       <button
         aria-expanded={list.open}
         aria-haspopup="dialog"
-        aria-label={`Design check: ${plural(findings.length)}`}
+        aria-label={findingsTitle(findings.length)}
         className="c4a-studio-action c4a-studio-findings"
         data-severity={worst}
         onClick={() => list.setOpen(!list.open)}
         ref={list.anchor}
-        title={`Design check: ${plural(findings.length)}`}
+        title={findingsTitle(findings.length)}
         type="button"
       >
         <span aria-hidden="true" className="c4a-studio-findings-dot" />
@@ -69,7 +85,7 @@ export function DesignFindingsButton({
         open={list.open}
         role="dialog"
       >
-        <p className="c4a-studio-findings-title">Design check: {plural(findings.length)}</p>
+        <p className="c4a-studio-findings-title">{findingsTitle(findings.length)}</p>
         <ul>
           {findings.map((finding, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id and keep their order.
@@ -92,11 +108,7 @@ export function DesignFindingsButton({
                 type="button"
               >
                 <span className="c4a-studio-finding-message">{finding.message}</span>
-                <span className="c4a-studio-finding-rule">
-                  {finding.severity} · {finding.rule}
-                  {finding.nodeId && finding.approximate ? ' · near' : ''}
-                  {!finding.nodeId && finding.scope === 'artboard' ? ' · whole artboard' : ''}
-                </span>
+                <span className="c4a-studio-finding-rule">{findingRule(finding)}</span>
               </button>
             </li>
           ))}
@@ -116,6 +128,81 @@ export function DesignFindingsButton({
       </Popover>
     </>
   )
+}
+
+/** The findings as menu rows (the "⋯" menu of a narrow header); each acts, then `close`s. */
+export function DesignFindingsItems({
+  findings,
+  onFocus,
+  onFix,
+  close,
+}: {
+  findings: readonly DesignFinding[]
+  onFocus: (finding: DesignFinding) => void
+  onFix?: (() => void) | undefined
+  close: () => void
+}) {
+  return (
+    <>
+      <MenuLabel>{findingsTitle(findings.length)}</MenuLabel>
+      {findings.map((finding, index) => (
+        <MenuItem
+          disabled={!finding.nodeId}
+          // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id and keep their order.
+          key={index}
+          onSelect={() => {
+            close()
+            onFocus(finding)
+          }}
+        >
+          <span className="c4a-studio-design-item">
+            {finding.message}
+            <span className="c4a-studio-design-hint">{findingRule(finding)}</span>
+          </span>
+        </MenuItem>
+      ))}
+      {onFix ? (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            icon={<SparkIcon />}
+            onSelect={() => {
+              close()
+              onFix()
+            }}
+          >
+            Ask the agent to fix them
+          </MenuItem>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+/** The design passes as menu rows; picking one `close`s the menu and asks for it. */
+export function DesignMenuItems({
+  commands,
+  onCommand,
+  close,
+}: {
+  commands: readonly StudioDesignCommand[]
+  onCommand: (command: string) => void
+  close: () => void
+}) {
+  return commands.map((item) => (
+    <MenuItem
+      key={item.command}
+      onSelect={() => {
+        close()
+        onCommand(item.command)
+      }}
+    >
+      <span className="c4a-studio-design-item">
+        {item.label}
+        <span className="c4a-studio-design-hint">{item.hint}</span>
+      </span>
+    </MenuItem>
+  ))
 }
 
 /** The Design menu: a design pass on the artboard, sent to the chat. */
@@ -151,20 +238,11 @@ export function DesignMenu({
         open={menu.open}
         role="menu"
       >
-        {commands.map((item) => (
-          <MenuItem
-            key={item.command}
-            onSelect={() => {
-              menu.setOpen(false)
-              onCommand(item.command)
-            }}
-          >
-            <span className="c4a-studio-design-item">
-              {item.label}
-              <span className="c4a-studio-design-hint">{item.hint}</span>
-            </span>
-          </MenuItem>
-        ))}
+        <DesignMenuItems
+          close={() => menu.setOpen(false)}
+          commands={commands}
+          onCommand={onCommand}
+        />
       </Popover>
     </>
   )

@@ -233,7 +233,9 @@ export function callLabel(
     | 'components'
     | 'context'
     | 'comments'
-    | 'reply',
+    | 'reply'
+    | 'layout'
+    | 'arrange',
   artboardName?: string,
 ): { action: AgentAction; label: string } {
   switch (tool) {
@@ -259,6 +261,10 @@ export function callLabel(
       }
     case 'reply':
       return { action: 'reply', label: 'Replying to a comment' }
+    case 'layout':
+      return { action: 'look', label: 'Looking at the layout' }
+    case 'arrange':
+      return { action: 'edit', label: `Arranging ${artboardName ?? 'the artboards'}` }
   }
 }
 

@@ -41,7 +41,10 @@ export type McpHostApp = {
 export type McpHostOptions = {
   /** The agent's name in the status texts. Default "The agent". */
   agentName?: string
-  /** The chat's name in the status texts ("Claude"). Default "the chat". */
+  /**
+   * The host's name in the status texts, as its handshake gives it (`hostInfo.name` of
+   * `ui/initialize`, `app.getHostVersion()?.name`); never a guess. Default "the chat".
+   */
   hostName?: string
   /** Notes sent within this many ms go as one message. Default 300. */
   batchDelay?: number
@@ -76,8 +79,13 @@ type Note = { type: string; note?: { title?: string; text?: string }; [key: stri
 
 /** Notes the person sends to the chat (a turn), as opposed to context. */
 const SENT = new Set(['comment', 'element', 'artboard', 'design'])
+/** Notes Chat sends only with the person's instruction, where it asks for one. */
+const ASKED = new Set(['element', 'artboard'])
 /** How many kept proposals the context remembers. */
 const CHOICES = 3
+/** How the context block starts. */
+export const CONTEXT_ONLY =
+  "Context only, not a request: do not act on it or mention it unless the person's own message refers to it."
 
 const MIME: Record<string, string> = {
   png: 'image/png',
@@ -102,10 +110,11 @@ export function designText(message: Record<string, unknown>): string {
   return `Do a ${str(message.command)} pass on ${where}. Read it with canvas_describe or canvas_read first.`
 }
 
-/** A note's text for the chat. */
+/** A note's text for the chat: the person's instruction first, when it has one. */
 export function noteText(message: Note): string {
   if (message.type === 'design') return designText(message)
-  return str(message.note?.text)
+  const instruction = str(message.instruction).trim()
+  return instruction ? `${instruction}\n\n${str(message.note?.text)}` : str(message.note?.text)
 }
 
 /** Several notes as one message. */
@@ -116,6 +125,48 @@ export function batchText(notes: readonly Note[]): string {
     return `${index + 1}. ${title}\n${noteText(note)}`
   })
   return `${notes.length} notes from the canvas4agents Studio:\n\n${parts.join('\n\n')}`
+}
+
+/** Where a note's artboard is, as the context names it. */
+function placeText(note: Note): string {
+  const file = str(note.file)
+  return `the artboard "${str(note.name) || str(note.artboard)}" (id ${str(note.artboard)})${file ? ` in the file "${file}"` : ''}`
+}
+
+/**
+ * The selection as the context says it: what it is, and the ids the tools take as facts (a note's
+ * own text says what to do with it, for a message the person sends).
+ */
+export function selectionText(note: Note): string {
+  const where = placeText(note)
+  const read = 'canvas_describe or canvas_read give its current version'
+  if (note.nodeId === undefined || note.nodeId === null) return `${where}; ${read}.`
+  const selector = str(note.selector)
+  const html = str(note.html)
+  return (
+    `the element with nodeId "${str(note.nodeId)}"${selector ? ` (\`${selector}\`)` : ''} in ${where}; ` +
+    `canvas_apply takes that nodeId, and ${read}.${html ? `\n\n${html}` : ''}`
+  )
+}
+
+/** A kept proposal or an artboard moved by hand, as a fact for the context. */
+export function referenceText(note: Note): string {
+  const where = placeText(note)
+  if (note.type === 'choice') {
+    const removed = Array.isArray(note.removed) ? note.removed.map(String) : []
+    return (
+      `For reference: the person kept the proposal ${where}, from the group "${str(note.group)}"` +
+      (removed.length
+        ? `; the other ${removed.length === 1 ? 'proposal' : 'proposals'} (${removed.join(', ')}) ${removed.length === 1 ? 'was' : 'were'} deleted`
+        : '') +
+      '. It is the version they chose; canvas_describe or canvas_read give its current state.'
+    )
+  }
+  const place = str(note.place)
+  return (
+    `For reference: the person moved ${where} by hand${place ? `; it is now in ${place}` : ''}. ` +
+    'The layoutVersion known before is out of date; canvas_describe without an id gives the new one.'
+  )
 }
 
 /** The fields of a note the context carries (the item, without the rendered note). */
@@ -130,9 +181,11 @@ function fieldsOf(note: Note): Record<string, unknown> {
  * - notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, the ones
  *   sent within `batchDelay`, or while the host waits for the person to allow one, as a single
  *   message. Without `message`: into the model's context, and the status line says the agent sees
- *   it with the next message.
- * - the selection, the comments left in the Studio and kept proposals → one context block
- *   (`ui/update-model-context`), which replaces the last, once the selection settles.
+ *   it with the next message. With `message`, `askInstruction`: Chat asks the person what to do
+ *   first, and the message starts with it.
+ * - the selection, the comments left in the Studio, kept proposals and the last artboard moved
+ *   by hand → one context block (`ui/update-model-context`), which replaces the last, once the
+ *   selection settles.
  * - exports → `ui/download-file` when offered (else the Studio saves them in the project).
  * With neither `message` nor `updateModelContext`, `chat` is `false`: the Studio hides its Chat
  * and "Send to the agent" actions.
@@ -146,7 +199,9 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
     links: Boolean(capabilities.openLinks),
   }
   const agent = options.agentName ?? 'The agent'
-  const chatName = options.hostName ?? 'the chat'
+  // The host's own name only when its handshake gave one.
+  const hostName = options.hostName?.trim()
+  const chatName = hostName || 'the chat'
   const batchDelay = options.batchDelay ?? 300
   const contextDelay = options.contextDelay ?? 400
   const failed = (what: string, error: unknown) => options.onError?.(what, error)
@@ -183,17 +238,21 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
   let selection: Note | null = null
   let comments: Note[] = []
   let choices: Note[] = []
+  /** The last artboard the person moved: the layout the agent knew is old. */
+  let moved: Note | null = null
   let pending: Note[] = []
   let contextTimer: ReturnType<typeof setTimeout> | undefined
   let lastContext = ''
 
   const contextText = () => {
     const parts = [
+      // The block reaches the agent with every message: it must not read as one.
+      CONTEXT_ONLY,
       `The person has the canvas4agents Studio open in this chat${place.project ? ` (project ${place.project}${place.file ? `, file ${place.file}` : ''})` : ''}. What they point at there:`,
     ]
     parts.push(
       selection
-        ? `Selected now (what "this" means in their next message): ${noteText(selection)}`
+        ? `Currently selected (what "this" means if their message says "this"): ${selectionText(selection)}`
         : 'Nothing selected now.',
     )
     if (pending.length) {
@@ -206,7 +265,8 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
         `Comments they left on the canvas (not sent to you; answer them only if they ask):\n\n${comments.map((note) => noteText(note)).join('\n\n')}`,
       )
     }
-    if (choices.length) parts.push(choices.map((note) => noteText(note)).join('\n\n'))
+    if (choices.length) parts.push(choices.map(referenceText).join('\n\n'))
+    if (moved) parts.push(referenceText(moved))
     return parts.join('\n\n')
   }
 
@@ -225,6 +285,7 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
             comments: comments.map(fieldsOf),
             notes: pending.map(fieldsOf),
             kept: choices.map(fieldsOf),
+            moved: moved ? fieldsOf(moved) : null,
           },
         },
       })
@@ -258,7 +319,14 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
     features,
     chat: features.message || features.context,
     ...(features.message
-      ? { sendNotice: `Sending to ${chatName}: allow the message if ${chatName} asks you` }
+      ? {
+          sendNotice: `Sending to ${chatName}: allow the message if ${chatName} asks you`,
+          // A message is a whole turn: Chat asks for the instruction first.
+          askInstruction: true,
+          instructionPlaceholder: features.context
+            ? `Ask the agent about this… or type in ${chatName}`
+            : 'Ask the agent about this…',
+        }
       : {}),
 
     post(message: StudioOutMessage): StudioPostResult | Promise<StudioPostResult> {
@@ -286,8 +354,18 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
           choices = [...choices, note].slice(-CHOICES)
           scheduleContext(0)
           return features.context
+        case 'move':
+          moved = note
+          scheduleContext(0)
+          return features.context
         default:
-          return SENT.has(message.type) ? send(note) : false
+          if (!SENT.has(message.type)) return false
+          // Where Chat asks first, an element or artboard without the person's words would open
+          // an empty turn (an older caller): refused.
+          if (adapter.askInstruction && ASKED.has(message.type) && !str(note.instruction).trim()) {
+            return false
+          }
+          return send(note)
       }
     },
 

@@ -400,10 +400,12 @@
 }
 .c4a-artboard-name {
   flex: 1 1 64px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
   overflow: hidden;
   text-align: left;
-  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 4px;
   border: 0;
@@ -447,10 +449,60 @@
     padding: 0 4px;
   }
 }
-.c4a-artboard:hover .c4a-artboard-actions,
-.c4a-artboard:focus-within .c4a-artboard-actions,
+/* The selected artboard's actions, or another's while its header has the pointer or the focus
+   (or one of them has its menu open): not while its page does, or they would show over the gap
+   of a row next to the selected one. */
+.c4a-artboard-header:hover .c4a-artboard-actions,
+.c4a-artboard-header:focus-within .c4a-artboard-actions,
+.c4a-artboard-actions:has([aria-expanded="true"]),
 .c4a-artboard[data-selected] .c4a-artboard-actions {
   display: flex;
+}
+.c4a-artboard-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A name that drags its artboard (ArtboardCanvas `onArrange`): the grab cursor, and a grip that
+   shows with the actions (it takes its room always, so the name does not jump). */
+.c4a-artboard-name[data-draggable] {
+  touch-action: none;
+  cursor: grab;
+  margin-left: -4px;
+}
+.c4a-artboard-grip {
+  flex: none;
+  color: var(--c4a-fg-subtle);
+  opacity: 0;
+}
+.c4a-artboard-header:hover .c4a-artboard-grip,
+.c4a-artboard-name:focus-visible .c4a-artboard-grip,
+.c4a-artboard[data-selected] .c4a-artboard-grip {
+  opacity: 1;
+}
+/* During the drag, whatever is under the pointer (the captured name included); after the rules
+   above, so it wins over them. */
+.c4a-canvas[data-arranging],
+.c4a-canvas[data-arranging] * {
+  cursor: grabbing;
+}
+.c4a-artboard[data-moving] {
+  opacity: 0.35;
+}
+.c4a-arrange-ghost,
+.c4a-arrange-drop {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.c4a-arrange-ghost {
+  border: 0 dashed var(--c4a-accent);
+  opacity: 0.7;
+}
+.c4a-arrange-drop[data-kind="line"] {
+  background: var(--c4a-accent);
+  border-radius: 999px;
 }
 .c4a-artboard-page {
   position: relative;
@@ -1494,6 +1546,22 @@
   box-shadow:
     0 0 0 3px var(--c4a-accent-soft),
     var(--c4a-shadow);
+}
+/* The host's message field: room for a placeholder that names the host's chat (narrower only
+   in a narrow canvas, from `promptPlacement`). */
+.c4a-prompt {
+  width: 380px;
+}
+.c4a-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 0 0;
+}
+.c4a-prompt-header .c4a-breadcrumb {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0;
 }
 .c4a-breadcrumb {
   margin: 0;

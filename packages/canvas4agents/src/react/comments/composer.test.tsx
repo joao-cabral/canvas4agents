@@ -2,7 +2,13 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createCanvasCopy } from '../i18n/index.js'
-import { CommentComposer, mentionQuery, mentionValue, readMentionValue } from './comments.js'
+import {
+  CommentComposer,
+  mentionQuery,
+  mentionValue,
+  PromptComposer,
+  readMentionValue,
+} from './comments.js'
 
 // The @mention is a token at the start of the composer's text: typing it (or "@" and picking it)
 // checks "Send to", Backspace right after it removes it whole and unchecks the box, and the text
@@ -135,5 +141,93 @@ describe('CommentComposer mention token', () => {
     expect(field().value).toBe(`${token} bigger`)
     key('Enter')
     expect(onSubmit).toHaveBeenCalledWith({ body: 'bigger', sendToAssistant: true })
+  })
+})
+
+describe('PromptComposer', () => {
+  const target = { left: 100, top: 100, right: 300, bottom: 160 }
+  const bounds = { left: 12, top: 56, right: 900, bottom: 700 }
+  const renderPrompt = (props: { onCancel?: () => void; request?: number } = {}) =>
+    act(() =>
+      root.render(
+        <PromptComposer
+          artboardName="Home"
+          bounds={bounds}
+          copy={copy}
+          label="Heading"
+          onCancel={props.onCancel ?? (() => {})}
+          onSubmit={() => {}}
+          placeholder="Ask the agent about this…"
+          request={props.request}
+          target={target}
+          text="Welcome"
+        />,
+      ),
+    )
+
+  test('names the element, never sends an empty text, sends on Enter and gives up on Escape', () => {
+    const onSubmit = vi.fn()
+    const onCancel = vi.fn()
+    act(() =>
+      root.render(
+        <PromptComposer
+          artboardName="Home"
+          bounds={bounds}
+          copy={copy}
+          label="Heading"
+          onCancel={onCancel}
+          onSubmit={onSubmit}
+          placeholder="Ask the agent about this…"
+          target={target}
+          text="Welcome"
+        />,
+      ),
+    )
+    expect(container.textContent).toContain('Home › Heading “Welcome”')
+    expect(field().placeholder).toBe('Ask the agent about this…')
+    expect(box()).toBeNull()
+    const send = container.querySelector('.c4a-send') as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    type('  ')
+    key('Enter')
+    expect(onSubmit).not.toHaveBeenCalled()
+    type('Make it bolder')
+    act(() => {
+      field().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+    key('Enter')
+    expect(onSubmit).toHaveBeenCalledWith('Make it bolder')
+    key('Escape')
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  test('opens below its target; × and Escape on it close it', () => {
+    const onCancel = vi.fn()
+    renderPrompt({ onCancel })
+    const dialog = container.querySelector('.c4a-prompt') as HTMLElement
+    expect(dialog.dataset.side).toBe('below')
+    expect(dialog.style.top).toBe('170px')
+    expect(dialog.style.left).toBe('100px')
+    const close = container.querySelector('[aria-label="Close"]') as HTMLButtonElement
+    act(() => close.click())
+    expect(onCancel).toHaveBeenCalledOnce()
+    act(() => {
+      close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(onCancel).toHaveBeenCalledTimes(2)
+  })
+
+  test('asked again while open, it takes the focus back', () => {
+    renderPrompt({ request: 1 })
+    expect(document.activeElement).toBe(field())
+    const close = container.querySelector('[aria-label="Close"]') as HTMLButtonElement
+    act(() => close.focus())
+    renderPrompt({ request: 1 })
+    expect(document.activeElement).toBe(close)
+    renderPrompt({ request: 2 })
+    expect(document.activeElement).toBe(field())
   })
 })

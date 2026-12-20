@@ -13,7 +13,8 @@ The canvas4agents canvas holds the project's artboards: self-contained HTML page
 2. **No `DESIGN.md`?** Do not invent a style. With Craft installed, run its `craft-setup` skill first; with Impeccable, `impeccable init` then `impeccable document`; otherwise ask the user for the brand and the references, and say that you are guessing.
 3. **Reuse the project's components.** `canvas_components` lists them (the "Components" file). Copy their reference HTML with its `data-component` and `data-variant` marks.
 4. **Fix the design check.** When Impeccable's detector is installed, `canvas_create` and `canvas_apply` list its findings (contrast, text size, anti-patterns) for the HTML just written. Fix them with `canvas_apply` unless the brief or the user wants it so, and say which you kept on purpose.
-5. **Export when the user asks.** For files to share or hand off (PNG, SVG, PDF, HTML), call `canvas_export`: it writes them into the project folder (default `.canvas4agents/exports/`) and lists the paths. To look at a design yourself, use `canvas_capture` instead.
+5. **Arrange with `canvas_arrange`.** When the user asks where artboards go ("put the new proposals below the first one"), place new ones with `canvas_create` (`below`, `after`, `row`) or move existing ones with `canvas_arrange`; check the result with `canvas_describe` without an `id` (the layout: rows, columns, order). Rows are layout only: never create or rename a `group` to start a row, and never edit the canvas manifest (`canvas.json`) or any other file of the canvas by hand.
+6. **Export when the user asks.** For files to share or hand off (PNG, SVG, PDF, HTML), call `canvas_export`: it writes them into the project folder (default `.canvas4agents/exports/`) and lists the paths. To look at a design yourself, use `canvas_capture` instead.
 
 ## With Craft installed
 

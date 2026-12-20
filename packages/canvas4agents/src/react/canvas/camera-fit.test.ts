@@ -4,6 +4,7 @@ import {
   FIT,
   type FitOptions,
   fitSpan,
+  gridFitHeight,
   KEEP_VISIBLE,
   keepVisible,
   panHold,
@@ -98,5 +99,71 @@ describe('keepVisible', () => {
   test('leaves a camera with the world in view alone', () => {
     const camera = { x: 32, y: 92, zoom: 0.2 }
     expect(keepVisible(camera, { width: 370, height: 1000 }, world)).toBe(camera)
+  })
+})
+
+describe('a grid of rows', () => {
+  const box = { width: 1400, height: 900 }
+
+  test('fitHeight: down to the first screen of the lowest artboard, never past the content', () => {
+    // One row: none (the width alone).
+    expect(
+      gridFitHeight(
+        [
+          { top: 0, height: 4200 },
+          { top: 0, height: 500 },
+        ],
+        800,
+      ),
+    ).toBeUndefined()
+    // A tall Home, A and B stacked next to it: B's top (980) and its first screen.
+    const stacked = [
+      { top: 0, height: 4200 },
+      { top: 0, height: 500 },
+      { top: 980, height: 500 },
+    ]
+    expect(gridFitHeight(stacked, 800)).toBe(1780)
+    // Short artboards: their bottom.
+    expect(
+      gridFitHeight(
+        [
+          { top: 0, height: 300 },
+          { top: 780, height: 300 },
+        ],
+        800,
+      ),
+    ).toBe(1080)
+  })
+
+  test('a narrow panel still fits the width of a stacked grid', () => {
+    const narrow = { width: 240, height: 900 }
+    const grid = { width: 4408, height: 4200, fitHeight: 1780 }
+    const camera = resolveCamera(FIT, narrow, grid, options)
+    expect(camera.zoom).toBeCloseTo((240 - 64) / 4408)
+    expect(camera.x).toBe(32)
+  })
+
+  test('a fit of several rows also fits their height (fitHeight); one row fits its width', () => {
+    const one = resolveCamera(FIT, box, world, options)
+    const rows = resolveCamera(FIT, box, { ...world, fitHeight: 3000 }, options)
+    expect(one.zoom).toBeCloseTo((1400 - 64) / 2624)
+    expect(rows.zoom).toBeCloseTo((900 - 92 - 32) / 3000)
+    expect(rows.y).toBe(92)
+  })
+
+  test('pinning a fit of rows keeps the same camera', () => {
+    const grid = { ...world, fitHeight: 3000 }
+    const fitted = resolveCamera(FIT, box, grid, options)
+    expect(resolveCamera(pinHold(FIT, grid), box, grid, options)).toEqual(fitted)
+  })
+
+  test('a span offset down shows a lower row at the top', () => {
+    const hold: CameraHold = {
+      kind: 'span',
+      span: { left: 0, width: 1280 },
+      offset: { x: 0, y: 1500 },
+    }
+    const camera = resolveCamera(hold, box, world, options)
+    expect(camera.y).toBeCloseTo(92 - 1500 * camera.zoom)
   })
 })

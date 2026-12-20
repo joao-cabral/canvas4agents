@@ -3,6 +3,45 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.15
+
+### Security
+
+- **A failing route no longer hangs the request or stops the process**: several routes of
+  `createStudioHandler` (exports, files, "Keep this", restore, comments, artboards) returned their
+  promise unawaited, so an error (invalid JSON, an export folder linked out of the project, no
+  `open` / `xdg-open` on the machine) left the request unanswered and rejected outside the
+  handler, which Node turns into an exit. The handler now awaits every route in one place and
+  answers each failure: `400` (not JSON, not an object, a bad name or path), `403` (another
+  origin, a path out of the project), `404`, `413`, `415` (a body of the wrong type) or `500`
+  with a short message, never a stack; the promise it returns never rejects. New
+  `onError(error, request)` option for the host's log (`startStudioServer` logs with `log`).
+  `@canvas4agents/mcp` logs an unhandled rejection instead of exiting.
+- **Every change needs the Studio's own `Origin`**: `POST`, `PUT`, `PATCH` and `DELETE`
+  (saving an export, Open and Reveal included) are refused (`403`) without an `Origin`, or with
+  one other than the server's (`origin`, else `http://<Host>`) and the new `allowedOrigins`
+  option (a list, or a function giving one; for a host whose page reaches the routes through
+  its own server). Before, a request without `Origin` passed, and Open / Reveal start a program.
+  JSON bodies need `content-type: application/json`, and an export's bytes a type of their own,
+  not `text/plain`, a form's type or none (`415`): a page of another site cannot send those
+  without a preflight, which the server never grants. `httpStudioApi().saveExport` sends the
+  file's type (`application/octet-stream` when it has none).
+- **An export folder that leads out of the project** (a link, or `.canvas4agents` a link to
+  elsewhere) answers `403` for the list, a save, Open and Reveal (it was `500`, an empty list or
+  `404`). `exportFolderLeavesProject(directory)` and `OutsideProjectError` (thrown by
+  `writeProjectFile` and `saveExport` for a path out of the project) in
+  `@canvas4agents/workspace`.
+- **No links in the list of exports**: `listExports` (and `GET /api/exports/<project>`) leaves
+  out links, wherever they point, as Open and Reveal refuse them; before, a link to a file
+  outside was listed with its size and date.
+- **Open and Reveal start their program without a shell, paths never read as options**:
+  `openerCommand(file, how, platform?)` (exported from `@canvas4agents/studio/server`) gives
+  `open -R -- <file>` / `open -- <file>` on macOS, `xdg-open <file or folder>` elsewhere (it
+  takes no `--`; paths are absolute), and on Windows `explorer.exe /select,"<file>"` passed as
+  written (`windowsVerbatimArguments`): explorer parses its own command line, and Node's quoting
+  of the whole `/select,…` argument opened Documents for a path with spaces or commas. A missing
+  opener answers `500` "No open on this machine to open files.".
+
 ## 0.3.0-alpha.14
 
 - **Two copies of the server in desktop chat apps**: Claude Desktop starts a server twice (chat

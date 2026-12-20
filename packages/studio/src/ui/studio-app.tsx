@@ -12,7 +12,7 @@ import {
   type CanvasLocale,
   CommentIcon,
   CommentsPanel,
-  captureArtboard,
+  captureArtboardPage,
   createCanvasCopy,
   exportEditorArtboards,
   Inspector,
@@ -31,6 +31,7 @@ import {
   useKeepProposal,
   useLocalComments,
   usePopover,
+  viewHeight,
 } from 'canvas4agents/react'
 import {
   InsertButton,
@@ -60,6 +61,7 @@ import type {
   StudioProject,
   StudioState,
 } from '../api.js'
+import { capturePage } from './capture-page.js'
 import {
   ActionsPill,
   CanvasPill,
@@ -177,8 +179,6 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
-/** How long a capture for the chat waits for the Studio to show its file and artboard. */
-const CAPTURE_WAIT_MS = 10_000
 const EMPTY_HINT =
   'No artboards yet. Ask the agent for a page or a component, or for a few variations of one.'
 const USER = 'You'
@@ -643,33 +643,27 @@ function StudioCanvas({
     }
   }, [commentsVersion, api, file.key])
 
-  // The agent's captures when the server cannot reach this page (the Studio in a chat): the page
-  // goes to the file, waits for the artboard and draws it as the live session would.
-  const captureRefs = useRef({ editor, file: file.slug, onSwitchFile })
-  captureRefs.current = { editor, file: file.slug, onSwitchFile }
+  // The agent's captures when the server cannot reach this page (the Studio in a chat): drawn in
+  // a hidden frame of their own, whatever the canvas shows (another file, an artboard asleep as a
+  // still or off screen); the canvas does not move.
+  const captureRefs = useRef({ editor, file: file.slug })
+  captureRefs.current = { editor, file: file.slug }
   useEffect(
     () =>
       api.onCaptureRequest?.(project.key, async (request) => {
-        const refs = captureRefs.current
-        if (refs.file !== request.file) refs.onSwitchFile(request.file)
-        const until = Date.now() + CAPTURE_WAIT_MS
-        const ready = () =>
-          captureRefs.current.file === request.file &&
-          captureRefs.current.editor.artboards.some((artboard) => artboard.id === request.id)
-        while (!ready()) {
-          if (Date.now() > until) {
-            throw new Error(
-              captureRefs.current.file === request.file
-                ? `The Studio in the chat has no artboard "${request.id}".`
-                : `The Studio in the chat could not open the file "${request.file}".`,
-            )
-          }
-          await new Promise((resolve) => setTimeout(resolve, 250))
-        }
-        return captureArtboard(() => captureRefs.current.editor, request.id, {
-          ...(request.rect ? { rect: request.rect } : {}),
-          ...(request.width ? { width: request.width } : {}),
-        })
+        const { editor: current, file: shownFile } = captureRefs.current
+        const page = await capturePage(api, project.key, current, shownFile, request)
+        return captureArtboardPage(
+          {
+            ...page,
+            viewportHeight: viewHeight(current.viewport),
+            ...(current.bridge ? { bridge: current.bridge } : {}),
+          },
+          {
+            ...(request.rect ? { rect: request.rect } : {}),
+            ...(request.width ? { width: request.width } : {}),
+          },
+        )
       }),
     [api, project.key],
   )

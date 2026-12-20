@@ -82,6 +82,17 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   conversation does not draw); a browser Studio on the live hub captures instead only when no
   Studio in the chat was seen lately. When nothing can capture, the answer says it is a limit of
   the MCP App and to call `canvas_open` (`CAPTURE_NOT_OPEN`, `captureThroughChat`).
+- **canvas_capture through the Studio in a chat draws the artboard in a frame of its own.** It
+  used to switch the Studio to the file and send the bridge's `thumbnail` to the artboard on the
+  canvas, which failed with "The artboard did not load in time" when that artboard slept as a
+  still (any narrow panel: the canvas is zoomed out below 45%, where artboards are stills) and
+  with "could not open the file" for another file. Now the View reads the page (the canvas's HTML
+  when it shows that file, else the backend's) and draws it in a throwaway hidden frame with the
+  canvas's sandbox, CSP and bridge, as an export does: the canvas does not switch or move.
+  - `canvas4agents/react`: `captureArtboardPage(page, { rect, width })`. Its errors name the step:
+    loading the page (its frame never reported ready) or drawing it.
+  - `canvas4agents/export`: `withArtboardFrame(options, use)` (the export's hidden frame, for any
+    bridge command) and `ArtboardFrameError` (`step`: `load` or `render`).
 
 ## 0.3.0-alpha.18
 

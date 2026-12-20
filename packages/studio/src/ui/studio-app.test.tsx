@@ -520,8 +520,8 @@ describe('StudioApp', () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => shown().length === 2)
     expect(button('Chat')).toBeUndefined()
-    expect(button('Delete')).toBeDefined()
     expect(button('Design')).toBeUndefined()
+    expect(document.querySelector('[aria-label="More actions"]')).not.toBeNull()
   })
 
   test('Chat sends the artboard at once to a host that adds it to the person’s message', async () => {

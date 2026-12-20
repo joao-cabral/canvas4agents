@@ -19,6 +19,7 @@ import {
   CanvasHostProvider,
   type CanvasLocale,
   type CanvasPrompt,
+  CheckIcon,
   CommentIcon,
   CommentsPanel,
   captureArtboardPage,
@@ -37,7 +38,7 @@ import {
   RedoIcon,
   SidePanel,
   SlidersIcon,
-  TrashIcon,
+  SparkIcon,
   UndoIcon,
   UploadIcon,
   useAgentSession,
@@ -75,6 +76,7 @@ import type {
   StudioProject,
   StudioState,
 } from '../api.js'
+import { ArtboardMoreMenu, Fold, type FoldedItem } from './artboard-more.js'
 import { capturePage } from './capture-page.js'
 import {
   ActionsPill,
@@ -93,7 +95,10 @@ import { assistantSettled, mergeComments } from './comments-sync.js'
 import {
   DESIGN_COMMANDS,
   DesignFindingsButton,
+  DesignFindingsItems,
   DesignMenu,
+  DesignMenuItems,
+  findingsTitle,
   type StudioDesignCommand,
 } from './design.js'
 import {
@@ -459,7 +464,6 @@ function StudioCanvas({
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
-  const [deleting, setDeleting] = useState<string>()
   const [exporting, setExporting] = useState(false)
   const [components, setComponents] = useState<ProjectComponents>({
     loaded: false,
@@ -978,13 +982,8 @@ function StudioCanvas({
     },
   })
 
+  /** Deletes an artboard: its "⋯" menu asks first. */
   const remove = (id: string) => {
-    if (deleting !== id) {
-      setDeleting(id)
-      setTimeout(() => setDeleting((current) => (current === id ? undefined : current)), 3000)
-      return
-    }
-    setDeleting(undefined)
     attempt(async () => {
       await files.remove(id)
       refresh()
@@ -1247,59 +1246,111 @@ function StudioCanvas({
     }
   }
 
+  /**
+   * An artboard's header actions (on the canvas and in page mode): the findings, Design, Keep
+   * this and Chat, then "⋯" with Export and Delete. A narrow header folds the first four into
+   * "⋯" too (`Fold`), where an item of the same name does the same.
+   */
   const artboardActions = (id: string) => {
     const findings = project.findings?.[id]
+    const focusFinding = (finding: DesignFinding) => {
+      if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
+    }
+    const fix = chat && findings ? () => askDesign(id, 'fix', findings) : undefined
+    const design = chat && designCommands.length > 0
+    const chatAbout = () =>
+      host?.askInstruction ? setAsking({ artboardId: id }) : sendArtboard(id)
+    const folds: FoldedItem[] = [
+      ...(findings?.length
+        ? [
+            {
+              name: 'findings',
+              label: findingsTitle(findings.length),
+              submenu: (close: () => void) => (
+                <DesignFindingsItems
+                  close={close}
+                  findings={findings}
+                  onFix={fix}
+                  onFocus={focusFinding}
+                />
+              ),
+            },
+          ]
+        : []),
+      ...(design
+        ? [
+            {
+              name: 'design',
+              label: 'Design',
+              icon: <SparkIcon />,
+              submenu: (close: () => void) => (
+                <DesignMenuItems
+                  close={close}
+                  commands={designCommands}
+                  onCommand={(command) => askDesign(id, command)}
+                />
+              ),
+            },
+          ]
+        : []),
+      ...(keep.canKeep(id)
+        ? [
+            {
+              name: 'keep',
+              label: editor.copy.proposals.keep,
+              icon: <CheckIcon />,
+              disabled: keep.busy,
+              run: () => keep.ask(id),
+            },
+          ]
+        : []),
+      ...(chat ? [{ name: 'chat', label: 'Chat', icon: <CommentIcon />, run: chatAbout }] : []),
+    ]
     return (
       <>
         {renderArtboardActions?.(file, id)}
         {findings?.length ? (
-          <DesignFindingsButton
-            findings={findings}
-            onFocus={(finding) => {
-              if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
-            }}
-            {...(chat ? { onFix: () => askDesign(id, 'fix', findings) } : {})}
-          />
+          <Fold name="findings" step="first">
+            <DesignFindingsButton
+              findings={findings}
+              onFocus={focusFinding}
+              {...(fix ? { onFix: fix } : {})}
+            />
+          </Fold>
         ) : null}
-        {chat && designCommands.length ? (
-          <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
+        {design ? (
+          <Fold name="design" step="last">
+            <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
+          </Fold>
         ) : null}
-        <KeepProposalButton artboardId={id} editor={editor} state={keep} />
-        <ExportMenu
-          busy={exporting}
-          onExport={(request) => runExport(request, id)}
-          scopes={{ artboard: nameOf(id) }}
-          trigger="action"
-        />
+        <Fold name="keep" step="first">
+          <KeepProposalButton artboardId={id} editor={editor} state={keep} />
+        </Fold>
         {chat ? (
-          <button
-            aria-label="Chat"
-            className="c4a-studio-action"
-            onClick={() =>
-              host?.askInstruction ? setAsking({ artboardId: id }) : sendArtboard(id)
-            }
-            title={
-              host?.askInstruction
-                ? 'Ask the agent about this artboard'
-                : 'Add this artboard to your message'
-            }
-            type="button"
-          >
-            <CommentIcon className="c4a-action-icon" size={14} />
-            <span className="c4a-action-label">Chat</span>
-          </button>
+          <Fold name="chat" step="last">
+            <button
+              aria-label="Chat"
+              className="c4a-studio-action"
+              onClick={chatAbout}
+              title={
+                host?.askInstruction
+                  ? 'Ask the agent about this artboard'
+                  : 'Add this artboard to your message'
+              }
+              type="button"
+            >
+              <CommentIcon className="c4a-action-icon" size={14} />
+              <span className="c4a-action-label">Chat</span>
+            </button>
+          </Fold>
         ) : null}
-        <button
-          aria-label={deleting === id ? 'Delete?' : 'Delete'}
-          className="c4a-studio-action"
-          data-danger={deleting === id || undefined}
-          onClick={() => remove(id)}
-          title="Delete this artboard"
-          type="button"
-        >
-          <TrashIcon className="c4a-action-icon" size={14} />
-          <span className="c4a-action-label">{deleting === id ? 'Delete?' : 'Delete'}</span>
-        </button>
+        <ArtboardMoreMenu
+          busy={exporting}
+          items={folds}
+          name={nameOf(id)}
+          onDelete={() => remove(id)}
+          onExport={(request) => runExport(request, id)}
+        />
       </>
     )
   }

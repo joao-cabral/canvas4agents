@@ -74,6 +74,16 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - `canvas4agents/react`: `ArtboardCanvas` takes `prompt` (`CanvasPrompt`), drawn with the new
     `PromptComposer` (the comment composer's field and breadcrumb).
 
+- **Export and Delete in the artboard's "⋯" menu.** The Studio's artboard header (and the page
+  mode bar) listed settings, Design, Keep this, Export, Chat and Delete side by side. Now it keeps
+  settings, the findings, Design, Keep this and Chat as buttons and ends with "⋯" (More
+  actions): **Export…** opens the artboard's formats in place, with a way back, and **Delete…**
+  asks "Delete <name>?" with Cancel first, so nothing is deleted without a confirmation. A narrow
+  header folds its buttons into "⋯": Keep this and the findings under 360 px, Design and Chat
+  under 260 px (760 and 600 px in the page mode bar), where items of the same name do the same
+  (Chat still opens its field on the artboard). An artboard's actions stay shown while one of
+  their menus is open.
+
 ## 0.3.0-alpha.19
 
 - **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button

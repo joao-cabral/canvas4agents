@@ -202,6 +202,6 @@ describe('StudioApp in an MCP App', () => {
     await until(() => shown().length === 2)
     expect(buttons('Chat')).toEqual([])
     expect(buttons('Design')).toEqual([])
-    expect(buttons('Delete').length).toBeGreaterThan(0)
+    expect(document.querySelectorAll('[aria-label="More actions"]').length).toBeGreaterThan(0)
   })
 })

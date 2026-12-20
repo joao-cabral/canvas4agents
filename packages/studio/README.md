@@ -276,9 +276,12 @@ zoomed, as Chromium does).
 
 ## Export
 
-The Export menu (top right, ⇧⌘E; also in each artboard's header and the selection bubble) saves
-the artboard shown, the selected element or every artboard of the file as PNG (1x or 2x, an
-element optionally on a transparent background), SVG, PDF or HTML. Several artboards come as one
+The Export menu (top right, ⇧⌘E; also in each artboard's "⋯" menu, next to Delete, and the
+selection bubble's) saves the artboard shown, the selected element or every artboard of the file
+as PNG (1x or 2x, an element optionally on a transparent background), SVG, PDF or HTML. An
+artboard's header keeps settings, the findings, Design, Keep this and Chat as buttons and folds
+them into its "⋯" when narrow (Keep this and the findings under 360 px, Design and Chat under
+260 px). Delete there asks first. Several artboards come as one
 ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
 (see its limits in the main README).
 

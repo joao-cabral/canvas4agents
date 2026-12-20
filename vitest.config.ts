@@ -10,6 +10,7 @@ export default defineConfig({
       { find: 'canvas4agents/react/library', replacement: core('react/library/index.ts') },
       { find: 'canvas4agents/react', replacement: core('react/index.ts') },
       { find: 'canvas4agents/agent/findings', replacement: core('agent/findings.ts') },
+      { find: 'canvas4agents/export', replacement: core('export/index.ts') },
       { find: 'canvas4agents/agent', replacement: core('agent/index.ts') },
       { find: /^canvas4agents$/, replacement: core('index.ts') },
       {

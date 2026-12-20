@@ -463,6 +463,60 @@ describe('artboard bridge', () => {
     context.mockReturnValue(null)
     expect(await send({ type: 'thumbnail' })).toMatchObject({ ok: false, error: 'unsupported' })
   })
+
+  // An export is drawn in the host from this copy: it must carry no script or handler, keep the
+  // images' addresses for the host to inline, mark the element exported and give its box.
+  test('exportSnapshot: XHTML body without scripts, the element marked, its box, transparency', async () => {
+    const send = loadBridge(`<!DOCTYPE html><html lang="en"><head>
+<style>body{margin:0}@media print{.x{color:red}}.card{padding:8px}</style></head>
+<body><header onclick="boom()"><h1>Hi</h1></header><div class="card"><img src="https://cdn.example/a.png" srcset="x 2x"><p>Card</p></div>
+<script>window.boom = 1</script></body></html>`)
+    const rect = {
+      x: 10,
+      y: 20,
+      top: 20,
+      left: 10,
+      right: 310,
+      bottom: 120,
+      width: 300,
+      height: 100,
+    }
+    const box = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ ...rect, toJSON: () => rect } as DOMRect)
+    onTestFinished(() => box.mockRestore())
+    // jsdom never loads images: as loaded, or the bridge would wait its 8 s for them.
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    onTestFinished(() => complete.mockRestore())
+
+    const page = await send({ type: 'exportSnapshot' })
+    expect(page.ok).toBe(true)
+    const snapshot = page.exportSnapshot
+    expect(snapshot?.body).toMatch(/^<body xmlns="http:\/\/www.w3.org\/1999\/xhtml"/)
+    expect(snapshot?.body).not.toContain('<script')
+    expect(snapshot?.body).not.toContain('onclick')
+    expect(snapshot?.body).not.toContain('data-c4a-node')
+    expect(snapshot?.body).toContain('src="https://cdn.example/a.png"')
+    expect(snapshot?.body).not.toContain('srcset')
+    expect(snapshot?.rootAttributes).toBe(' lang="en"')
+    expect(snapshot?.viewportHeight).toBe(900)
+    expect(snapshot?.rect).toBeUndefined()
+    // Print rules do not hold on screen; the host's base CSS stays, as it shows on the canvas.
+    const css = snapshot?.css.map((entry) => ('text' in entry ? entry.text : entry.href)).join('')
+    expect(css).toContain('.card')
+    expect(css).not.toContain('color: red')
+    expect(css).toContain('--base-headline')
+
+    const element = await send({ type: 'exportSnapshot', path: '1', transparent: true })
+    expect(element.exportSnapshot?.rect).toEqual({ x: 10, y: 20, width: 300, height: 100 })
+    expect(element.exportSnapshot?.body).toMatch(/<div class="card" data-c4a-export-target=""/)
+    expect(element.exportSnapshot?.background).toBe('')
+    expect(JSON.stringify(element.exportSnapshot?.css)).toContain('visibility:hidden')
+    expect(await send({ type: 'exportSnapshot', path: '9' })).toMatchObject({
+      ok: false,
+      error: 'not_found',
+    })
+  })
 })
 
 /** The bridge's next event of the given type (it posts to `window.parent`, here the same window). */
@@ -922,4 +976,41 @@ test('a thumbnail only passes as a raster image of the expected size', () => {
   expect(thumbnail(new Blob(['<p>'], { type: 'text/html' }))).toBeUndefined()
   expect(thumbnail('data:image/webp;base64,eA==')).toBeUndefined()
   expect(thumbnail(webp, 0)).toBeUndefined()
+})
+
+// The export snapshot's body and CSS go into an SVG the host draws: the page can forge it, so its
+// shape, sizes and the attributes that land inside a tag are checked.
+test('an export snapshot passes only with its shape and safe root attributes', () => {
+  const valid = {
+    width: 1280,
+    height: 900,
+    viewportHeight: 900,
+    css: [{ text: 'p{}' }, { href: 'https://fonts.example/a.css' }, { href: 'javascript:x' }],
+    body: '<body xmlns="http://www.w3.org/1999/xhtml"><p>Hi</p></body>',
+    rootAttributes: ' lang="en"',
+    rootClass: 'c4a-thumb-root',
+    rootMarker: 'c4a-thumb-root',
+    background: '#fff',
+    text: 'Hi',
+  }
+  const result = (snapshot: unknown) => {
+    const event = sanitizeArtboardEvent({
+      [EVENT_KEY]: 'result',
+      id: 'c1',
+      ok: true,
+      exportSnapshot: snapshot,
+    })
+    return event?.type === 'result' ? event.result : undefined
+  }
+  expect(result(valid)?.exportSnapshot?.css).toEqual([
+    { text: 'p{}' },
+    { href: 'https://fonts.example/a.css' },
+  ])
+  expect(result({ ...valid, rootAttributes: ' a="x"><script>' })).toMatchObject({ ok: false })
+  expect(result({ ...valid, rootClass: 'a" onload="x' })).toMatchObject({ ok: false })
+  expect(result({ ...valid, body: '<div>' })).toMatchObject({ ok: false })
+  expect(result({ ...valid, width: 0 })).toMatchObject({ ok: false })
+  expect(result({ ...valid, rect: { x: 0, y: 0, width: 0, height: 5 } })).toMatchObject({
+    ok: false,
+  })
 })

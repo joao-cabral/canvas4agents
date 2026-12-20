@@ -14,10 +14,13 @@ import {
   LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
   LIVE_PROTOCOLS,
+  type LiveCapabilities,
   type LiveCapture,
   type LiveClientMessage,
   type LiveComment,
   type LiveDocument,
+  type LiveExport,
+  type LiveExportOptions,
   type LiveRect,
   type LiveServerActivity,
   type LiveServerError,
@@ -56,8 +59,10 @@ export type LiveEditorsView = DocumentStore &
     /** Collection the editor used last shows, if it has collections. */
     readonly shown: string | undefined
     /** What any connected editor can do. */
-    readonly capabilities: { capture: boolean; comments: boolean }
+    readonly capabilities: LiveCapabilities
     capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+    /** A document (or an element of it) as a PNG or SVG file, drawn by an editor that exports. */
+    exportArtboard(id: string, options: LiveExportOptions): Promise<LiveExport>
     /** Comments of every editor; `documentId` is qualified like the documents' ids. */
     comments(): LiveComment[]
     replyComment(commentId: string, body: string): Promise<boolean>
@@ -108,13 +113,16 @@ type Editor = {
   socket: WebSocket
   documents: LiveDocument[]
   comments: LiveComment[]
-  capabilities: { capture: boolean; comments: boolean }
+  capabilities: LiveCapabilities
   shown: string | undefined
   /** Project of `shown`. */
   project: string | undefined
   /** When a person last used it (hello, focus, an edit): requests go to the latest first. */
   usedAt: number
 }
+
+/** How long an editor may take to draw one export. */
+const EXPORT_TIMEOUT_MS = 90_000
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -277,13 +285,13 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
     socket.on('close', () => dropEditor(socket))
   })
 
-  const request = (editor: Editor, message: Outgoing) => {
+  const request = (editor: Editor, message: Outgoing, wait = timeoutMs) => {
     const requestId = nextRequest++
     return new Promise<Reply>((resolvePromise, reject) => {
       const timer = setTimeout(() => {
         pending.delete(requestId)
         reject(new Error('The editor did not answer in time.'))
-      }, timeoutMs)
+      }, wait)
       pending.set(requestId, { socket: editor.socket, resolve: resolvePromise, reject, timer })
       editor.socket.send(JSON.stringify({ ...message, requestId }))
     })
@@ -414,6 +422,7 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         return {
           capture: all.some((editor) => editor.capabilities.capture),
           comments: all.some((editor) => editor.capabilities.comments),
+          export: all.some((editor) => editor.capabilities.export === true),
         }
       },
       list: async () => [...list()].map(([ref, document]) => documentInfo(stored(ref, document))),
@@ -438,6 +447,22 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         })
         if (!reply.ok || !reply.capture) throw new Error(reply.error ?? 'Capture failed.')
         return reply.capture
+      },
+      exportArtboard: async (ref, exportOptions) => {
+        const editor = holders(ref, scope).find((entry) => entry.capabilities.export === true)
+        const document = editor && documentIn(editor, ref, scope)
+        if (!editor || !document) {
+          if (!editors.size) throw new Error(notConnected)
+          throw new Error(`No document "${ref}" in an editor that can export.`)
+        }
+        // An export loads the page, waits for its images and fonts and draws it: longer than a write.
+        const reply = await request(
+          editor,
+          { type: 'export', ...targetOf(document), ...exportOptions },
+          Math.max(timeoutMs, EXPORT_TIMEOUT_MS),
+        )
+        if (!reply.ok || !reply.exported) throw new Error(reply.error ?? 'Export failed.')
+        return reply.exported
       },
       comments,
       replyComment: async (commentId, body) => {

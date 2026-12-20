@@ -61,6 +61,7 @@ export {
   type CanvasDocuments,
   useCanvasDocuments,
 } from './editor/documents.js'
+export { editorExportTarget, exportEditorArtboards } from './editor/export-artboards.js'
 export {
   bridgeToolCommand,
   type CanvasBridgeTool,

@@ -1517,6 +1517,238 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     });
   }
 
+  /*
+   * Copy of the page for an export ('exportSnapshot' command). Unlike the thumbnail, it keeps
+   * what the host can make whole: images keep their (current) address and the host inlines them,
+   * fonts stay, and the style sheets this document cannot read (cross-origin links) are named by
+   * address for the host to fetch, in their place in the cascade. Media queries of the readable
+   * rules are decided here, at the artboard's screen size. Frames, videos without a poster and
+   * drawn previews become grey boxes of their size; a canvas becomes its image when it can.
+   */
+  var EXPORT_BOXES = 'iframe, object, embed, video, [' + PREVIEW_HOST + ']';
+  var EXPORT_TARGET = P + '-export-target';
+  var EXPORT_MAX_HEIGHT = 20000;
+  var EXPORT_WAIT_MS = 8000;
+  var exportBusy = false;
+
+  /** Readable rules as text and unreadable sheets as { href }, in cascade order. */
+  function exportCss() {
+    var out = [];
+    var text = '';
+    var flush = () => { if (text) out.push({ text: text }); text = ''; };
+    var external = (href) => {
+      if (typeof href !== 'string' || !/^https:\/\//i.test(href)) return;
+      flush();
+      out.push({ href: href });
+    };
+    var addRules = (rules) => {
+      for (var r = 0; r < rules.length; r++) {
+        var rule = rules[r];
+        if (rule.type === 3) {
+          if (!mediaMatches(rule.media && rule.media.mediaText)) continue;
+          var imported = null;
+          try { imported = rule.styleSheet && rule.styleSheet.cssRules; } catch (error) { imported = null; }
+          if (imported) addRules(imported);
+          else external(rule.styleSheet && rule.styleSheet.href);
+          continue;
+        }
+        if (rule.type === 4) {
+          if (mediaMatches(rule.media && rule.media.mediaText)) addRules(rule.cssRules);
+          continue;
+        }
+        text += rule.cssText + '\n';
+      }
+    };
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var sheet = document.styleSheets[i];
+      var owner = sheet.ownerNode;
+      if (sheet.disabled) continue;
+      if (owner && owner.hasAttribute && owner.hasAttribute(BRIDGE)) continue;
+      if (!mediaMatches(sheet.media && sheet.media.mediaText)) continue;
+      var rules = null;
+      try { rules = sheet.cssRules; } catch (error) { rules = null; }
+      if (rules) addRules(rules); else external(sheet.href);
+    }
+    flush();
+    return out;
+  }
+
+  /** A grey box in place of media that cannot be exported, at its size. */
+  function exportBox(owner, source, copy) {
+    var rect = source.getBoundingClientRect();
+    var display = window.getComputedStyle(source).display;
+    var box = owner.createElement('div');
+    var names = copy.getAttributeNames();
+    for (var a = 0; a < names.length; a++) {
+      if (!Object.prototype.hasOwnProperty.call(THUMB_DROP_ATTRS, names[a])) box.setAttribute(names[a], copy.getAttribute(names[a]) || '');
+    }
+    box.setAttribute('style', (copy.getAttribute('style') || '') + ';display:' +
+      (display === 'inline' ? 'inline-block' : display) + ';width:' + rect.width + 'px!important;height:' +
+      rect.height + 'px!important;box-sizing:border-box;background-color:' + THUMB_FILL + ';');
+    return box;
+  }
+
+  /** An <img> standing for a source element (a canvas, a video's poster), at its size. */
+  function exportImage(owner, source, copy, src) {
+    var rect = source.getBoundingClientRect();
+    var image = owner.createElement('img');
+    var names = copy.getAttributeNames();
+    for (var a = 0; a < names.length; a++) {
+      if (!Object.prototype.hasOwnProperty.call(THUMB_DROP_ATTRS, names[a]) && names[a] !== 'width' &&
+        names[a] !== 'height') image.setAttribute(names[a], copy.getAttribute(names[a]) || '');
+    }
+    image.setAttribute('src', src);
+    image.setAttribute('style', (copy.getAttribute('style') || '') + ';width:' + rect.width +
+      'px!important;height:' + rect.height + 'px!important;');
+    return image;
+  }
+
+  /** Copy of the <body> for the export: live images, form values and canvases; no script. */
+  function exportBody(target) {
+    var body = document.body;
+    var clone = inertClone(body);
+    var owner = clone.ownerDocument || document;
+    var sources = [body].concat(Array.prototype.slice.call(body.querySelectorAll('*')));
+    var copies = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
+    for (var i = 0; i < sources.length && i < copies.length; i++) {
+      var source = sources[i];
+      var copy = copies[i];
+      // Inside an element already replaced (a box for a video): nothing left to do.
+      if (copy !== clone && !clone.contains(copy)) continue;
+      if (source === target) copy.setAttribute(EXPORT_TARGET, '');
+      var names = copy.getAttributeNames();
+      for (var a = 0; a < names.length; a++) {
+        var value = copy.getAttribute(names[a]) || '';
+        if (/^on/i.test(names[a]) || (/^(href|src|xlink:href|action|formaction)$/i.test(names[a]) &&
+          /^\s*javascript:/i.test(value))) copy.removeAttribute(names[a]);
+      }
+      var tag = source.tagName;
+      if (tag === 'IMG') {
+        var current = source.currentSrc || source.getAttribute('src') || '';
+        if (current) copy.setAttribute('src', current);
+        copy.removeAttribute('srcset');
+        copy.removeAttribute('sizes');
+        var box = source.getBoundingClientRect();
+        if (box.width && box.height) {
+          copy.setAttribute('style', (copy.getAttribute('style') || '') + ';width:' + box.width +
+            'px!important;height:' + box.height + 'px!important;');
+        }
+      } else if (tag === 'SOURCE' && source.parentElement && source.parentElement.tagName === 'PICTURE') {
+        copy.parentNode.removeChild(copy);
+      } else if (tag === 'CANVAS') {
+        var data = '';
+        try { data = source.toDataURL('image/png'); } catch (error) { data = ''; }
+        copy.parentNode.replaceChild(data ? exportImage(owner, source, copy, data) : exportBox(owner, source, copy), copy);
+      } else if (tag === 'VIDEO' && source.getAttribute('poster')) {
+        copy.parentNode.replaceChild(exportImage(owner, source, copy, source.poster), copy);
+      } else if (source.matches && source.matches(EXPORT_BOXES)) {
+        copy.parentNode.replaceChild(exportBox(owner, source, copy), copy);
+      } else if (tag === 'INPUT') {
+        if (source.type === 'checkbox' || source.type === 'radio') {
+          if (source.checked) copy.setAttribute('checked', ''); else copy.removeAttribute('checked');
+        } else if (source.type !== 'file' && source.type !== 'password') {
+          copy.setAttribute('value', source.value);
+        }
+      } else if (tag === 'TEXTAREA') {
+        copy.textContent = source.value;
+      }
+    }
+    var drop = clone.querySelectorAll('script, noscript, style, link, template, [' + BRIDGE + ']');
+    for (var d = 0; d < drop.length; d++) if (drop[d].parentNode) drop[d].parentNode.removeChild(drop[d]);
+    stripGuides(clone);
+    stripLazy(clone);
+    var tagged = clone.querySelectorAll('[' + NODE + '], [' + EDITING + ']');
+    for (var t = 0; t < tagged.length; t++) {
+      tagged[t].removeAttribute(NODE);
+      tagged[t].removeAttribute(EDITING);
+      tagged[t].removeAttribute('contenteditable');
+    }
+    clone.removeAttribute(NODE);
+    return clone;
+  }
+
+  /** Waits (at most EXPORT_WAIT_MS) for the page's images and fonts. */
+  function exportReady() {
+    var images = Array.prototype.slice.call(document.images);
+    var waits = [];
+    images.forEach((image) => {
+      // An image the bridge made lazy may be out of view and never load.
+      if ((image.getAttribute(LAZY) || '').indexOf('loading') >= 0) image.loading = 'eager';
+      if (!image.complete) {
+        waits.push(new Promise((done) => {
+          image.addEventListener('load', done, { once: true });
+          image.addEventListener('error', done, { once: true });
+        }));
+      }
+    });
+    if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
+    return Promise.race([
+      Promise.all(waits),
+      new Promise((done) => setTimeout(done, EXPORT_WAIT_MS)),
+    ]);
+  }
+
+  function exportSnapshotOf(command) {
+    var target = null;
+    if (typeof command.path === 'string') {
+      target = byPath(command.path);
+      if (!target || !isPageElement(target)) return Promise.reject(new Error('not_found'));
+    }
+    return exportReady().then(() => {
+      var width = Math.max(1, Math.round(document.documentElement.clientWidth || window.innerWidth));
+      var height = Math.max(1, Math.min(contentHeight(), EXPORT_MAX_HEIGHT));
+      var rect = null;
+      if (target && target !== document.body) {
+        var box = target.getBoundingClientRect();
+        var left = Math.max(0, Math.floor(box.left + window.scrollX));
+        var top = Math.max(0, Math.floor(box.top + window.scrollY));
+        var right = Math.min(width, Math.ceil(box.right + window.scrollX));
+        var bottom = Math.min(height, Math.ceil(box.bottom + window.scrollY));
+        if (right <= left || bottom <= top) throw new Error('empty');
+        rect = { x: left, y: top, width: right - left, height: bottom - top };
+      }
+      var root = document.documentElement;
+      var rootAttributes = '';
+      var rootNames = root.getAttributeNames();
+      for (var i = 0; i < rootNames.length; i++) {
+        var rootName = rootNames[i];
+        if (rootName === 'class' || rootName === 'xmlns' || rootName === NODE || /^on/i.test(rootName)) continue;
+        rootAttributes += ' ' + rootName + '="' + escapeHtml(root.getAttribute(rootName) || '') + '"';
+      }
+      var css = exportCss();
+      var transparent = command.transparent === true;
+      if (transparent) {
+        // From <body> down only: in the export SVG these rules reach the <svg> and its
+        // <foreignObject> too, and a hidden <foreignObject> draws nothing at all.
+        var hide = rect
+          ? 'body,body *:not([' + EXPORT_TARGET + ']):not([' + EXPORT_TARGET + '] *){visibility:hidden!important}' +
+            '[' + EXPORT_TARGET + ']{visibility:visible!important}'
+          : '';
+        css.push({ text: 'html,body{background:transparent!important}' + hide });
+      }
+      var shown = (target || document.body).innerText || '';
+      var chars = {};
+      var text = '';
+      for (var c = 0; c < shown.length && text.length < 4000; c++) {
+        if (!chars[shown[c]]) { chars[shown[c]] = 1; text += shown[c]; }
+      }
+      return {
+        width: width,
+        height: height,
+        viewportHeight: typeof CONFIG.viewportHeight === 'number' && CONFIG.viewportHeight > 0
+          ? CONFIG.viewportHeight : window.innerHeight,
+        css: css,
+        body: new XMLSerializer().serializeToString(exportBody(target)),
+        rootAttributes: rootAttributes,
+        rootClass: ((root.getAttribute('class') || '') + ' ' + THUMB_ROOT).trim(),
+        rootMarker: THUMB_ROOT,
+        background: transparent ? '' : thumbnailBackground(),
+        text: text,
+        rect: rect,
+      };
+    });
+  }
+
   /** Removes outline marks from a copy (the root and its descendants). */
   function stripGuides(root) {
     var marked = root.querySelectorAll('[' + GUIDE + ']');
@@ -2282,6 +2514,20 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         }, (error) => {
           thumbnailBusy = false;
           reply(id, { ok: false, error: error && error.message ? error.message : 'render_failed' });
+        });
+        return;
+      }
+      case 'exportSnapshot': {
+        if (exportBusy || editing || dragging) return reply(id, { ok: false, error: 'busy' });
+        var exporting;
+        try { exporting = exportSnapshotOf(command); } catch (error) { exporting = Promise.reject(error); }
+        exportBusy = true;
+        exporting.then((exportSnapshot) => {
+          exportBusy = false;
+          reply(id, { ok: true, exportSnapshot: exportSnapshot });
+        }, (error) => {
+          exportBusy = false;
+          reply(id, { ok: false, error: error && error.message ? error.message : 'failed' });
         });
         return;
       }

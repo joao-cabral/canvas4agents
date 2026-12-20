@@ -48,6 +48,14 @@ or nothing), `canvas_create`, `canvas_comments`, `canvas_reply_comment`, `canvas
 `canvas_capture` (it needs the live editor, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
 (the project's DESIGN.md and PRODUCT.md) (from `createCanvasTools` in `canvas4agents/agent`).
 
+With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
+project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project,
+and a path outside it is refused): `format` `png` (`scale` 1 or 2, default 2; `transparent` with a
+`nodeId`), `svg`, `pdf` (one file with a page per artboard, or one each with `combine: false`) or
+`html`; `id` (and `nodeId` for one element), `artboards`, or every artboard of the file. HTML is
+read from the files; PNG, SVG and PDF are drawn by the open editor (the Studio), so they need it
+connected, like `canvas_capture`. Files of the same name are replaced.
+
 ## Design skill
 
 `@canvas4agents/mcp` ships an agent skill, `canvas4agents-design` (Agent Skills format), that

@@ -224,10 +224,22 @@ export function editLabel(
 
 /** The label and action of the other tools. */
 export function callLabel(
-  tool: 'read' | 'describe' | 'capture' | 'list' | 'components' | 'context' | 'comments' | 'reply',
+  tool:
+    | 'read'
+    | 'describe'
+    | 'capture'
+    | 'export'
+    | 'list'
+    | 'components'
+    | 'context'
+    | 'comments'
+    | 'reply',
   artboardName?: string,
 ): { action: AgentAction; label: string } {
   switch (tool) {
+    // An export renders in the editor like a capture (an editor follows it to the file).
+    case 'export':
+      return { action: 'capture', label: `Exporting ${artboardName ?? 'the artboards'}` }
     case 'read':
       return { action: 'read', label: `Reading ${artboardName ?? 'the artboard'}` }
     case 'describe':

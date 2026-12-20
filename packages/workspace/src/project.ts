@@ -34,6 +34,8 @@ export const STAGING = '.migrating'
 export const MAIN_FILE = { slug: 'main', name: 'Main' } as const
 /** What "Keep this" removed, inside the canvas folder. */
 export const TRASH_FOLDER = '.trash'
+/** Where the agent's exports go by default (canvas_export), inside the canvas folder. */
+export const EXPORTS_FOLDER = 'exports'
 /** The file of the project's components (`readComponents` in canvas4agents/agent). */
 export const COMPONENTS_FILE = {
   slug: 'components',
@@ -82,7 +84,8 @@ async function legacyEntries(root: string): Promise<string[]> {
   const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
   const found: string[] = []
   for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
+    // Exports may hold HTML files too: never an old board folder.
+    if (entry.name.startsWith('.') || entry.name === EXPORTS_FOLDER) continue
     if (entry.isFile()) {
       const id = entry.name.endsWith('.html') ? entry.name.slice(0, -5) : ''
       if (isArtboardId(id) || entry.name === 'canvas.json' || entry.name === 'comments.json') {

@@ -5,6 +5,8 @@ import {
   type LiveCapture,
   type LiveComment,
   type LiveDocument,
+  type LiveExport,
+  type LiveExportOptions,
   type LiveRect,
   type LiveSession,
   type LiveSource,
@@ -12,6 +14,7 @@ import {
   toBase64,
 } from '../../agent/live.js'
 import { contentVersion } from '../../agent/version.js'
+import { exportEditorArtboards } from '../editor/export-artboards.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
 import type { CanvasComment } from '../types.js'
 
@@ -55,8 +58,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /**
  * Connects the canvas to a local agent server: publishes the open artboards (HTML and version),
  * applies the agent's writes as one undo step each (only when the artboard is still at the
- * version the agent read, so a hand edit is never overwritten) and answers captures with the
- * bridge's `thumbnail`.
+ * version the agent read, so a hand edit is never overwritten), answers captures with the
+ * bridge's `thumbnail` and draws the agent's PNG and SVG exports.
  *
  * ```tsx
  * const editor = useCanvasEditor({ artboards, copy, onChange: save })
@@ -181,6 +184,39 @@ export function useAgentSession({
       }
     }
 
+    // Drawn in a throwaway frame (`canvas4agents/export`): the canvas is not woken or moved.
+    const exportFile = async (
+      id: string,
+      {
+        format,
+        scale,
+        nodeId,
+        transparent,
+        ...target
+      }: LiveExportOptions & { collection?: string; project?: string },
+    ): Promise<LiveExport> => {
+      if (!inCollection(target) || !documentOf(id)) throw new Error(`No artboard "${id}".`)
+      const file = await exportEditorArtboards(
+        editorRef.current,
+        [{ artboardId: id, ...(nodeId !== undefined ? { path: nodeId } : {}) }],
+        {
+          name: id,
+          format,
+          scale: scale === 1 ? 1 : 2,
+          ...(transparent ? { transparent: true } : {}),
+        },
+      )
+      return {
+        data: toBase64(file.data),
+        mimeType: file.mimeType,
+        width: file.width ?? 0,
+        height: file.height ?? 0,
+        pageWidth: file.pageWidth ?? 0,
+        pageHeight: file.pageHeight ?? 0,
+        ...(file.missing?.length ? { missing: file.missing } : {}),
+      }
+    }
+
     const source: LiveSource = {
       ...(collection ? { shown: () => collection } : {}),
       ...(project ? { project: () => project } : {}),
@@ -208,6 +244,7 @@ export function useAgentSession({
         return { ok: true, version: versionOf(id, html) }
       },
       capture,
+      export: exportFile,
       ...(hasComments
         ? {
             comments: (): LiveComment[] =>

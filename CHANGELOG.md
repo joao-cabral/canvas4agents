@@ -3,6 +3,48 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.12
+
+Export: artboards, one element or a whole file as PNG, SVG, PDF or HTML, from the Studio's
+Export menu and from the agent's new `canvas_export` tool.
+
+- `canvas4agents/export` (new entry point, no dependency): `exportArtboard`, `exportArtboards`
+  (several as one ZIP, or one PDF with a page per artboard), `captureExportSnapshot` (the page in
+  a hidden artboard iframe at the artboard's width: the canvas is not woken or moved),
+  `inlineSnapshot` (one SVG with the style sheets, web fonts of the characters shown and images
+  inlined as data URLs, media queries and viewport units decided for the artboard's screen),
+  `rasterize` (drawn band by band into a streamed PNG), and the writers `encodePng`, `createPdf`
+  (pages as images, sized in points, cut under 19,200 px), `createZip` (stored), plus
+  `elementDocument` (an element as a page with the artboard's head), `exportFolder`,
+  `exportBaseName`, `uniqueNames`, `printHtml` (the browser's print dialog, for a PDF with text).
+  Limits: images and fonts without CORS are missing (listed in `missing`), iframes and videos
+  without a poster are grey boxes, pages stop at 20,000 px.
+- Bridge command `exportSnapshot` (`{ path?, transparent? }`), answered with `exportSnapshot`;
+  the host checks its shape and sizes, and the root attributes that land inside a tag.
+- `canvas4agents/react`: `exportEditorArtboards(editor, items, options)` and
+  `editorExportTarget`. `useAgentSession` answers the agent's exports.
+- Live protocol (still `canvas4agents-live/2`): an optional `export` request (`format: 'png' |
+  'svg'`, `scale`, `nodeId`, `transparent`) answered with `exported` (base64 data, sizes,
+  `missing`); an editor offers it with `capabilities.export` in `hello`, and servers only send it
+  then. `LiveSource.export`, `LiveEditors.exportArtboard`, `LiveCapabilities`, `LiveExport`,
+  `LiveExportOptions`, `fromBase64`. The hub waits up to 90 s for an export.
+- `canvas_export` (`format`, `id` with optional `nodeId`, `artboards`, `file`, `scale`,
+  `transparent`, `combine`, `path`): writes into the project folder (default
+  `.canvas4agents/exports/`) and lists the paths; a path outside the project is refused. HTML is
+  read from the files; PNG, SVG and PDF are drawn by the open editor, with the same "not
+  connected" text and editor link as `canvas_capture`. The tool exists when the project has
+  `ToolProject.writeFile` (new): `toolProject` writes inside the project folder
+  (`ToolProjectOptions.writeFile`, `writeProjectFile` refuses `..`, absolute paths and links out
+  of the folder), and `canvas4agents-mcp --dir` too. `parseExportInput`, `ExportInput`.
+- `@canvas4agents/studio`: the Export menu replaces the "Export HTML" button (top right, ⇧⌘E):
+  a format (PNG 1x or 2x, SVG, PDF, HTML, remembered) and the place (this artboard, the selected
+  element with an optional transparent background, all artboards of the file). Also in each
+  artboard's header and in the selection bubble. Files go through
+  `StudioHostAdapter.download(name, blob)` when the host has it (a frame that cannot download),
+  else as a browser download.
+- `@canvas4agents/workspace`: the `exports` folder inside the canvas folder is never taken for an
+  old single canvas; `atomicWrite` takes bytes too; `EXPORTS_FOLDER`.
+
 ## 0.3.0-alpha.11
 
 Findings grouped in the Studio's fix request too, placed on their element when the linter only

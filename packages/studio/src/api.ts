@@ -177,6 +177,12 @@ export interface StudioHostAdapter {
   post(message: StudioOutMessage): boolean | Promise<boolean>
   /** Messages from the host; returns the unsubscribe. */
   onMessage?(listener: (message: StudioInMessage) => void): () => void
+  /**
+   * Saves an exported file (Export menu). A host whose frame cannot download (a sandbox without
+   * `allow-downloads`, a desktop shell) saves it its own way. Without it, or when it returns
+   * `false`, the browser downloads the file.
+   */
+  download?(name: string, blob: Blob): unknown
 }
 
 /** Largest artboard or comments body the server takes, in bytes. */

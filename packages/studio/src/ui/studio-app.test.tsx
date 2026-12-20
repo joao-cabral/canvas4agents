@@ -147,6 +147,64 @@ describe('StudioApp', () => {
     await until(() => status().includes('Restored 1 proposal'))
   })
 
+  test('exports from the Export menu through the host, and opens it with ⇧⌘E', async () => {
+    const saved: { name: string; blob: Blob }[] = []
+    const host: StudioHostAdapter = {
+      post: () => true,
+      download: (name, blob) => {
+        saved.push({ name, blob })
+      },
+    }
+    await act(async () => root.render(<StudioApp api={seed()} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const trigger = () =>
+      document.querySelector<HTMLButtonElement>('.c4a-studio-pill-right [aria-label="Export"]')
+    const menu = () => document.querySelector<HTMLElement>('.c4a-studio-export-menu')
+    const status = () => document.querySelector('.c4a-studio-status')?.textContent ?? ''
+    const item = (text: string) =>
+      [...(menu()?.querySelectorAll<HTMLButtonElement>('.c4a-menu-item') ?? [])].find((element) =>
+        element.textContent?.startsWith(text),
+      )
+
+    await act(async () => trigger()?.click())
+    // A format to pick, then the place: this artboard or the whole file (no selection yet).
+    expect(menu()?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(5)
+    expect(item('PNG 2x')?.getAttribute('aria-checked')).toBe('true')
+    expect(item('Selected element')).toBeUndefined()
+    await act(async () => item('HTML')?.click())
+    expect(item('HTML')?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => item('This artboard (Home)')?.click())
+    await until(() => saved.length === 1)
+    expect(saved[0]?.name).toBe('home.html')
+    expect(await saved[0]?.blob.text()).toBe('<h1>Home</h1>')
+    expect(menu()).toBeNull()
+
+    // ⇧⌘E on the canvas opens it again, with the format picked last.
+    await act(async () => {
+      document.querySelector('.c4a-canvas')?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'E',
+          code: 'KeyE',
+          metaKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      )
+    })
+    await until(() => Boolean(menu()))
+    expect(item('HTML')?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => item('All artboards of the file (2)')?.click())
+    await until(() => saved.length === 2)
+    // Several HTML files go in one ZIP.
+    expect(saved[1]?.name).toBe('main-html.zip')
+    expect(saved[1]?.blob.type).toBe('application/zip')
+    const zip = new Uint8Array(await (saved[1] as { blob: Blob }).blob.arrayBuffer())
+    const listed = new TextDecoder().decode(zip)
+    expect(listed).toContain('home.html')
+    expect(listed).toContain('about.html')
+    await until(() => status().includes('Exported main-html.zip'))
+  })
+
   test('has no Chat actions without a host', async () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => shown().length === 2)

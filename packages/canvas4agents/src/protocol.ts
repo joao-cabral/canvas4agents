@@ -12,6 +12,7 @@
  * ({@link sanitizeArtboardEvent}), and only stores HTML that arrives as the answer to a command it
  * sent. A page that forges the bridge can, at most, change its own isolated draft.
  */
+import type { ExportSnapshot } from './export/svg.js'
 
 /** Message key of a host → artboard command. */
 export const COMMAND_KEY = '__c4a'
@@ -254,6 +255,13 @@ export type ArtboardCommand =
    * Lets the host replace an idle iframe by an image. Answers `thumbnail`.
    */
   | { type: 'thumbnail'; width?: number; maxHeight?: number }
+  /**
+   * Copy of the page for an export (`inlineSnapshot` in `canvas4agents/export` makes it an SVG):
+   * its body as XHTML, its style sheets, its size; with `path`, the box of that element, and with
+   * `transparent`, no page background (and, with `path`, nothing but the element). Waits up to
+   * 8 s for images and fonts. Answers `exportSnapshot`.
+   */
+  | { type: 'exportSnapshot'; path?: string; transparent?: boolean }
   /** Writes a `--*` variable on the `<html>` style, which beats the `:root` rule. */
   | { type: 'setRootVariable'; name: string; value: string; preview?: boolean }
   /** Describes the element at `path` (`''` = `<body>`) without changing the selection. */
@@ -388,6 +396,7 @@ export type ArtboardResult = {
   measure?: ArtboardMeasure
   snapshot?: ArtboardSnapshot
   thumbnail?: ArtboardThumbnail
+  exportSnapshot?: ExportSnapshot
 }
 
 /** Events the artboard sends to the host. */
@@ -732,6 +741,65 @@ const TEXT_STYLE_IDS = [
   'cta',
 ] as const satisfies readonly ArtboardTextStyle['id'][]
 
+/** Largest export snapshot (characters, all strings together): a long page with data: images. */
+const EXPORT_SNAPSHOT_MAX = 48 * 1024 * 1024
+const EXPORT_SHEETS_MAX = 400
+const CLASS_NAME = /^[A-Za-z_][\w-]{0,60}$/
+
+/**
+ * An export snapshot rebuilt with checked sizes. Its body and CSS are the page's own (untrusted)
+ * text: the host only ever shows them inside an SVG image, which runs no script and loads
+ * nothing, and fetches only `https` sheets named here.
+ */
+function sanitizeExportSnapshot(value: unknown): ExportSnapshot | null {
+  const raw = record(value)
+  if (!raw) return null
+  const width = inRange(raw.width, COORDINATE_LIMIT)
+  const height = inRange(raw.height, COORDINATE_LIMIT)
+  const viewportHeight = inRange(raw.viewportHeight, COORDINATE_LIMIT)
+  if (!width || !height || !viewportHeight) return null
+  if (typeof raw.body !== 'string' || !/^<body[\s>]/.test(raw.body)) return null
+  const strings = [raw.rootAttributes, raw.rootClass, raw.rootMarker, raw.background, raw.text]
+  if (strings.some((item) => typeof item !== 'string')) return null
+  if (!CLASS_NAME.test(raw.rootMarker as string)) return null
+  if (!Array.isArray(raw.css) || raw.css.length > EXPORT_SHEETS_MAX) return null
+  let size =
+    raw.body.length + strings.reduce((sum: number, item) => sum + (item as string).length, 0)
+  const css: ExportSnapshot['css'] = []
+  for (const entry of raw.css) {
+    const item = record(entry)
+    if (item && typeof item.text === 'string') {
+      size += item.text.length
+      css.push({ text: item.text })
+    } else if (
+      item &&
+      typeof item.href === 'string' &&
+      /^https:\/\/[^\s"'<>]{1,2000}$/.test(item.href)
+    ) {
+      css.push({ href: item.href })
+    }
+  }
+  if (size > EXPORT_SNAPSHOT_MAX) return null
+  // The attributes and class go inside a tag: no way out of it.
+  if (/[<>]/.test(raw.rootAttributes as string) || /["<>&]/.test(raw.rootClass as string))
+    return null
+  const box = raw.rect === null || raw.rect === undefined ? null : rect(raw.rect)
+  if (raw.rect && (!box || box.width <= 0 || box.height <= 0)) return null
+  return {
+    width,
+    height,
+    viewportHeight,
+    css,
+    body: raw.body,
+    rootAttributes: raw.rootAttributes as string,
+    rootClass: raw.rootClass as string,
+    rootMarker: raw.rootMarker as string,
+    background: (raw.background as string).slice(0, 200),
+    text: (raw.text as string).slice(0, 8000),
+    ...(box ? { rect: box } : {}),
+  }
+}
+
 function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
   const raw = record(value) ?? {}
   const result: ArtboardResult = { ok: raw.ok === true }
@@ -820,6 +888,11 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
     ) {
       result.thumbnail = { blob, width, height, pageWidth, pageHeight }
     }
+  }
+  if ('exportSnapshot' in raw) {
+    const snapshot = sanitizeExportSnapshot(raw.exportSnapshot)
+    if (snapshot) result.exportSnapshot = snapshot
+    else return { ok: false, error: 'invalid' }
   }
   if ('variables' in raw) {
     const variables = declarations(raw.variables, /^--[a-zA-Z0-9_-]+$/)

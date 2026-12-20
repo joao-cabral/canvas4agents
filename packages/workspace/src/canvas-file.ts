@@ -536,14 +536,14 @@ export function label(artboard: Pick<Artboard, 'name' | 'group'>): string {
 }
 
 /** Writes to a temporary file renamed over the target, so a reader never sees half a file. */
-export async function atomicWrite(file: string, text: string): Promise<void> {
+export async function atomicWrite(file: string, text: string | Uint8Array): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true })
   const temporary = path.join(
     path.dirname(file),
     `.${path.basename(file)}.${randomBytes(6).toString('hex')}.tmp`,
   )
   try {
-    await writeFile(temporary, text, 'utf8')
+    await writeFile(temporary, text, typeof text === 'string' ? 'utf8' : undefined)
     await rename(temporary, file)
   } catch (error) {
     await rm(temporary, { force: true })

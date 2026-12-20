@@ -1,6 +1,7 @@
 import type { ToolFile, ToolProject } from 'canvas4agents/agent'
 import type { CanvasFile } from './canvas-file.js'
 import { findDesignContext } from './design-context.js'
+import { writeProjectFile } from './export-file.js'
 import type { Project } from './project.js'
 
 export type ToolProjectOptions = {
@@ -11,6 +12,11 @@ export type ToolProjectOptions = {
    * `false` leaves it out, a function gives your own (with `extra` for canvas_design_context).
    */
   designContext?: boolean | ToolProject['designContext']
+  /**
+   * Exports (canvas_export): `true` (default) writes them inside the project folder, `false`
+   * leaves the tool out, a function writes them your way.
+   */
+  writeFile?: boolean | ToolProject['writeFile']
 }
 
 /**
@@ -65,6 +71,14 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
       : brief
         ? () => findDesignContext(project.directory)
         : undefined
+  const writes = options.writeFile ?? true
+  const writeFile =
+    typeof writes === 'function'
+      ? writes
+      : writes
+        ? (relative: string, data: Uint8Array) =>
+            writeProjectFile(project.directory, relative, data)
+        : undefined
   return {
     key: project.key,
     files: async () => {
@@ -85,5 +99,6 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
       await project.setOpen(slug)
     },
     ...(designContext ? { designContext } : {}),
+    ...(writeFile ? { writeFile } : {}),
   }
 }

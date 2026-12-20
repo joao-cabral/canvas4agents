@@ -19,7 +19,7 @@ export type ArtboardChannelOptions = {
   maxHtmlBytes?: number
   /** A command with no answer in this time resolves `{ ok: false, error: 'timeout' }`. Default 5 s. */
   timeoutMs?: number
-  /** Timeout for `thumbnail`, which renders the whole page. Default 20 s. */
+  /** Timeout for `thumbnail` and `exportSnapshot`, which copy the whole page. Default 20 s. */
   thumbnailTimeoutMs?: number
   /** Window to listen on (default: the global `window`). */
   window?: Window
@@ -84,7 +84,7 @@ export class ArtboardChannel {
             this.#pending.delete(id)
             resolve({ ok: false, error: 'timeout' })
           },
-          command.type === 'thumbnail'
+          command.type === 'thumbnail' || command.type === 'exportSnapshot'
             ? (this.#options.thumbnailTimeoutMs ?? 20_000)
             : (this.#options.timeoutMs ?? 5_000),
         )

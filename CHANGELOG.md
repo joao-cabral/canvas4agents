@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.18
 
 - **The Studio as an MCP App, now the real Studio (preview).** With `--project` (or `--studio`),
   `canvas_open` and `canvas_create` show the Studio inside chat clients that show MCP Apps, such

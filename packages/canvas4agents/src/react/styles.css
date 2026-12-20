@@ -330,6 +330,9 @@
   top: 12px;
   right: 12px;
 }
+.c4a-view-bar[hidden] {
+  display: none;
+}
 .c4a-tool {
   display: inline-flex;
   align-items: center;

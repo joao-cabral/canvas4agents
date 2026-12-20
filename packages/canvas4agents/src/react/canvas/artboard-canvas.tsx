@@ -167,6 +167,11 @@ export type ArtboardCanvasProps = {
    */
   topInset?: number
   /**
+   * `none` leaves out the zoom pill at the top right (a host that puts the zoom in a menu of its
+   * own, with `editor.camera`); the zoom keys keep working. Default `show`.
+   */
+  viewBar?: 'show' | 'none'
+  /**
    * The pointer entered or left a resize handle (the handle's hover fill changes): for hosts that
    * must ask their window to redraw.
    */
@@ -215,6 +220,7 @@ export function ArtboardCanvas({
   toolbarExtras,
   toolbarHistory = 'toolbar',
   topInset = TOP_INSET,
+  viewBar = 'show',
   renderBubbleActions,
   renderBubbleMenuItems,
   commentSettled,
@@ -956,7 +962,12 @@ export function ArtboardCanvas({
             />
           ) : null}
 
-          <div className="c4a-toolbar c4a-view-bar" role="toolbar" aria-label={t.viewBar}>
+          <div
+            className="c4a-toolbar c4a-view-bar"
+            hidden={viewBar === 'none'}
+            role="toolbar"
+            aria-label={t.viewBar}
+          >
             {onPlay ? (
               <button
                 aria-label={t.play}

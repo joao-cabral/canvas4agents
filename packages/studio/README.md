@@ -166,9 +166,10 @@ await app.connect()
   screen without one, the frame (`100vh`); inline without one (a host panel with no dimensions,
   a host without full screen), 640 px or the frame when taller. Inline in a host with full screen
   it is the card. The size it reports is never smaller than its frame.
-- The Studio fits a narrow panel (a chat's side panel, about 380 px): below 600 px Preview,
-  Settings, Export and the agent's status move into a "⋯" menu; below 480 px the switchers take a
-  row of their own; the tool dock folds its insert tools into one menu. The header above the View
+- The Studio fits a narrow panel (a chat's side panel, down to about 200 px): below 600 px
+  Preview, Settings, Export and the agent's status move into a "⋯" menu; below 480 px the top is
+  one pill, the switchers and "⋯", which also holds undo and redo, the zoom and the view; the tool
+  dock folds its insert tools (and, narrower, the hand and the pen) into one menu. The header above the View
   (the server's name, the tool, "App") is the host's chrome: a server does not draw or hide it.
 - The View is a page zoom shell (below): the document the host loads holds the Studio in a
   `srcdoc` frame of the same HTML and relays the App's messages. At 100% nothing changes.

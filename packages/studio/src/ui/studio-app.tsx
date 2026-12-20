@@ -19,12 +19,15 @@ import {
   KeepProposalButton,
   LayersPanel,
   MenuItem,
+  MenuLabel,
   MenuSeparator,
   PlayIcon,
   PrototypeView,
+  RedoIcon,
   SidePanel,
   SlidersIcon,
   TrashIcon,
+  UndoIcon,
   UploadIcon,
   useAgentSession,
   useCanvasEditor,
@@ -66,6 +69,7 @@ import {
   ActionsPill,
   CanvasPill,
   EmptyPill,
+  MoreMenu,
   PageHeader,
   type Status,
   StatusLine,
@@ -1245,6 +1249,125 @@ function StudioCanvas({
   const [rightPillsLeft, setRightPillsLeft] = useState<number>()
   const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
+  // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
+  const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
+  useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
+  const canStep = (direction: 'undo' | 'redo') =>
+    Boolean(active && editor.documents.read(active)?.[direction].length)
+  const moreItems = (
+    <>
+      {layout.more.includes('history') && editor.editable ? (
+        <>
+          <MenuItem
+            disabled={!canStep('undo')}
+            icon={<UndoIcon />}
+            onSelect={() => {
+              exportMenu.setOpen(false)
+              if (active) editor.stepFromBar(active, 'undo')
+            }}
+            shortcut="⌘Z"
+          >
+            Undo
+          </MenuItem>
+          <MenuItem
+            disabled={!canStep('redo')}
+            icon={<RedoIcon />}
+            onSelect={() => {
+              exportMenu.setOpen(false)
+              if (active) editor.stepFromBar(active, 'redo')
+            }}
+            shortcut="⇧⌘Z"
+          >
+            Redo
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      ) : null}
+      {layout.more.includes('zoom') ? (
+        <>
+          <MenuLabel>Zoom {Math.round(zoom * 100)}%</MenuLabel>
+          {(
+            [
+              ['in', copy.zoomIn, '⌘+'],
+              ['out', copy.zoomOut, '⌘−'],
+              ['fit', copy.zoomFit, '⇧1'],
+              ['reset', 'Zoom to 100%', '⇧0'],
+            ] as const
+          ).map(([action, label, keys]) => (
+            <MenuItem
+              key={action}
+              onSelect={() => {
+                const key = zoomKey(action)
+                if (key) editor.handleKey(key)
+              }}
+              shortcut={keys}
+            >
+              {label}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+        </>
+      ) : null}
+      {layout.more.includes('view') ? (
+        <>
+          <MenuItem
+            checked={view.mode === 'canvas'}
+            icon={<GridIcon />}
+            onSelect={() => {
+              exportMenu.setOpen(false)
+              view.setMode('canvas')
+            }}
+            shortcut="⇧2"
+          >
+            Canvas: every artboard
+          </MenuItem>
+          <MenuItem
+            checked={view.mode === 'page'}
+            icon={<SquareIcon />}
+            onSelect={() => {
+              exportMenu.setOpen(false)
+              view.setMode('page')
+            }}
+            shortcut="⇧2"
+          >
+            Page: one at a time
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      ) : null}
+      <MenuItem
+        disabled={!active}
+        icon={<PlayIcon />}
+        onSelect={() => {
+          exportMenu.setOpen(false)
+          if (active) setPreview(active)
+        }}
+      >
+        {copy.play}
+      </MenuItem>
+      <MenuItem
+        checked={panel === 'settings'}
+        disabled={!active}
+        icon={<SlidersIcon />}
+        onSelect={() => {
+          exportMenu.setOpen(false)
+          setPanel((current) => (current === 'settings' ? null : 'settings'))
+        }}
+      >
+        {copy.settings}
+      </MenuItem>
+      <MenuSeparator />
+      <ExportMenuItems
+        busy={exporting}
+        onExport={(request) => {
+          exportMenu.setOpen(false)
+          runExport(request)
+        }}
+        recent={recentExports()}
+        scopes={exportScopes()}
+      />
+    </>
+  )
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
   const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
   const page = view.mode === 'page' ? view.page : undefined
@@ -1270,8 +1393,7 @@ function StudioCanvas({
       <div className="c4a-root c4a-studio">
         <main
           className="c4a-studio-main"
-          data-rows={layout.rows}
-          data-tiny={layout.tiny ? '' : undefined}
+          data-one-pill={layout.onePill ? '' : undefined}
           data-view={view.mode}
           ref={main}
         >
@@ -1310,7 +1432,7 @@ function StudioCanvas({
               ) : null
             }
             toolbarHistory="none"
-            topInset={layout.rows === 2 ? 116 : undefined}
+            viewBar={layout.onePill ? 'none' : 'show'}
             {...(page ? { page } : {})}
             renderBubbleActions={bubbleActions}
             renderBubbleMenuItems={bubbleMenuItems}
@@ -1359,6 +1481,16 @@ function StudioCanvas({
             <CanvasPill
               maxWidth={room}
               viewToggle={!layout.more.includes('view')}
+              more={
+                layout.onePill ? (
+                  <MoreMenu
+                    folder={project.directory}
+                    items={moreItems}
+                    menu={exportMenu}
+                    status={agent.status}
+                  />
+                ) : undefined
+              }
               mode={view.mode}
               onModeChange={view.setMode}
               switchers={switchers}
@@ -1371,7 +1503,7 @@ function StudioCanvas({
               switchers={switchers}
             />
           ) : null}
-          {files.artboards.length ? (
+          {files.artboards.length && !layout.onePill ? (
             <ActionsPill
               exportMenu={
                 <ExportMenu
@@ -1397,72 +1529,8 @@ function StudioCanvas({
               }
               main={main}
               more={
-                layout.more.length
-                  ? {
-                      menu: exportMenu,
-                      items: (
-                        <>
-                          {layout.more.includes('view') ? (
-                            <>
-                              <MenuItem
-                                checked={view.mode === 'canvas'}
-                                icon={<GridIcon />}
-                                onSelect={() => {
-                                  exportMenu.setOpen(false)
-                                  view.setMode('canvas')
-                                }}
-                                shortcut="⇧2"
-                              >
-                                Canvas: every artboard
-                              </MenuItem>
-                              <MenuItem
-                                checked={view.mode === 'page'}
-                                icon={<SquareIcon />}
-                                onSelect={() => {
-                                  exportMenu.setOpen(false)
-                                  view.setMode('page')
-                                }}
-                                shortcut="⇧2"
-                              >
-                                Page: one at a time
-                              </MenuItem>
-                              <MenuSeparator />
-                            </>
-                          ) : null}
-                          <MenuItem
-                            disabled={!active}
-                            icon={<PlayIcon />}
-                            onSelect={() => {
-                              exportMenu.setOpen(false)
-                              if (active) setPreview(active)
-                            }}
-                          >
-                            {copy.play}
-                          </MenuItem>
-                          <MenuItem
-                            checked={panel === 'settings'}
-                            disabled={!active}
-                            icon={<SlidersIcon />}
-                            onSelect={() => {
-                              exportMenu.setOpen(false)
-                              setPanel((current) => (current === 'settings' ? null : 'settings'))
-                            }}
-                          >
-                            {copy.settings}
-                          </MenuItem>
-                          <MenuSeparator />
-                          <ExportMenuItems
-                            busy={exporting}
-                            onExport={(request) => {
-                              exportMenu.setOpen(false)
-                              runExport(request)
-                            }}
-                            recent={recentExports()}
-                            scopes={exportScopes()}
-                          />
-                        </>
-                      ),
-                    }
+                layout.more.length && !layout.onePill
+                  ? { menu: exportMenu, items: moreItems }
                   : undefined
               }
               onLeftChange={setRightPillsLeft}

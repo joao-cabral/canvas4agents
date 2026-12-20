@@ -50,13 +50,15 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   Now nothing overlaps or leaves the frame, in the browser Studio and in the MCP App View, also
   at a page zoom of 125%.
   - `@canvas4agents/studio`: below 600 px wide, Preview, Settings, Export and the agent's status
-    go into a "⋯" menu next to undo and redo (⇧⌘E opens it). Below 480 px the switchers take a
-    row of their own and the history and zoom pills go under them; the artboards start below
-    both, and the inspector and the comments cover the canvas instead of squeezing it. The
-    switchers' names shorten to fit. The breakpoints are pure functions (`chrome-layout.ts`).
+    go into a "⋯" menu next to undo and redo (⇧⌘E opens it). Below 480 px the top is one pill on
+    one row: the switchers and "⋯", which also holds undo and redo, the zoom (its % and zoom in,
+    out, to fit and to 100%) and the view (canvas or page); the keys work as before. The inspector
+    and the comments cover the canvas instead of squeezing it, and the switchers' names shorten
+    to fit. The breakpoints are pure functions (`chrome-layout.ts`).
   - `canvas4agents/react`: the tool dock folds its insert tools into one **Insert** menu when it
     does not fit the canvas, and scrolls sideways if it still does not; `ArtboardCanvas` takes
-    `topInset` (the room over the canvas for a host's bars, default 56). A popover that fits
+    `topInset` (the room over the canvas for a host's bars, default 56) and `viewBar: 'none'`
+    (no zoom pill, for a host with the zoom in a menu of its own). A popover that fits
     neither below nor above its trigger stays in the frame and scrolls.
   - The camera fits the frame it ends up in. A host's frame often settles after the first paint
     (a chat card that becomes a side panel); a camera that a program had placed meanwhile (kept
@@ -69,9 +71,8 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The tool dock folds below its full width plus 24 px a side (was 8), measured from its items
     (the comment tool's menu button included) and again when one changes size: a frame a few px
     wider than what the host shows no longer cuts its last button.
-  - Down to about 200 px (a chat's side panel next to a wide conversation): below 300 px the
-    view toggle goes into "⋯" too, the history and zoom pills get narrower, and the dock puts the
-    hand and the pen into its Insert menu and drops its separators (`dockLevel`: `full`,
+  - Down to about 200 px (a chat's side panel next to a wide conversation): the dock puts the
+    hand and the pen into its Insert menu too and drops its separators (`dockLevel`: `full`,
     `compact`, `tiny`). Menus are never wider than the frame, and the status line goes above the
     dock.
 - **canvas_capture reaches the Studio in the chat when it is slow to poll.** The App draws the

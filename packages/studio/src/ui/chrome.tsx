@@ -154,14 +154,17 @@ export function CanvasPill({
   onModeChange,
   maxWidth,
   viewToggle = true,
+  more,
 }: {
   switchers: Switchers
   mode: ViewMode
   onModeChange: (mode: ViewMode) => void
   /** The room it has (a narrow Studio): the names shorten to fit. */
   maxWidth?: number
-  /** False in the narrowest Studio: the toggle is in the "⋯" menu. */
+  /** False in a narrow Studio: the toggle is in the "⋯" menu. */
   viewToggle?: boolean
+  /** A narrow Studio's "⋯" (`MoreMenu`), at the end: the pill is then the only one on top. */
+  more?: ReactNode
 }) {
   return (
     <div
@@ -179,6 +182,12 @@ export function CanvasPill({
           <ViewToggle mode={mode} onChange={onModeChange} />
         </>
       ) : null}
+      {more ? (
+        <>
+          {SEPARATOR}
+          {more}
+        </>
+      ) : null}
     </div>
   )
 }
@@ -188,6 +197,56 @@ export type HistoryControls = {
   canUndo: boolean
   canRedo: boolean
   onStep: (direction: 'undo' | 'redo') => void
+}
+
+/**
+ * The "⋯" button and its menu (a narrow Studio): `items`, then the agent's status. `menu` is the
+ * Export menu's popover, so ⇧⌘E opens it.
+ */
+export function MoreMenu({
+  menu,
+  items,
+  status,
+  folder,
+}: {
+  menu: ReturnType<typeof usePopover>
+  items: ReactNode
+  status: AgentBadgeStatus
+  folder: string
+}) {
+  return (
+    <>
+      <button
+        aria-expanded={menu.open}
+        aria-haspopup="menu"
+        aria-label="More"
+        className="c4a-tool"
+        data-c4a-more=""
+        data-tooltip="More"
+        onClick={() => menu.setOpen(!menu.open)}
+        ref={menu.anchor as RefObject<HTMLButtonElement | null>}
+        type="button"
+      >
+        <MoreIcon size={15} />
+      </button>
+      <Popover
+        align="end"
+        anchor={menu.anchor}
+        className="c4a-studio-more-menu"
+        label="More"
+        onOpenChange={menu.setOpen}
+        open={menu.open}
+        role="menu"
+      >
+        {items}
+        {status === 'off' ? null : (
+          <p className="c4a-studio-more-agent">
+            <AgentBadge folder={folder} status={status} />
+          </p>
+        )}
+      </Popover>
+    </>
+  )
 }
 
 /** Top right, left of the canvas's zoom pill: undo and redo, the agent's status and export. */
@@ -272,37 +331,7 @@ export function ActionsPill({
         </>
       ) : null}
       {more ? (
-        <>
-          <button
-            aria-expanded={more.menu.open}
-            aria-haspopup="menu"
-            aria-label="More"
-            className="c4a-tool"
-            data-c4a-more=""
-            data-tooltip="Preview, settings, export"
-            onClick={() => more.menu.setOpen(!more.menu.open)}
-            ref={more.menu.anchor as RefObject<HTMLButtonElement | null>}
-            type="button"
-          >
-            <MoreIcon size={15} />
-          </button>
-          <Popover
-            align="end"
-            anchor={more.menu.anchor}
-            className="c4a-studio-more-menu"
-            label="More"
-            onOpenChange={more.menu.setOpen}
-            open={more.menu.open}
-            role="menu"
-          >
-            {more.items}
-            {status === 'off' ? null : (
-              <p className="c4a-studio-more-agent">
-                <AgentBadge folder={folder} status={status} />
-              </p>
-            )}
-          </Popover>
-        </>
+        <MoreMenu folder={folder} items={more.items} menu={more.menu} status={status} />
       ) : (
         <>
           {status === 'off' ? null : (

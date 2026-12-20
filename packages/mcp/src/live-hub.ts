@@ -198,8 +198,11 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
     server.once('error', (error: NodeJS.ErrnoException) => {
       rejectPromise(
         error.code === 'EADDRINUSE'
-          ? new Error(
-              `Port ${options.port ?? DEFAULT_LIVE_PORT} is in use (another canvas4agents-mcp --live?). Pass --port.`,
+          ? Object.assign(
+              new Error(
+                `Port ${options.port ?? DEFAULT_LIVE_PORT} is in use (another canvas4agents-mcp --live?). Pass --port.`,
+              ),
+              { code: 'EADDRINUSE' },
             )
           : error,
       )

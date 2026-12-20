@@ -5,6 +5,10 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## 0.3.0-alpha.14
 
+- **Two copies of the server in desktop chat apps**: Claude Desktop starts a server twice (chat
+  and code sessions); the second exited on "Port 4747 is in use" and the chat could land on it.
+  With `--studio` and no `--port`, a taken port now falls back to a free one (the Studio asks
+  its server for the hub's port). `startLiveHub` rejects with `code: 'EADDRINUSE'`.
 - **One rule for a name taken**: an export never writes over a file; the new one gets `-2`, `-3`…
   before the extension. `canvas_export` follows it (it used to replace) unless the new
   `overwrite: true`, and its result gives the paths written. Shared helpers for hosts:

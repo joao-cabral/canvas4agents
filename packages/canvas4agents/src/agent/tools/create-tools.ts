@@ -157,12 +157,15 @@ export function parseCreateInput(input: unknown): {
     }
     if (typeof html !== 'string' || !html.trim())
       throw new Error(`Artboard ${index + 1} has no html.`)
-    const valid =
-      typeof width === 'number' && Number.isInteger(width) && width >= 240 && width <= 3840
+    if (width !== undefined && width !== null && !wholeIn(width, 240, 3840)) {
+      throw new Error(
+        `Artboard ${index + 1} has the width ${JSON.stringify(width)}: pass a whole number of px from 240 to 3840 (such as 390 for a phone, 480 for a component), or none for 1280.`,
+      )
+    }
     return {
       name: typeof name === 'string' && name.trim() ? name.trim() : `Artboard ${index + 1}`,
       html,
-      ...(valid ? { width } : {}),
+      ...(typeof width === 'number' ? { width } : {}),
     }
   })
   const name = typeof group === 'string' && group.trim() ? group.trim() : undefined
@@ -172,6 +175,41 @@ export function parseCreateInput(input: unknown): {
     ...(fileName ? { file: fileName } : {}),
     ...(name ? { group: name } : {}),
     artboards: parsed,
+  }
+}
+
+const wholeIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+
+/** Validates the capture input beyond its schema, as canvas_create does its widths. */
+export function parseCaptureInput(input: unknown): { rect?: LiveRect; width?: number } {
+  const { rect, width } = (input ?? {}) as { rect?: unknown; width?: unknown }
+  if (width !== undefined && width !== null && !wholeIn(width, 64, 1024)) {
+    throw new Error(
+      `The image width ${JSON.stringify(width)} is not a whole number of px from 64 to 1024; pass one, or none for 1024.`,
+    )
+  }
+  if (rect === undefined || rect === null) return typeof width === 'number' ? { width } : {}
+  const { x, y, width: w, height: h } = rect as Record<string, unknown>
+  const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+  if (
+    typeof rect !== 'object' ||
+    !number(x) ||
+    !number(y) ||
+    !number(w) ||
+    !number(h) ||
+    (x as number) < 0 ||
+    (y as number) < 0 ||
+    (w as number) <= 0 ||
+    (h as number) <= 0
+  ) {
+    throw new Error(
+      `The rect ${JSON.stringify(rect)} is not a part of the page: pass x and y from 0 and a width and height over 0, in page px from the top-left.`,
+    )
+  }
+  return {
+    rect: { x, y, width: w, height: h } as LiveRect,
+    ...(typeof width === 'number' ? { width } : {}),
   }
 }
 
@@ -665,7 +703,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   add(
     'canvas_capture',
     async (input, call = {}) => {
-      const { rect, width } = input as { rect?: LiveRect; width?: number }
+      const { rect, width } = parseCaptureInput(input)
       const { file, id } = await target(input as { id: string; file?: string })
       if (!(await has(file, id))) {
         throw new Error(

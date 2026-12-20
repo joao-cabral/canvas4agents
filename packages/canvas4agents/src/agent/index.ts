@@ -70,16 +70,7 @@ export {
   type DesignContext,
   summarizeBrief,
 } from './design-brief.js'
-export {
-  type DesignFinding,
-  DesignFindings,
-  type DesignSeverity,
-  FINDING_RULES_LISTED,
-  FINDINGS_PER_ARTBOARD,
-  findingLines,
-  locateFindings,
-  plainMessage,
-} from './design-findings.js'
+export { locateFindings } from './design-findings.js'
 export {
   type ApplyOptions,
   type ApplyResult,
@@ -99,6 +90,16 @@ export {
   type FileResolver,
 } from './draft-tracker.js'
 export { ELEMENT_HTML_LIMIT, elementAt } from './element.js'
+export {
+  type DesignFinding,
+  DesignFindings,
+  type DesignSeverity,
+  FINDING_RULES_LISTED,
+  FINDINGS_PER_ARTBOARD,
+  findingGroupLines,
+  findingLines,
+  plainMessage,
+} from './findings.js'
 export {
   connectLiveSession,
   DEFAULT_LIVE_PORT,
@@ -157,6 +158,7 @@ export {
   type CanvasToolsOptions,
   type CheckedArtboard,
   createCanvasTools,
+  parseCaptureInput,
   parseCreateInput,
   type ToolActivity,
   type ToolCall,

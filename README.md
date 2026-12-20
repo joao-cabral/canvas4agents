@@ -259,12 +259,14 @@ disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agen
 adds `canvas_design_context`, and `designCheck(written)` runs a design linter of your choice on
 the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
 `rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`, with a
-`column` and a `snippet` of the source when the linter has them). The tools place each finding on
-its element (`approximate` when the line held several and nothing told them apart), make its
-message plain, list them in the create and apply results grouped by rule (at most 8 rules per
-artboard; never failing the call) and keep every finding, up to 100 per artboard, in a
-`DesignFindings` store; give the same store to the Studio (`designFindings`) and it shows them on
-the artboards. `check(written)`, the plain-text form, still adds its lines.
+`column`, a `snippet` and a `tag` when the linter has them). The tools place each finding on its
+element (by the snippet in the source, the text it quotes, its tag; `approximate` when several
+remain and nothing told them apart), make its message plain, list them in the create and apply
+results grouped by rule (at most 8 rules per artboard; never failing the call) and keep every
+finding, up to 100 per artboard, in a `DesignFindings` store; give the same store to the Studio
+(`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text form, still
+adds its lines. `canvas4agents/agent/findings` has the type, the grouping (`findingGroupLines`,
+`findingLines`) and the store without the HTML parser, for a page to import.
 
 `canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
 the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives

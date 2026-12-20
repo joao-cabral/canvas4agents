@@ -156,6 +156,12 @@ export type StudioOutMessage =
       artboard: string
       name: string
       findings?: DesignFinding[]
+      /**
+       * With `findings`, them as a note lists them (`findingGroupLines`): one line per rule with
+       * its count, an example and the element of the first, at most 8 rules and then
+       * `- …and N more rules (M findings)`.
+       */
+      lines?: string[]
     }
 
 export type StudioInMessage =

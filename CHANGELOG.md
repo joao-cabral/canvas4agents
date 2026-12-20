@@ -3,6 +3,35 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.11
+
+Findings grouped in the Studio's fix request too, placed on their element when the linter only
+describes them, and sizes the tools cannot honour refused instead of replaced.
+
+- `canvas4agents/agent/findings`: a new entry point without the HTML parser (it imports nothing)
+  with `DesignFinding`, `DesignSeverity`, `plainMessage`, `findingLines`, the new
+  `findingGroupLines(findings, limit?)` (one artboard's lines: one per rule with its count, an
+  example and the element of the first, at most 8 rules and then `- …and N more rules (M
+  findings)`), `DesignFindings` and the limits. `canvas4agents/agent` still exports them all, and
+  `locateFindings`. `@canvas4agents/studio`: the `design` message for `command: 'fix'` carries
+  `lines` (the findings as `findingGroupLines` gives them) next to `findings`. A host can list
+  `lines` in its fix note as they come and drop its own line per finding (and its cap: there are
+  at most 9 lines).
+- `locateFindings` places findings that only describe the problem (no column, a snippet such as
+  `9px functional text "Lorem ipsum" (below 11px floor)`): by the text the snippet or message
+  quotes ("…", “…”, ‘…’, '…'; the element's own text first, entities decoded, whitespace ignored),
+  and by tag: `DesignFinding.tag` (new, optional), else a `<tag>` the snippet or message names,
+  else one its rule implies (a heading, button, link, image or form rule). Several candidates are
+  told apart by the line; `approximate` when several remain. A line past the end of the HTML is
+  not used (the finding can still be placed by its text). Impeccable's `detect` (0.1.51) counts
+  lines in the file as written, so the core maps them as they come; a host should check the same
+  string it gives the core (`CheckedArtboard.html`).
+- `canvas_create` refuses a width that is not a whole number from 240 to 3840 ("Artboard 1 has the
+  width 200: pass a whole number of px from 240 to 3840 …") instead of using 1280 silently, as
+  it refuses a missing `html`; `canvas_capture` refuses an image `width` outside 64–1024 and a
+  `rect` that is not a part of the page. `parseCaptureInput`. Hosts that skip the schema check
+  get the same errors as MCP clients.
+
 ## 0.3.0-alpha.10
 
 Design findings that read well in a tool result and land on the right element, editor links only

@@ -229,6 +229,10 @@ describe('StudioApp', () => {
         expect.objectContaining({ rule: 'tiny-text', file: 'main', artboard: 'home' }),
         expect.objectContaining({ rule: 'low-contrast', approximate: true }),
       ],
+      lines: [
+        '- error tiny-text: Text under 12px (element 1)',
+        '- warning low-contrast: Hard to read (around element 0)',
+      ],
     })
 
     const design = document.querySelector<HTMLButtonElement>(

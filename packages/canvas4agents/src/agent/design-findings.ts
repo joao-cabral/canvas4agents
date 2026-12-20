@@ -1,48 +1,19 @@
 import { selectAll } from 'css-select'
-import { type ChildNode, type Element, isTag } from 'domhandler'
+import { type ChildNode, type Element, isTag, isText } from 'domhandler'
+import { type DesignFinding, withPlainMessage } from './findings.js'
 import { pathOf } from './operations.js'
-import { elementAtPath, parseSource, type SourceDocument } from './source.js'
+import { elementAtPath, parseSource, type SourceDocument, textOf } from './source.js'
 
-export type DesignSeverity = 'error' | 'warning' | 'info'
-
-/**
- * What a design check (a linter the host plugs in, such as Impeccable's detector) found on an
- * artboard. canvas4agents ships no linter: the host's `designCheck` hook returns these.
- */
-export type DesignFinding = {
-  /** Slug of the artboard's canvas file. */
-  file: string
-  /** The artboard's id in its file. */
-  artboard: string
-  /** The rule that fired, such as "low-contrast". */
-  rule: string
-  severity: DesignSeverity
-  message: string
-  /** The element, as a path id (`nodeId`, as canvas_describe gives it). */
-  nodeId?: string
-  /** Or a CSS selector of it: the tools turn it into `nodeId`. */
-  selector?: string
-  /** Or the 1-based line of its start tag in the artboard's HTML: the tools turn it into `nodeId`. */
-  line?: number
-  /** The 1-based column on `line` where the finding starts, when the linter gives it. */
-  column?: number
-  /**
-   * The source the finding is about (such as the start tag), when the linter gives it: the tools
-   * look for it near `line` and `column` to find the element when the line holds several.
-   */
-  snippet?: string
-  /**
-   * Set by the tools when `nodeId` is only near the finding (the line held several elements and
-   * nothing told them apart): the editor says "near" and the tools "around".
-   */
-  approximate?: boolean
-}
-
-/** Findings kept at most per artboard. */
-export const FINDINGS_PER_ARTBOARD = 100
-
-/** Rules listed at most per artboard in a tool result (the store keeps every finding). */
-export const FINDING_RULES_LISTED = 8
+export {
+  type DesignFinding,
+  DesignFindings,
+  type DesignSeverity,
+  FINDING_RULES_LISTED,
+  FINDINGS_PER_ARTBOARD,
+  findingGroupLines,
+  findingLines,
+  plainMessage,
+} from './findings.js'
 
 const lineStarts = (html: string) => {
   const starts = [0]
@@ -153,94 +124,150 @@ function bySnippet(
   return candidates.length > 1 ? { path: element.path, approximate: true } : { path: element.path }
 }
 
+/** The tags a rule's name implies (such as "skipped-heading"), when it names a kind of element. */
+const RULE_TAGS: [RegExp, string[]][] = [
+  [/heading/, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']],
+  [/button|cta/, ['button', 'a']],
+  [/link/, ['a']],
+  [/image|img|alt-text/, ['img', 'picture', 'svg']],
+  [/input|field|label|form/, ['input', 'select', 'textarea', 'label']],
+]
+
 /**
- * Detector messages as one plain sentence: dashes used as punctuation (— and spaced –) become
- * ": " (the first, when nothing before has a colon) or ", ", and whitespace collapses. A range such
- * as `4–5` keeps its dash.
+ * The tags the finding points at: its `tag`, else the first `<tag>` its snippet or message names,
+ * else what its rule implies.
  */
-export function plainMessage(message: string): string {
-  let out = ''
-  let last = 0
-  let first = true
-  for (const match of message.matchAll(/\s*([—–])\s*/g)) {
-    const at = match.index
-    const end = at + match[0].length
-    const previous = message[at - 1] ?? ''
-    const next = message[end] ?? ''
-    out += message.slice(last, at)
-    last = end
-    if (match[0] === '–' && /\d/.test(previous) && /\d/.test(next)) {
-      out += '–'
-      continue
-    }
-    const head = out.trimEnd()
-    if (!head || !next.trim()) {
-      out = head
-      continue
-    }
-    out = /[,;:.!?(]$/.test(head)
-      ? `${head} `
-      : `${head}${first && !head.includes(':') ? ': ' : ', '}`
-    first = false
-  }
-  out += message.slice(last)
-  return out.replace(/\s+/g, ' ').trim()
+function tagsOf(finding: DesignFinding): Set<string> | undefined {
+  if (finding.tag?.trim()) return new Set([finding.tag.trim().toLowerCase()])
+  const named = /<([a-z][a-z0-9-]*)\b[^<>]*>/i.exec(`${finding.snippet ?? ''} ${finding.message}`)
+  if (named?.[1]) return new Set([named[1].toLowerCase()])
+  const rule = finding.rule.toLowerCase()
+  for (const [pattern, tags] of RULE_TAGS) if (pattern.test(rule)) return new Set(tags)
+  return undefined
 }
 
-const withPlainMessage = (finding: DesignFinding): DesignFinding => {
-  const message = plainMessage(finding.message)
-  return message === finding.message ? finding : { ...finding, message }
+/** Text the snippet or message quotes ("…", “…”, ‘…’, '…'), cut where the linter cut it. */
+function quotesOf(finding: DesignFinding): string[] {
+  const quotes: string[] = []
+  const pattern = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu
+  for (const source of [finding.snippet ?? '', finding.message]) {
+    for (const match of source.matchAll(pattern)) {
+      const text = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '')
+        .replace(/(…|\.\.\.)\s*$/, '')
+        .replace(/\s+/g, '')
+      if (text.length >= 2 && !quotes.includes(text)) quotes.push(text)
+    }
+  }
+  return quotes
+}
+
+const squeeze = (text: string) => text.replace(/\s+/g, '')
+
+/** The elements whose own text (else, innermost, whose text) holds a quote. */
+function byText(elements: readonly Placed[], quote: string): Placed[] {
+  const own = elements.filter((entry) =>
+    squeeze(
+      entry.element.children
+        .filter(isText)
+        .map((node) => node.data)
+        .join(''),
+    ).includes(quote),
+  )
+  if (own.length) return own
+  const holding = elements.filter((entry) => squeeze(textOf(entry.element)).includes(quote))
+  return holding.filter(
+    (entry) => !holding.some((other) => other !== entry && other.path.startsWith(`${entry.path}.`)),
+  )
+}
+
+type Line = { from: number; to: number }
+
+const touches = (entry: Placed, line: Line) => entry.start < line.to && entry.end > line.from
+
+/** One of the candidates: told apart by tag, then by line; `approximate` when several remain. */
+function pick(
+  candidates: readonly Placed[],
+  tags: Set<string> | undefined,
+  line: Line | undefined,
+): Location | undefined {
+  let left = candidates
+  if (tags) {
+    const tagged = left.filter((entry) => tags.has(entry.element.name))
+    if (tagged.length) left = tagged
+  }
+  if (line && left.length > 1) {
+    const starting = left.filter((entry) => entry.start >= line.from && entry.start < line.to)
+    const onIt = starting.length ? starting : left.filter((entry) => touches(entry, line))
+    if (onIt.length) left = onIt
+  }
+  const [first] = left
+  if (!first) return undefined
+  return left.length > 1 ? { path: first.path, approximate: true } : { path: first.path }
 }
 
 /**
- * Fills `nodeId` of the findings that give a `selector`, a `snippet` or a `line` (and `column`)
- * instead, from the HTML that was checked, so an editor can select the element; marks it
- * `approximate` when the line held several elements and nothing told them apart, and leaves it
- * unset when only the body would hold them all. Also makes each message plain
- * ({@link plainMessage}). Findings it cannot place keep their other fields.
+ * Fills `nodeId` of the findings that give a `selector`, a `snippet`, quoted text, a `tag` or a
+ * `line` (and `column`) instead, from the HTML that was checked, so an editor can select the
+ * element. In order: the selector; the snippet found in the source near the line and column; the
+ * element at the column; the element whose text the snippet or message quotes; the element of
+ * the tag the finding names (`tag`, a `<tag>` in its text, or one its rule implies) on the line;
+ * the line's element. Marks it `approximate` when several remain and nothing told them apart, and
+ * leaves it unset when only the body would hold them all. A line past the end of the HTML is not
+ * used. Also makes each message plain ({@link plainMessage}). Findings it cannot place keep their
+ * other fields.
  */
 export function locateFindings(html: string, findings: readonly DesignFinding[]): DesignFinding[] {
   const plain = findings.map(withPlainMessage)
-  if (
-    !plain.some(
-      (finding) => !finding.nodeId && (finding.selector || finding.line || finding.snippet),
-    )
-  ) {
-    return plain
-  }
+  if (!plain.some((finding) => !finding.nodeId)) return plain
   const doc = parseSource(html)
   let elements: Placed[] | undefined
   let starts: number[] | undefined
   return plain.map((finding) => {
     if (finding.nodeId) return finding
+    elements ??= placedElements(doc)
+    starts ??= lineStarts(html)
+    const from = finding.line ? starts[finding.line - 1] : undefined
+    const line =
+      from === undefined || !finding.line
+        ? undefined
+        : { from, to: starts[finding.line] ?? html.length }
+    const tags = tagsOf(finding)
     let location: Location | undefined
     if (finding.selector) {
       try {
-        const element = (selectAll(finding.selector, doc.root) as unknown as Element[]).find(
-          (match) => pathOf(doc, match),
+        const matches = (selectAll(finding.selector, doc.root) as unknown as Element[]).flatMap(
+          (match) => elements?.filter((entry) => entry.element === match) ?? [],
         )
-        if (element) location = { path: pathOf(doc, element) }
+        const chosen = pick(matches, undefined, line)
+        if (chosen) location = { path: chosen.path }
       } catch {}
     }
-    if (!location && (finding.line || finding.snippet)) {
-      elements ??= placedElements(doc)
-      starts ??= lineStarts(html)
-      const from = finding.line ? starts[finding.line - 1] : undefined
-      const line =
-        from === undefined || !finding.line
-          ? undefined
-          : { from, to: starts[finding.line] ?? html.length }
-      const at =
-        line && finding.column && finding.column > 0
-          ? Math.min(line.from + finding.column - 1, line.to)
-          : undefined
-      if (finding.snippet) location = bySnippet(html, elements, finding.snippet, at, line)
-      if (!location && at !== undefined) {
-        const around = innermost(elements, at)
-        if (around) location = { path: around.path }
-      }
-      if (!location && line) location = onLine(doc, elements, line.from, line.to)
+    const at =
+      line && finding.column && finding.column > 0
+        ? Math.min(line.from + finding.column - 1, line.to)
+        : undefined
+    if (!location && finding.snippet) {
+      location = bySnippet(html, elements, finding.snippet, at, line)
     }
+    if (!location && at !== undefined) {
+      const around = innermost(elements, at)
+      if (around) location = { path: around.path }
+    }
+    if (!location) {
+      for (const quote of quotesOf(finding)) {
+        location = pick(byText(elements, quote), tags, line)
+        if (location) break
+      }
+    }
+    if (!location && line && tags) {
+      const tagged = elements.filter(
+        (entry) =>
+          tags.has(entry.element.name) && entry.start >= line.from && entry.start < line.to,
+      )
+      if (tagged.length === 1 && tagged[0]) location = { path: tagged[0].path }
+      else if (tagged.length > 1) location = onLine(doc, tagged, line.from, line.to)
+    }
+    if (!location && line) location = onLine(doc, elements, line.from, line.to)
     if (!location) return finding
     return {
       ...finding,
@@ -249,124 +276,3 @@ export function locateFindings(html: string, findings: readonly DesignFinding[])
     }
   })
 }
-
-const where = (finding: DesignFinding) =>
-  finding.nodeId
-    ? `${finding.approximate ? 'around element' : 'element'} ${finding.nodeId}`
-    : finding.selector
-      ? finding.selector
-      : finding.line
-        ? `line ${finding.line}`
-        : ''
-
-const RANK: Record<DesignSeverity, number> = { error: 0, warning: 1, info: 2 }
-
-/** Findings of the same rule and severity, most severe and most frequent first. */
-function byRule(findings: readonly DesignFinding[]) {
-  const groups = new Map<string, { first: DesignFinding; count: number }>()
-  for (const finding of findings) {
-    const key = `${finding.severity}\n${finding.rule}`
-    const group = groups.get(key)
-    if (group) group.count++
-    else groups.set(key, { first: finding, count: 1 })
-  }
-  return [...groups.values()].sort(
-    (a, b) => RANK[a.first.severity] - RANK[b.first.severity] || b.count - a.count,
-  )
-}
-
-/**
- * The lines a tool result gets for the findings: nothing when there are none, else a header and,
- * under the artboard's label (`label(finding)`) when there are several, one line per rule and
- * severity with its count, an example message and the element of the first. At most `limit`
- * rules per artboard (the rest is counted).
- */
-export function findingLines(
-  findings: readonly DesignFinding[],
-  label: (finding: DesignFinding) => string = (finding) => `${finding.file}:${finding.artboard}`,
-  limit = FINDING_RULES_LISTED,
-): string[] {
-  if (!findings.length) return []
-  const count = findings.length
-  const lines = [
-    `Design check: ${count} finding${count === 1 ? '' : 's'}. Fix them with canvas_apply unless the brief or the user wants it so.`,
-  ]
-  const artboards = new Map<string, DesignFinding[]>()
-  for (const finding of findings) {
-    const key = label(finding)
-    artboards.set(key, [...(artboards.get(key) ?? []), finding])
-  }
-  for (const [key, list] of artboards) {
-    if (artboards.size > 1) lines.push(`${key}:`)
-    const groups = byRule(list)
-    for (const { first, count: times } of groups.slice(0, limit)) {
-      const place = where(first)
-      const at = place ? ` (${times > 1 ? `first ${place}` : place})` : ''
-      lines.push(
-        `- ${first.severity} ${first.rule}${times > 1 ? ` ×${times}` : ''}: ${first.message}${at}`,
-      )
-    }
-    const rest = groups.slice(limit)
-    if (rest.length) {
-      const more = rest.reduce((sum, group) => sum + group.count, 0)
-      lines.push(
-        `- …and ${rest.length} more rule${rest.length === 1 ? '' : 's'} (${more} finding${more === 1 ? '' : 's'})`,
-      )
-    }
-  }
-  return lines
-}
-
-/**
- * The latest design-check findings of each artboard, in memory: the tools put them here after a
- * check and an editor shows them (the Studio's `designFindings` option). Keyed by project key,
- * file slug and artboard id.
- */
-export class DesignFindings {
-  readonly #entries = new Map<string, DesignFinding[]>()
-  readonly #limit: number
-
-  /** `limit`: artboards kept at most; the ones checked longest ago go first. */
-  constructor(limit = 500) {
-    this.#limit = limit
-  }
-
-  /** The checked artboards' findings, replacing what they had (none = clean). */
-  set(
-    project: string,
-    file: string,
-    artboards: readonly string[],
-    findings: readonly DesignFinding[],
-  ): void {
-    for (const artboard of artboards) {
-      const key = keyOf(project, file, artboard)
-      const own = findings
-        .filter((finding) => finding.file === file && finding.artboard === artboard)
-        .slice(0, FINDINGS_PER_ARTBOARD)
-        .map(withPlainMessage)
-      this.#entries.delete(key)
-      if (own.length) this.#entries.set(key, own)
-    }
-    while (this.#entries.size > this.#limit) {
-      this.#entries.delete(this.#entries.keys().next().value as string)
-    }
-  }
-
-  /** A file's findings by artboard id (artboards without findings left out). */
-  of(project: string, file: string): Record<string, DesignFinding[]> {
-    const prefix = keyOf(project, file, '')
-    const result: Record<string, DesignFinding[]> = {}
-    for (const [key, findings] of this.#entries) {
-      if (key.startsWith(prefix)) result[key.slice(prefix.length)] = [...findings]
-    }
-    return result
-  }
-
-  /** Forgets an artboard's findings (it was deleted). */
-  clear(project: string, file: string, artboard: string): void {
-    this.#entries.delete(keyOf(project, file, artboard))
-  }
-}
-
-const keyOf = (project: string, file: string, artboard: string) =>
-  `${project}\n${file}\n${artboard}`

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DesignFindings } from '../design-findings.js'
 import { createMemoryStore, type MemoryStore } from '../store.js'
-import { type CanvasTool, createCanvasTools, type ToolActivity } from './create-tools.js'
+import {
+  type CanvasTool,
+  createCanvasTools,
+  parseCaptureInput,
+  parseCreateInput,
+  type ToolActivity,
+} from './create-tools.js'
 import { toolDescriptions } from './descriptions.js'
 import {
   type LiveEditors,
@@ -390,6 +396,38 @@ describe('texts and input checks', () => {
       'input.extra is not a known field.',
     )
     expect(validateInput(create.input, { artboards: [{ name: 'A', html: 'x' }] })).toBeUndefined()
+  })
+
+  // A host may run the tools without checking their schema: the tools refuse a size they cannot
+  // honour instead of silently using another.
+  it('refuses widths and capture sizes outside their range, even without the schema check', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({ project })
+    const ids = async () =>
+      parse((await tool(tools, 'canvas_list').run({})).text).files[0].artboards.map(
+        (artboard: { id: string }) => artboard.id,
+      )
+    for (const width of [200, 390.5, '390', 5000]) {
+      await expect(
+        tool(tools, 'canvas_create').run({
+          artboards: [{ name: 'Phone', html: '<p>x</p>', width }],
+        }),
+      ).rejects.toThrow(/^Artboard 1 has the width .*: pass a whole number of px from 240 to 3840/)
+    }
+    expect(await ids()).toEqual(['main:home'])
+    expect(
+      parseCreateInput({ artboards: [{ name: 'Phone', html: '<p>x</p>', width: 240 }] }).artboards,
+    ).toEqual([{ name: 'Phone', html: '<p>x</p>', width: 240 }])
+
+    await expect(tool(tools, 'canvas_capture').run({ id: 'home', width: 32 })).rejects.toThrow(
+      'The image width 32 is not a whole number of px from 64 to 1024',
+    )
+    await expect(
+      tool(tools, 'canvas_capture').run({ id: 'home', rect: { x: 0, y: 0, width: 0, height: 10 } }),
+    ).rejects.toThrow('is not a part of the page')
+    expect(
+      parseCaptureInput({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 }),
+    ).toEqual({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 })
   })
 })
 

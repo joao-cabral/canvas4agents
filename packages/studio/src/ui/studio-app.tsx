@@ -1,9 +1,5 @@
-import {
-  type ActivityState,
-  type ContextItem,
-  type DesignFinding,
-  EMPTY_ACTIVITY,
-} from 'canvas4agents/agent'
+import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
+import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
 import {
   AgentPresenceLayer,
   type AgentSession,
@@ -697,7 +693,7 @@ function StudioCanvas({
         file: file.name,
         artboard: place.artboard,
         name: place.name,
-        ...(findings ? { findings } : {}),
+        ...(findings ? { findings, lines: findingGroupLines(findings) } : {}),
       },
       command === 'fix'
         ? `Asked the agent to fix ${place.name}`

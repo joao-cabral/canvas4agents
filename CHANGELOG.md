@@ -34,6 +34,26 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The chat's card stacks the rows too, with the columns lined up at the shared scale: as many
     rows as stay readable in the card (two at 260–280 px), from the row of the artboard edited
     last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`).
+  - Arranging by hand: `ArtboardCanvas`'s optional `onArrange(moves, artboardId)` drags an
+    artboard by its name (from 4 px on, with pointer capture, so a click still selects and a
+    double click still focuses; the hand tool and Space still pan; Escape cancels) and shows
+    where it lands in the world: a bar before or after an artboard, a bar under or over a row,
+    a box for an empty cell, with the artboard dimmed and a ghost following the pointer. The
+    edges auto-pan, the pages are covered while dragging, and lines keep their screen width at
+    any zoom. The drop is the same `moves` `canvas_arrange` takes, computed by a pure function
+    from the laid-out rows; without `onArrange` nothing drags. Only by the name: the page is the
+    artboard's editor. One artboard at a time, as the canvas selects one.
+  - The Studio passes it: a drop moves the artboard at once and saves it through the new
+    `arrange` op (`StudioApi.arrange`, `POST /api/canvases/<file>/arrange`, `canvas_studio`
+    `arrange` in an MCP App), the same `CanvasFile.arrange` as `canvas_arrange`, at the
+    `layoutVersion` shown. A conflict (the agent moved artboards meanwhile) shows the file's
+    layout and says nothing moved. The agent's context gets a `move` note (where the artboard
+    is now, and to read `layoutVersion` again), and `canvas_describe` shows the new layout.
+    ⌘Z, ⇧⌘Z and the undo buttons undo and redo a move while a move is the latest thing done
+    (an edit of an artboard after it makes them undo the edit, and forgets the moves), by
+    arranging back: `restoreMoves(current, previous)` in `canvas4agents/agent` gives the moves
+    from one layout to another. `useCanvasEditor`'s new `onHistory(direction)` lets a host take
+    an undo or redo before the documents do.
   - Fix: an artboard's actions bar showed while the pointer or the focus was anywhere in that
     artboard, its page included. With a narrow header the bar wraps above the name, into the gap
     under the row before, so moving over another artboard's page showed its bar where the

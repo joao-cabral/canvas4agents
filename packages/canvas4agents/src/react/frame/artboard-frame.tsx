@@ -134,6 +134,10 @@ export type ArtboardFrameProps = {
   onSelectArtboard?: (artboardId: string) => void
   /** Double click on the name. */
   onFocusArtboard?: (artboardId: string) => void
+  /** A press on the name, where a drag of the artboard starts. Absent: the name only clicks. */
+  onNamePointerDown?: (event: ReactPointerEvent<HTMLButtonElement>, artboardId: string) => void
+  /** The artboard is being dragged elsewhere: it shows dimmed. */
+  moving?: boolean
   /** Header buttons, shown on hover, focus or when selected. */
   actions?: ReactNode
   /** Hint on the name button. */
@@ -180,6 +184,8 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   header = true,
   onSelectArtboard,
   onFocusArtboard,
+  onNamePointerDown,
+  moving = false,
   actions,
   nameHint,
   wakeLabel,
@@ -237,6 +243,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
       className="c4a-artboard"
       data-artboard-id={id}
       data-selected={selected || undefined}
+      data-moving={moving || undefined}
       style={left === undefined ? { width } : { position: 'absolute', top, left, width }}
     >
       {header ? (
@@ -246,8 +253,10 @@ export const ArtboardFrame = memo(function ArtboardFrame({
         >
           <button
             className="c4a-artboard-name"
+            data-draggable={onNamePointerDown ? '' : undefined}
             onClick={() => onSelectArtboard?.(id)}
             onDoubleClick={() => onFocusArtboard?.(id)}
+            onPointerDown={onNamePointerDown ? (event) => onNamePointerDown(event, id) : undefined}
             title={nameHint}
             type="button"
           >

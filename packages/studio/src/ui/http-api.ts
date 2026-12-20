@@ -7,6 +7,7 @@ import {
 } from 'canvas4agents/agent'
 import type {
   StudioApi,
+  StudioArrangeResult,
   StudioArtboard,
   StudioExport,
   StudioFile,
@@ -142,6 +143,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
     },
 
     keepProposal: (file, id) => send<StudioKeepResult>('POST', `${canvas(file)}/keep`, { id }),
+    arrange: (file, moves, baseVersion) =>
+      send<StudioArrangeResult>('POST', `${canvas(file)}/arrange`, { moves, baseVersion }),
     restoreProposals: (file, trash) =>
       send<{ restored: string[] }>('POST', `${canvas(file)}/restore`, { trash }),
 

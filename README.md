@@ -300,6 +300,14 @@ without rows is one row, as before) and `column` anchors it to a column; `arrang
 own `ToolProject` gets the tool with `canArrange` and `ToolFile.arrange`. The canvas
 (`ArtboardCanvas`) shows `CanvasArtboard.row` and `column` the same way.
 
+People arrange by hand too: with `onArrange(moves, artboardId)`, `ArtboardCanvas` drags an
+artboard by its name (past 4 px, so a click still selects), shows where it lands (a bar before or
+after an artboard, under or over a row, a box for an empty cell; Escape cancels) and hands over
+the same `moves` `canvas_arrange` takes; without it nothing drags. The Studio saves them like the
+tool, at the `layoutVersion` it shows (a conflict reloads the layout and says so), tells the
+agent's context the layout changed, and undoes the last move with ⌘Z while it is the latest
+thing done (`restoreMoves(current, previous)` in `canvas4agents/agent` gives the moves back).
+
 `canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
 the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives
 `editorUrl(file)`, the address the agent shares with the user. When that address is the host's own

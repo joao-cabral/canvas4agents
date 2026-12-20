@@ -160,6 +160,108 @@ export function arrange<T extends LayoutItem>(
   )
 }
 
+/**
+ * Moves that bring `current` back to the layout of `previous` (the same artboards), such as the
+ * undo of a move: the artboard put back next to its old neighbors, into its old row and column,
+ * or, failing those, every artboard placed again row by row. Each candidate is checked with
+ * {@link arrange}; `undefined` when none gives `previous` (a row without a name that is gone: no
+ * move makes one).
+ */
+export function restoreMoves<T extends LayoutItem>(
+  current: readonly T[],
+  previous: readonly T[],
+): ArrangeMove[] | undefined {
+  const target = layoutVersion(previous)
+  if (layoutVersion(current) === target) return []
+  const before = layoutRows(previous)
+  const after = layoutRows(current)
+  const rowOf = (rows: readonly LayoutRow<T>[], id: string) =>
+    rows.findIndex((row) => row.cells.some((cell) => cell.item.id === id))
+  // The artboards whose row, column or left neighbor changed.
+  const moved = previous
+    .map((item) => item.id)
+    .filter((id) => {
+      const was = before[rowOf(before, id)]
+      const is = after[rowOf(after, id)]
+      const at = (row: LayoutRow<T> | undefined) => {
+        const index = row?.cells.findIndex((cell) => cell.item.id === id) ?? -1
+        const cell = row?.cells[index]
+        return `${row?.name ?? ''}|${cell?.column}|${row?.cells[index - 1]?.item.id ?? ''}`
+      }
+      return at(was) !== at(is)
+    })
+  const candidates: ArrangeMove[][] = []
+  // One of them moved; the others only shifted with it (a column freed or taken).
+  for (const id of moved) {
+    const index = rowOf(before, id)
+    const row = before[index] as LayoutRow<T>
+    const at = row.cells.findIndex((cell) => cell.item.id === id)
+    const column = (row.cells[at] as { column: number }).column
+    const left = row.cells[at - 1]?.item.id
+    const right = row.cells[at + 1]?.item.id
+    const place = (where: ArrangePlace): ArrangeMove => ({ op: 'move', artboards: [id], ...where })
+    if (left) candidates.push([place({ after: left })])
+    if (right) candidates.push([place({ before: right })])
+    const mate = row.cells.find((cell) => cell.item.id !== id)?.item.id
+    const number = mate ? rowOf(after, mate) + 1 : 0
+    if (number) candidates.push([place({ row: number, column })])
+    if (row.name !== undefined) {
+      candidates.push([place({ row: row.name, column })])
+      candidates.push([
+        place({ row: row.name, column }),
+        { op: 'moveRow', row: row.name, to: index + 1 },
+      ])
+    }
+    const above = before[index - 1]?.cells.find((cell) => cell.column === column)?.item.id
+    if (above) {
+      candidates.push([place({ below: above })])
+      if (row.name !== undefined) {
+        candidates.push([
+          place({ below: above }),
+          { op: 'renameRow', row: index + 1, name: row.name },
+        ])
+      }
+    }
+  }
+  candidates.push(rebuild(before))
+  for (const moves of candidates) {
+    try {
+      if (layoutVersion(arrange(current, moves)) === target) return moves
+    } catch (error) {
+      if (!(error instanceof ArrangeError)) throw error
+    }
+  }
+  return undefined
+}
+
+/**
+ * Every artboard placed again, row by row, into new rows with names no row has, which then get
+ * their own names. Never gives a row without a name.
+ */
+function rebuild<T extends LayoutItem>(rows: readonly LayoutRow<T>[]): ArrangeMove[] {
+  const taken = new Set(rows.map((row) => row.name?.toLowerCase()))
+  let seed = 1
+  const temporary = rows.map(() => {
+    while (taken.has(`↺ ${seed}`)) seed++
+    taken.add(`↺ ${seed}`)
+    return `↺ ${seed}`
+  })
+  const moves: ArrangeMove[] = rows.flatMap((row, index) =>
+    row.cells.map(
+      (cell): ArrangeMove => ({
+        op: 'move',
+        artboards: [cell.item.id],
+        row: temporary[index] as string,
+        column: cell.column,
+      }),
+    ),
+  )
+  rows.forEach((row, index) => {
+    if (row.name !== undefined) moves.push({ op: 'renameRow', row: index + 1, name: row.name })
+  })
+  return moves
+}
+
 /** The rows as a short list for an error: `1 (unnamed), 2 "Cover"`. */
 function rowList(rows: readonly Row<unknown>[]): string {
   return rows

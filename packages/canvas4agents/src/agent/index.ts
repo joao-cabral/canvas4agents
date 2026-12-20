@@ -40,6 +40,7 @@ export {
   layoutVersion,
   ROW_NAME_LIMIT,
   type RowRef,
+  restoreMoves,
   validColumn,
 } from './arrange.js'
 export {

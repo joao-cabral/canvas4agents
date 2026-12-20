@@ -131,8 +131,9 @@ function fieldsOf(note: Note): Record<string, unknown> {
  *   sent within `batchDelay`, or while the host waits for the person to allow one, as a single
  *   message. Without `message`: into the model's context, and the status line says the agent sees
  *   it with the next message.
- * - the selection, the comments left in the Studio and kept proposals → one context block
- *   (`ui/update-model-context`), which replaces the last, once the selection settles.
+ * - the selection, the comments left in the Studio, kept proposals and the last artboard moved
+ *   by hand → one context block (`ui/update-model-context`), which replaces the last, once the
+ *   selection settles.
  * - exports → `ui/download-file` when offered (else the Studio saves them in the project).
  * With neither `message` nor `updateModelContext`, `chat` is `false`: the Studio hides its Chat
  * and "Send to the agent" actions.
@@ -183,6 +184,8 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
   let selection: Note | null = null
   let comments: Note[] = []
   let choices: Note[] = []
+  /** The last artboard the person moved: the layout the agent knew is old. */
+  let moved: Note | null = null
   let pending: Note[] = []
   let contextTimer: ReturnType<typeof setTimeout> | undefined
   let lastContext = ''
@@ -207,6 +210,7 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
       )
     }
     if (choices.length) parts.push(choices.map((note) => noteText(note)).join('\n\n'))
+    if (moved) parts.push(noteText(moved))
     return parts.join('\n\n')
   }
 
@@ -225,6 +229,7 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
             comments: comments.map(fieldsOf),
             notes: pending.map(fieldsOf),
             kept: choices.map(fieldsOf),
+            moved: moved ? fieldsOf(moved) : null,
           },
         },
       })
@@ -284,6 +289,10 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
           return features.context
         case 'choice':
           choices = [...choices, note].slice(-CHOICES)
+          scheduleContext(0)
+          return features.context
+        case 'move':
+          moved = note
           scheduleContext(0)
           return features.context
         default:

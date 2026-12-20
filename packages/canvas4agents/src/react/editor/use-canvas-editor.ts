@@ -128,6 +128,11 @@ export type CanvasEditorOptions = {
    */
   keyHandlers?: readonly ((input: CanvasKeyInput) => boolean)[]
   /**
+   * Runs first on undo and redo (⌘Z, ⇧⌘Z, ⌘Y and `stepFromBar`): return `true` to take the step,
+   * for a step of the host's own that came after the artboards' edits (a layout move).
+   */
+  onHistory?: (direction: 'undo' | 'redo') => boolean
+  /**
    * The draw tool (P): free-hand strokes saved in the artboard's HTML as an
    * `<svg data-component="sketch">`, one undo step each. Default on when editable; `false` hides it.
    */
@@ -455,6 +460,10 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       const mod = input.meta || input.ctrl
       const key = input.key.toLowerCase()
       const artboardId = current?.artboardId ?? focusedArtboardId
+      if (mod && (key === 'z' || key === 'y')) {
+        const direction = key === 'y' || input.shift ? 'redo' : 'undo'
+        if (hostRef.current.onHistory?.(direction)) return true
+      }
       if (mod && (key === 'z' || key === 'y') && artboardId) {
         // Undo reloads the document: with the shortcut coming from inside it, focus would fall to
         // `<body>` with the old iframe and the next ⌘Z (or Escape, Delete) would reach nothing.
@@ -1060,6 +1069,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
    */
   const stepFromBar = useCallback(
     (artboardId: string, direction: 'undo' | 'redo') => {
+      if (hostRef.current.onHistory?.(direction)) return
       stepDocument(artboardId, direction)
       const entry = readDocument(artboardId)
       if (!(direction === 'undo' ? entry?.undo : entry?.redo)?.length) focusRoot()

@@ -6,6 +6,7 @@ import {
   type LayoutItem,
   layoutRows,
   layoutVersion,
+  restoreMoves,
 } from './arrange.js'
 
 /** The layout as `row: id@column …` lines, to compare at a glance. */
@@ -190,5 +191,63 @@ describe('layoutVersion', () => {
         { id: 'b', row: 'One' },
       ]),
     ).not.toBe(version)
+  })
+})
+
+describe('restoreMoves', () => {
+  const back = (previous: LayoutItem[], moves: ArrangeMove[]) => {
+    const current = arrange(previous, moves)
+    const undo = restoreMoves(current, previous)
+    return { undo, restored: undo && grid(arrange(current, undo)) }
+  }
+
+  it('puts an artboard back next to its old neighbor', () => {
+    const previous = strip('a', 'b', 'c')
+    const { undo, restored } = back(previous, [{ op: 'move', artboards: ['a'], after: 'c' }])
+    expect(undo).toEqual([{ op: 'move', artboards: ['a'], before: 'b' }])
+    expect(restored).toEqual(grid(previous))
+  })
+
+  it('brings back a row the move emptied, with its name and place', () => {
+    const previous: LayoutItem[] = [
+      { id: 'a' },
+      { id: 'x', row: 'Mobile', column: 2 },
+      { id: 'y', row: 'Last' },
+    ]
+    const { undo, restored } = back(previous, [{ op: 'move', artboards: ['x'], after: 'a' }])
+    expect(restored).toEqual(grid(previous))
+    expect(undo).toEqual([
+      { op: 'move', artboards: ['x'], row: 'Mobile', column: 2 },
+      { op: 'moveRow', row: 'Mobile', to: 2 },
+    ])
+  })
+
+  it('keeps an anchored column', () => {
+    const previous: LayoutItem[] = [{ id: 'a' }, { id: 'b' }, { id: 'c', row: 'Two', column: 2 }]
+    const { restored } = back(previous, [{ op: 'move', artboards: ['c'], before: 'a' }])
+    expect(restored).toEqual(grid(previous))
+  })
+
+  it('places every artboard again when no single move does', () => {
+    const previous: LayoutItem[] = [
+      { id: 'a', row: 'One' },
+      { id: 'b', row: 'One', column: 3 },
+      { id: 'c', row: 'Two', column: 2 },
+    ]
+    const { undo, restored } = back(previous, [
+      { op: 'move', artboards: ['a', 'c'], row: 'Three' },
+      { op: 'renameRow', row: 'One', name: 'First' },
+    ])
+    expect(restored).toEqual(grid(previous))
+    expect(undo?.at(-1)).toEqual({ op: 'renameRow', row: 2, name: 'Two' })
+  })
+
+  it('cannot bring back a row without a name', () => {
+    const previous: LayoutItem[] = [{ id: 'a' }, { id: 'b', row: 'Two' }]
+    expect(back(previous, [{ op: 'move', artboards: ['a'], row: 'Two' }]).undo).toBeUndefined()
+  })
+
+  it('answers no moves for the same layout', () => {
+    expect(restoreMoves(strip('a', 'b'), strip('a', 'b'))).toEqual([])
   })
 })

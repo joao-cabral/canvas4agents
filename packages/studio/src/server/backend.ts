@@ -17,6 +17,9 @@ import {
   type ActivityHub,
   type AgentEvent,
   type AgentStatus,
+  ARRANGE_OPS,
+  ArrangeError,
+  type ArrangeMove,
   artboardStyles,
   type DesignFindings,
   type Draft,
@@ -29,6 +32,7 @@ import {
   STUDIO_DOCUMENT_LIMIT,
   STUDIO_EXPORT_LIMIT,
   STUDIO_MESSAGE_LIMIT,
+  type StudioArrangeResult,
   type StudioArtboard,
   type StudioCapture,
   type StudioComponent,
@@ -151,6 +155,11 @@ export type StudioOps = {
   keepProposal: { args: { file: string; id: string }; result: StudioKeepResult }
   /** Undo of a keep. */
   restoreProposals: { args: { file: string; trash: string }; result: { restored: string[] } }
+  /** Moves artboards in the layout, as `canvas_arrange` does, at `baseVersion` only. */
+  arrange: {
+    args: { file: string; moves: readonly ArrangeMove[]; baseVersion: string }
+    result: StudioArrangeResult
+  }
   comments: { args: { file: string }; result: { comments: unknown[] } }
   saveComments: { args: { file: string; comments: readonly unknown[] }; result: undefined }
   /** The components on the project's components file, for the Insert panel. */
@@ -207,6 +216,7 @@ export const STUDIO_OPS = [
   'deleteArtboard',
   'keepProposal',
   'restoreProposals',
+  'arrange',
   'comments',
   'saveComments',
   'components',
@@ -235,6 +245,9 @@ export type StudioBackend = {
   run<K extends StudioOp>(op: K, args: StudioOpArgs<K>): Promise<StudioOpResult<K>>
   run(op: string, args: unknown): Promise<unknown>
 }
+
+/** Most moves one `arrange` takes (as `canvas_arrange`). */
+const ARRANGE_MOVES = 50
 
 /** How many exports the `exports` op lists. */
 const EXPORTS_LISTED = 30
@@ -505,6 +518,31 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       const restored = typeof args.trash === 'string' ? await file.restore(args.trash) : undefined
       if (!restored) throw notFound('nothing to restore')
       return { restored }
+    },
+
+    async arrange(args) {
+      const file = await fileOf(args.file)
+      if (typeof args.baseVersion !== 'string') throw badInput('baseVersion is required')
+      const moves = Array.isArray(args.moves) ? args.moves : []
+      if (!moves.length || moves.length > ARRANGE_MOVES) {
+        throw badInput(`moves must be 1 to ${ARRANGE_MOVES} moves`)
+      }
+      for (const move of moves) {
+        const op = (move as { op?: unknown } | null)?.op
+        if (!(ARRANGE_OPS as readonly unknown[]).includes(op)) throw badInput(`unknown op ${op}`)
+      }
+      let result: Awaited<ReturnType<CanvasFile['arrange']>>
+      try {
+        result = await file.arrange(moves, { baseVersion: args.baseVersion })
+      } catch (error) {
+        if (error instanceof ArrangeError) throw badInput(error.message)
+        throw error
+      }
+      return {
+        status: result.ok ? 'ok' : 'conflict',
+        version: result.version,
+        artboards: await file.state(),
+      }
     },
 
     async comments(args) {

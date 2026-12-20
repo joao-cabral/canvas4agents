@@ -1,5 +1,5 @@
 // What the user points the agent at from the canvas (an artboard, an element, a component, a
-// comment, a kept proposal), as a short note for the agent's chat: a title for the attachment and
+// comment, a kept proposal, an artboard moved by hand), as a short note for the agent's chat: a title for the attachment and
 // a text that names the artboard and says which tools to use with it.
 import { ELEMENT_HTML_LIMIT } from './element.js'
 
@@ -40,6 +40,11 @@ export type ContextItem =
       group: string
       /** Names of the proposals deleted with the choice. */
       removed?: readonly string[]
+    })
+  | (ContextPlace & {
+      type: 'move'
+      /** Where it is now, such as `row 2 "Mobile", column 1`. */
+      place?: string
     })
 
 /** The tool names the note mentions. Default: the `canvas_*` names. */
@@ -134,6 +139,15 @@ export function contextNote(
             ? `; the other ${removed.length === 1 ? 'proposal' : 'proposals'} (${removed.join(', ')}) ${removed.length === 1 ? 'was' : 'were'} deleted`
             : '') +
           `. Continue from this one: ${readIt}.`,
+      }
+    }
+    case 'move': {
+      const place = str(item.place, 200)
+      return {
+        title: `Moved ${name}`,
+        text:
+          `The user moved ${where} by hand${place ? `: it is now in ${place}` : ''}. ` +
+          `The layout changed: before arranging artboards, get the new layoutVersion with ${tools.describe} without an id.`,
       }
     }
     default:

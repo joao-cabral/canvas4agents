@@ -2,7 +2,7 @@
 // versions, comments, "Keep this", components and the agent's activity. The Studio server
 // (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
 // (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
-import type { ActivityState, DesignFinding } from 'canvas4agents/agent'
+import type { ActivityState, ArrangeMove, DesignFinding } from 'canvas4agents/agent'
 
 /** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
 export type StudioArtboard = {
@@ -91,6 +91,17 @@ export type StudioKeepResult = {
   trash: string
 }
 
+/**
+ * What {@link StudioApi.arrange} answers: the file's artboards after the moves (`ok`), or as they
+ * are when the layout changed since `baseVersion` (`conflict`: nothing moved). `version` is the
+ * layout's (`layoutVersion`).
+ */
+export type StudioArrangeResult = {
+  status: 'ok' | 'conflict'
+  version: string
+  artboards: StudioArtboard[]
+}
+
 /** A component marked on the project's components file, as `projectInsertables` takes it. */
 export type StudioComponent = {
   name: string
@@ -145,6 +156,18 @@ export interface StudioApi {
   keepProposal(file: string, id: string): Promise<StudioKeepResult>
   /** Undo of a keep: the ids put back. */
   restoreProposals(file: string, trash: string): Promise<{ restored: string[] }>
+
+  /**
+   * Moves artboards of a file in its layout (rows and columns), as the agent's `canvas_arrange`
+   * does: all the moves or none, only while the layout is at `baseVersion` (`layoutVersion` of
+   * its artboards). A move the layout cannot make rejects. Optional: without it the Studio's
+   * artboards are not dragged. Over HTTP: `POST /api/canvases/<file>/arrange`.
+   */
+  arrange?(
+    file: string,
+    moves: readonly ArrangeMove[],
+    baseVersion: string,
+  ): Promise<StudioArrangeResult>
 
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
@@ -232,7 +255,10 @@ export type StudioOutMessage =
   | { type: 'files'; project: string; file: string }
   | { type: 'typing'; on: boolean }
   | { type: 'activity' }
-  | { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice'; [key: string]: unknown }
+  | {
+      type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice' | 'move'
+      [key: string]: unknown
+    }
   /**
    * The comments the person left in this Studio since it opened that are still open and not
    * sent to the agent (newest last, at most 10), as `comment` notes: a host may keep them in the

@@ -454,6 +454,31 @@
 .c4a-artboard[data-selected] .c4a-artboard-actions {
   display: flex;
 }
+/* A name that drags its artboard (ArtboardCanvas `onArrange`). */
+.c4a-artboard-name[data-draggable] {
+  touch-action: none;
+}
+.c4a-artboard[data-moving] {
+  opacity: 0.35;
+}
+.c4a-arrange-ghost,
+.c4a-arrange-drop {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.c4a-arrange-ghost {
+  border: 0 dashed var(--c4a-accent);
+  opacity: 0.7;
+}
+.c4a-arrange-drop[data-kind="line"] {
+  background: var(--c4a-accent);
+  border-radius: 999px;
+}
+.c4a-arrange-drop[data-kind="box"] {
+  background: var(--c4a-accent-soft);
+}
 .c4a-artboard-page {
   position: relative;
   overflow: hidden;

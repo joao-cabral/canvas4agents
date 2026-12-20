@@ -114,8 +114,12 @@ mountStudio(element, {
 
 `StudioApp` is the same as a React component. A backend of your own implements `StudioApi`. An
 app that embeds the Studio passes `host` (`StudioHostAdapter`): it gets `selection`, `element`,
-`artboard`, `comment` and `choice` messages with a note for its agent, and can send `canvas` (show
-a project or file) and `submitted`.
+`artboard`, `comment`, `choice` and `move` (an artboard dragged to a new place, with `place`)
+messages with a note for its agent, and can send `canvas` (show a project or file) and
+`submitted`. With `StudioApi.arrange` (`POST /api/canvases/<file>/arrange`, the `arrange` op:
+`{ moves, baseVersion }` → `{ status, version, artboards }`, the backend of `canvas_arrange`),
+artboards are dragged by their name to arrange them; ⌘Z undoes the last move while no edit came
+after it.
 
 `lockProject` keeps the Studio on one project: `project`, else the address's `canvas` when it
 opens, else the first the state lists. It has no project switcher, ignores a `canvas` message for

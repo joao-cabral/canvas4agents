@@ -50,6 +50,25 @@ A host whose page is served from its own address and reaches these routes throug
 (a proxy that keeps `Origin`) passes that address in `allowedOrigins`. A host that serves the
 Studio page from this server, in a frame or a window, passes nothing.
 
+### Without HTTP
+
+`createStudioBackend({ workspace, … })` does what the routes do, with no request or response:
+one method per op (`state`, `createFile`, `saveArtboard`, `keepProposal`, `comments`,
+`saveExport`, `activity`, `stop`…, listed in `STUDIO_OPS`), each taking an object of arguments
+and resolving to the values of `StudioApi`, and `run(op, args)` to call one by name with
+arguments from anywhere (another transport, such as a tool). An op refuses with a `StudioError`
+whose `code` is `bad_input`, `forbidden`, `not_found`, `conflict` or `too_large` (the routes
+answer `400`, `403`, `404`, `409` and `413`, `STUDIO_ERROR_STATUS`). `createStudioHandler` is
+the HTTP layer over it: the host, origin and content-type rules above stay there.
+
+```ts
+import { createStudioBackend } from '@canvas4agents/studio/server'
+
+const backend = createStudioBackend({ workspace })
+const saved = await backend.run('saveArtboard', { file, id: 'home', html, baseVersion })
+// { status: 'ok', version } | { status: 'conflict', version, html } | { status: 'gone' }
+```
+
 ## App (browser)
 
 ```tsx

@@ -3,6 +3,29 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.16
+
+- **The Studio's server without HTTP**: `createStudioBackend({ workspace, … })` in
+  `@canvas4agents/studio/server` does what the routes did, with no request or response, so
+  another transport (such as an app tool of an MCP server) can serve the Studio too. One method
+  per op, each taking an object of arguments and resolving to the values of `StudioApi`:
+  `state`, `createFile`, `renameFile`, `deleteFile`, `openFile`, `readArtboard` (`null` when the
+  artboard is gone), `saveArtboard` (`ok`, `conflict` with the current HTML, or `gone`),
+  `createArtboard`, `renameArtboard`, `deleteArtboard`, `keepProposal`, `restoreProposals`,
+  `comments`, `saveComments`, `components`, `exports`, `saveExport`, `openExport`,
+  `revealExport`, `activity` (new: the agent's status, its drafts and the events after `since`,
+  what the activity stream sends first), `stop` and `message`. `run(op, args)` calls one by
+  name with arguments from anywhere (`STUDIO_OPS` lists the names; `StudioOps`, `StudioOp`,
+  `StudioOpArgs`, `StudioOpResult` type them). An op refuses with a `StudioError` whose `code`
+  is `bad_input`, `forbidden`, `not_found`, `conflict` or `too_large` and whose message is the
+  one the routes answered; the ops also check the sizes the routes limit (an artboard or the
+  comments up to `STUDIO_DOCUMENT_LIMIT`, an export up to `STUDIO_EXPORT_LIMIT`).
+- `createStudioHandler` is now the HTTP layer over it: the routes, the host and origin rules, the
+  content types and body limits stay there, and a `StudioError` answers `400`, `403`, `404`,
+  `409` or `413` (`STUDIO_ERROR_STATUS`). The routes answer as before.
+  `StudioHandlerOptions` is `StudioBackendOptions` plus the HTTP options.
+  `openerCommand` and `openOnThisMachine` are unchanged (moved to their own module).
+
 ## 0.3.0-alpha.15
 
 ### Security

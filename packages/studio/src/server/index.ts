@@ -9,13 +9,21 @@ import { createStudioHandler, type StudioHandlerOptions } from './handler.js'
 
 export { BLANK_ARTBOARD, BLANK_ARTBOARD_HEIGHT } from '../api.js'
 export {
-  createStudioHandler,
-  type OpenerCommand,
-  openerCommand,
-  openOnThisMachine,
-  STUDIO_APP_ROOT,
-  type StudioHandlerOptions,
-} from './handler.js'
+  createStudioBackend,
+  STUDIO_ERROR_STATUS,
+  STUDIO_OPS,
+  type StudioActivity,
+  type StudioBackend,
+  type StudioBackendOptions,
+  StudioError,
+  type StudioErrorCode,
+  type StudioOp,
+  type StudioOpArgs,
+  type StudioOpResult,
+  type StudioOps,
+} from './backend.js'
+export { createStudioHandler, STUDIO_APP_ROOT, type StudioHandlerOptions } from './handler.js'
+export { type OpenerCommand, openerCommand, openOnThisMachine } from './opener.js'
 
 export type StudioServerOptions = Omit<StudioHandlerOptions, 'origin'> & {
   /** Default 0: a free port. */

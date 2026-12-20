@@ -46,6 +46,78 @@ for (const tabs of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
   if (list[0]) select(list[0])
 }
 
+// Early access: the waitlist form posts JSON to the API and shows its state inline.
+const WAITLIST_API = 'https://api.canvas4agents.dev/waitlist'
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/
+
+for (const form of document.querySelectorAll<HTMLFormElement>('[data-waitlist]')) {
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null
+  const email = field('email')
+  const emailError = email && document.getElementById(email.getAttribute('aria-describedby') ?? '')
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+  const status = form.querySelector<HTMLElement>('.waitlist-status')
+  if (!email || !submit || !status) continue
+
+  const label = submit.textContent ?? ''
+  const set = (state: 'idle' | 'sending' | 'done' | 'error', message = '', button = label) => {
+    form.dataset.state = state
+    status.textContent = message
+    submit.textContent = button
+    submit.disabled = state === 'sending' || state === 'done'
+  }
+  const invalid = (message: string) => {
+    email.setAttribute('aria-invalid', 'true')
+    if (emailError) emailError.textContent = message
+    email.focus()
+  }
+  const valid = () => {
+    email.removeAttribute('aria-invalid')
+    if (emailError) emailError.textContent = ''
+  }
+  email.addEventListener('input', valid)
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (form.dataset.state === 'sending' || form.dataset.state === 'done') return
+    const address = email.value.trim()
+    if (!EMAIL.test(address)) {
+      set('idle')
+      invalid(address ? 'Check the e-mail address.' : 'Enter your e-mail address.')
+      return
+    }
+    const interests = [
+      ...form.querySelectorAll<HTMLInputElement>('input[name="interests"]:checked'),
+    ].map((box) => box.value)
+    valid()
+    set('sending', 'Sending…', 'Sending…')
+    try {
+      const response = await fetch(WAITLIST_API, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: address,
+          interests,
+          agent: field('agent')?.value ?? '',
+          note: field('note')?.value.trim() ?? '',
+          page: form.dataset.page ?? '',
+          website: field('website')?.value ?? '',
+        }),
+      })
+      const result = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (response.ok && result.ok) {
+        set('done', "You're on the list. We'll write when it opens.", 'Joined')
+      } else if (response.status === 400 && result.error === 'email') {
+        set('idle')
+        invalid('Check the e-mail address.')
+      } else {
+        set('error', 'Could not join the list. Try again.', 'Try again')
+      }
+    } catch {
+      set('error', 'Could not reach the server. Check your connection and try again.', 'Try again')
+    }
+  })
+}
+
 const root = document.getElementById('scene')
 const toggle = document.getElementById('scene-toggle')
 

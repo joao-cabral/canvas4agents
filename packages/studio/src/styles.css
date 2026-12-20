@@ -405,6 +405,54 @@
   padding-top: 5px;
   padding-bottom: 5px;
 }
+.c4a-studio-export-recent {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+}
+.c4a-studio-export-recent li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 6px;
+}
+.c4a-studio-export-recent li:hover {
+  background: var(--c4a-hover, rgba(127, 127, 127, 0.08));
+}
+.c4a-studio-export-recent .c4a-studio-design-item {
+  flex: 1;
+  min-width: 0;
+}
+.c4a-studio-export-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.c4a-studio-export-action {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--c4a-border, rgba(127, 127, 127, 0.25));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.c4a-studio-export-action:hover,
+.c4a-studio-export-action:focus-visible {
+  background: var(--c4a-hover, rgba(127, 127, 127, 0.12));
+  outline: none;
+}
+.c4a-popover.c4a-studio-export-menu {
+  width: 272px;
+  /* Room for the recent exports under the formats; it scrolls in a short window. */
+  max-height: min(calc(100vh - 72px), 780px);
+}
 .c4a-studio-design-item {
   display: flex;
   flex-direction: column;

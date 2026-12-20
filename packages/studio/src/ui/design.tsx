@@ -95,6 +95,7 @@ export function DesignFindingsButton({
                 <span className="c4a-studio-finding-rule">
                   {finding.severity} · {finding.rule}
                   {finding.nodeId && finding.approximate ? ' · near' : ''}
+                  {!finding.nodeId && finding.scope === 'artboard' ? ' · whole artboard' : ''}
                 </span>
               </button>
             </li>

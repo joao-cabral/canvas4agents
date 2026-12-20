@@ -3,6 +3,46 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.14
+
+- **Two copies of the server in desktop chat apps**: Claude Desktop starts a server twice (chat
+  and code sessions); the second exited on "Port 4747 is in use" and the chat could land on it.
+  With `--studio` and no `--port`, a taken port now falls back to a free one (the Studio asks
+  its server for the hub's port). `startLiveHub` rejects with `code: 'EADDRINUSE'`.
+- **One rule for a name taken**: an export never writes over a file; the new one gets `-2`, `-3`…
+  before the extension. `canvas_export` follows it (it used to replace) unless the new
+  `overwrite: true`, and its result gives the paths written. Shared helpers for hosts:
+  `numberedName`, `exportFileName`, `EXPORT_EXTENSIONS` (`canvas4agents/export`);
+  `writeProjectFile(…, { overwrite })` (now numbering by default), `uniqueExportPath` (creation
+  with `wx` and the next number on a clash), `saveExport`, `listExports`, `exportFileOf`
+  (`@canvas4agents/workspace`). `ToolProject.writeFile` takes `{ overwrite }`.
+- **Host downloads say where**: `StudioHostAdapter.download` may answer (or resolve to)
+  `{ name?, path?, label? }`; the status line shows the label, else "Exported <name> in
+  <folder>", and the Export menu lists it. `false` and nothing work as before.
+- **Recent exports in the Export menu** (top right): the project's latest 10, newest first, with
+  their format and time, from the export folder (canvas_export's files too) and what the page
+  saved, with Open and Reveal in folder through the new optional `openExport(item)` /
+  `revealExport(item)` of the host adapter, else the server's; an action nobody provides is
+  hidden.
+- **Studio server**: `GET /api/exports/<project>` (the list), `POST /api/exports/<project>?name=`
+  (saves a file there, numbered, up to `STUDIO_EXPORT_LIMIT`, 100 MB), and `POST …/open` /
+  `…/reveal` (`{ path }`, files of the export folder only) when `createStudioHandler` gets
+  `openExports` (`true`: `open` / `open -R` on macOS, `explorer` on Windows, `xdg-open` on the
+  folder elsewhere; `openOnThisMachine`). `StudioApi` gains the optional `exports`,
+  `saveExport`, `openExport`, `revealExport` (`httpStudioApi` implements them; an older server
+  lists none). Without a host `download`, the Studio saves an export in the project through
+  `saveExport` instead of downloading it (a browser download when the server cannot keep it),
+  so the files of the person and of the agent are in one place, listed and one click away.
+  `@canvas4agents/mcp --studio` turns `openExports` on.
+- **Findings placed by class**: a class the finding names (`.card-body`, `class="…"`, a quoted
+  name such as Impeccable's `<div> "card-body": …`, or a bare word of its snippet that is a class
+  of the page) picks the elements with it; the line, tag and quoted text tell them apart, and
+  `approximate` marks the ones left near. Page-level findings (line 0, such as
+  `kicker-above-heading` or `overused-font`) are placed over the whole page by quoted text,
+  class or a tag the page has once; when nothing names an element they get `scope: 'artboard'`,
+  read "whole artboard" in the tools' lines and the fix note, and the Studio's findings list
+  shows them as "whole artboard".
+
 ## 0.3.0-alpha.13
 
 - `@canvas4agents/mcp`: `--project` / `--studio` without a folder no longer fail in desktop chat

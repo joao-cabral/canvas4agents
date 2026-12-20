@@ -384,3 +384,13 @@ describe('activity over the live session', () => {
     expect(late[0]).toEqual({ type: 'status', status: { busy: true, canStop: false } })
   })
 })
+
+describe('port in use', () => {
+  it('rejects with code EADDRINUSE, so the CLI can fall back to a free port', async () => {
+    const first = await hub()
+    await expect(startLiveHub({ port: first.port, timeoutMs: 2000 })).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+      message: expect.stringContaining('is in use'),
+    })
+  })
+})

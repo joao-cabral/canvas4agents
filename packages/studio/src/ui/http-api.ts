@@ -8,6 +8,7 @@ import {
 import type {
   StudioApi,
   StudioArtboard,
+  StudioExport,
   StudioFile,
   StudioKeepResult,
   StudioProject,
@@ -44,7 +45,8 @@ const projectOf = (wire: WireProject): StudioProject => ({
 /**
  * {@link StudioApi} over the Studio server's routes: `/api/state`, and per project or file key
  * `/api/canvases/<key>/…` (files, open, components, keep, restore, comments, artboards, activity,
- * stop). Errors carry the server's `error` text.
+ * stop), and per project `/api/exports/<key>` (the list, a save, `/open`, `/reveal`). Errors
+ * carry the server's `error` text.
  */
 export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
   const base = (options.base ?? '').replace(/\/$/, '')
@@ -181,5 +183,43 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       const answer = await send<{ stopped?: number }>('POST', `${canvas(project)}/stop`)
       return answer?.stopped ?? 0
     },
+
+    async exports(project) {
+      // A server without the route (older) lists nothing.
+      const res = await request(exportsPath(project))
+      if (!res.ok) return { exports: [], open: false }
+      const answer = (await res.json().catch(() => ({}))) as {
+        exports?: StudioExport[]
+        open?: boolean
+      }
+      return {
+        exports: Array.isArray(answer.exports) ? answer.exports : [],
+        open: answer.open === true,
+      }
+    },
+    async saveExport(project, name, blob) {
+      const res = await request(`${exportsPath(project)}?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        body: blob,
+      })
+      const answer = (await res.json().catch(() => ({}))) as Partial<StudioExport> & {
+        error?: string
+      }
+      if (!res.ok || typeof answer.path !== 'string') {
+        throw new Error(answer.error ?? `save ${name}: ${res.status}`)
+      }
+      const saved = answer.path.slice(answer.path.lastIndexOf('/') + 1)
+      return {
+        name: answer.name ?? saved,
+        path: answer.path,
+        format: answer.format ?? saved.slice(saved.lastIndexOf('.') + 1),
+        time: answer.time ?? Date.now(),
+        ...(answer.size !== undefined ? { size: answer.size } : {}),
+      }
+    },
+    openExport: (project, path) => send<void>('POST', `${exportsPath(project)}/open`, { path }),
+    revealExport: (project, path) => send<void>('POST', `${exportsPath(project)}/reveal`, { path }),
   }
 }
+
+const exportsPath = (project: string) => `/api/exports/${encodeURIComponent(project)}`

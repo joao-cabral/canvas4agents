@@ -76,8 +76,8 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
     typeof writes === 'function'
       ? writes
       : writes
-        ? (relative: string, data: Uint8Array) =>
-            writeProjectFile(project.directory, relative, data)
+        ? (relative: string, data: Uint8Array, write?: { overwrite?: boolean }) =>
+            writeProjectFile(project.directory, relative, data, write)
         : undefined
   return {
     key: project.key,

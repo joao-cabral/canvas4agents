@@ -163,6 +163,52 @@ function quotesOf(finding: DesignFinding): string[] {
 
 const squeeze = (text: string) => text.replace(/\s+/g, '')
 
+const CLASS_NAME = /^-?[_a-zA-Z][\w-]*$/
+
+const classList = (element: Element) =>
+  (element.attribs.class ?? '').split(/\s+/).filter((name) => name.length > 0)
+
+/**
+ * The class names a finding cites, among the page's: `.name`, `class="a b"` and a quoted name
+ * (`"card-body"`, as Impeccable's detector names a box without text), in that order; `bare`, the
+ * other words of its snippet that are classes of the page, to try only when nothing else placed it.
+ */
+function classesOf(finding: DesignFinding, known: ReadonlySet<string>) {
+  const text = `${finding.snippet ?? ''} ${finding.message}`
+  const cited: string[] = []
+  const add = (name: string | undefined) => {
+    if (name && known.has(name) && !cited.includes(name)) cited.push(name)
+  }
+  // A dot after a space or punctuation, not in a number (`3.5:1`).
+  for (const match of text.matchAll(/(?<![\w.-])\.(-?[_a-zA-Z][\w-]*)/g)) add(match[1])
+  for (const match of text.matchAll(/class(?:Name)?=["']([^"']*)["']/g)) {
+    for (const name of (match[1] ?? '').split(/\s+/)) add(name)
+  }
+  for (const match of text.matchAll(/"([^"]+)"|“([^”]+)”|'([^']+)'/g)) {
+    const quoted = (match[1] ?? match[2] ?? match[3] ?? '').trim()
+    if (CLASS_NAME.test(quoted)) add(quoted)
+  }
+  const bare: string[] = []
+  for (const word of (finding.snippet ?? '').split(/[^\w-]+/)) {
+    if (word.length >= 3 && known.has(word) && !cited.includes(word) && !bare.includes(word)) {
+      bare.push(word)
+    }
+  }
+  return { cited, bare }
+}
+
+/** The elements with one of the classes, told apart by the text the finding quotes when it can. */
+function byClass(elements: readonly Placed[], names: readonly string[], quotes: string[]) {
+  const found = elements.filter((entry) =>
+    classList(entry.element).some((name) => names.includes(name)),
+  )
+  if (found.length < 2) return found
+  const quoted = found.filter((entry) =>
+    quotes.some((quote) => squeeze(textOf(entry.element)).includes(quote)),
+  )
+  return quoted.length ? quoted : found
+}
+
 /** The elements whose own text (else, innermost, whose text) holds a quote. */
 function byText(elements: readonly Placed[], quote: string): Placed[] {
   const own = elements.filter((entry) =>
@@ -209,12 +255,16 @@ function pick(
  * Fills `nodeId` of the findings that give a `selector`, a `snippet`, quoted text, a `tag` or a
  * `line` (and `column`) instead, from the HTML that was checked, so an editor can select the
  * element. In order: the selector; the snippet found in the source near the line and column; the
- * element at the column; the element whose text the snippet or message quotes; the element of
- * the tag the finding names (`tag`, a `<tag>` in its text, or one its rule implies) on the line;
- * the line's element. Marks it `approximate` when several remain and nothing told them apart, and
- * leaves it unset when only the body would hold them all. A line past the end of the HTML is not
- * used. Also makes each message plain ({@link plainMessage}). Findings it cannot place keep their
- * other fields.
+ * element at the column; the elements with a class it cites (`.name`, `class="…"`, a quoted
+ * name); the element whose text the snippet or message quotes; the elements with a class named
+ * by a bare word of the snippet; the element of the tag the finding names (`tag`, a `<tag>` in its
+ * text, or one its rule implies) on the line; the line's element. Several candidates are told
+ * apart by quoted text, tag and line; `approximate` when several remain. Without a line (line 0:
+ * the detector's page-level findings) the same is tried over the whole page, and a `tag` alone
+ * places it when the page has one such element. It stays unset when only the body would hold
+ * them all. A finding with no line or selector that nothing places gets `scope: 'artboard'`. A
+ * line past the end of the HTML is not used. Also makes each message plain
+ * ({@link plainMessage}). Findings it cannot place keep their other fields.
  */
 export function locateFindings(html: string, findings: readonly DesignFinding[]): DesignFinding[] {
   const plain = findings.map(withPlainMessage)
@@ -222,6 +272,7 @@ export function locateFindings(html: string, findings: readonly DesignFinding[])
   const doc = parseSource(html)
   let elements: Placed[] | undefined
   let starts: number[] | undefined
+  let known: Set<string> | undefined
   return plain.map((finding) => {
     if (finding.nodeId) return finding
     elements ??= placedElements(doc)
@@ -253,11 +304,20 @@ export function locateFindings(html: string, findings: readonly DesignFinding[])
       const around = innermost(elements, at)
       if (around) location = { path: around.path }
     }
+    const quotes = location ? [] : quotesOf(finding)
+    known ??= new Set(elements.flatMap((entry) => classList(entry.element)))
+    const classes = location ? undefined : classesOf(finding, known)
+    if (!location && classes?.cited.length) {
+      location = pick(byClass(elements, classes.cited, quotes), tags, line)
+    }
     if (!location) {
-      for (const quote of quotesOf(finding)) {
+      for (const quote of quotes) {
         location = pick(byText(elements, quote), tags, line)
         if (location) break
       }
+    }
+    if (!location && classes?.bare.length) {
+      location = pick(byClass(elements, classes.bare, quotes), tags, line)
     }
     if (!location && line && tags) {
       const tagged = elements.filter(
@@ -267,8 +327,16 @@ export function locateFindings(html: string, findings: readonly DesignFinding[])
       if (tagged.length === 1 && tagged[0]) location = { path: tagged[0].path }
       else if (tagged.length > 1) location = onLine(doc, tagged, line.from, line.to)
     }
+    if (!location && !line && finding.tag?.trim()) {
+      // A page-level finding that names its tag: placed only when the page has one such element.
+      const tagged = elements.filter((entry) => tags?.has(entry.element.name))
+      if (tagged.length === 1 && tagged[0]) location = { path: tagged[0].path }
+    }
     if (!location && line) location = onLine(doc, elements, line.from, line.to)
-    if (!location) return finding
+    if (!location) {
+      // About the whole page (line 0, as the detector gives a font or the outline): said so.
+      return finding.selector || line ? finding : { ...finding, scope: 'artboard' as const }
+    }
     return {
       ...finding,
       nodeId: location.path,

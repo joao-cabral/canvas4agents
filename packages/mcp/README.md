@@ -58,7 +58,10 @@ and a path outside it is refused): `format` `png` (`scale` 1 or 2, default 2; `t
 `nodeId`), `svg`, `pdf` (one file with a page per artboard, or one each with `combine: false`) or
 `html`; `id` (and `nodeId` for one element), `artboards`, or every artboard of the file. HTML is
 read from the files; PNG, SVG and PDF are drawn by the open editor (the Studio), so they need it
-connected, like `canvas_capture`. Files of the same name are replaced.
+connected, like `canvas_capture`. A file of the same name is kept: the new one gets `-2`, `-3`…
+before the extension (`overwrite: true` replaces it), and the result gives the paths written.
+With `--studio`, the Studio's Export menu saves into the same folder, lists the recent exports
+there, and opens one or shows it in Finder, Explorer or the file manager.
 
 ## Design skill
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Workspace } from '@canvas4agents/workspace'
@@ -228,5 +228,91 @@ describe('Studio server', () => {
       body: JSON.stringify({ type: 'choice', name: 'A' }),
     })
     expect(messages).toEqual([{ type: 'choice', name: 'A' }])
+  })
+
+  it('saves exports in the project without replacing one, lists them, opens and reveals them', async () => {
+    const { project } = await shown()
+    const route = `/api/exports/${project.key}`
+    const save = (name: string, body: string, origin?: string) =>
+      fetch(new URL(`${route}?name=${encodeURIComponent(name)}`, studio.url), {
+        method: 'POST',
+        body,
+        ...(origin ? { headers: { origin } } : {}),
+      })
+    const first = await save('home@2x.png', 'one')
+    expect(first.status).toBe(201)
+    expect(await first.json()).toMatchObject({
+      name: 'home@2x.png',
+      path: '.canvas4agents/exports/home@2x.png',
+      format: 'png',
+      size: 3,
+    })
+    expect(await (await save('home@2x.png', 'two')).json()).toMatchObject({
+      path: '.canvas4agents/exports/home@2x-2.png',
+    })
+    expect((await save('../x.png', 'x')).status).toBe(400)
+    expect((await save('run.sh', 'x')).status).toBe(400)
+    expect((await save('a.png', 'x', 'https://example.com')).status).toBe(403)
+    expect((await call(`/api/exports/000000000000`)).status).toBe(404)
+
+    const listed = (await (await call(route)).json()) as {
+      exports: { name: string; path: string }[]
+      open: boolean
+    }
+    expect(listed.open).toBe(false)
+    expect(listed.exports.map((item) => item.name).sort()).toEqual(['home@2x-2.png', 'home@2x.png'])
+
+    // Opening is off unless the server is told it runs on the person's machine.
+    const open = (how: 'open' | 'reveal', where: unknown) =>
+      call(`${route}/${how}`, { method: 'POST', body: JSON.stringify({ path: where }) })
+    expect((await open('open', '.canvas4agents/exports/home@2x.png')).status).toBe(404)
+    const opened: [string, string][] = []
+    studio.setOptions({
+      workspace,
+      appRoot: app,
+      openExports: (file, how) => {
+        opened.push([path.basename(file), how])
+      },
+    })
+    expect(((await (await call(route)).json()) as { open: boolean }).open).toBe(true)
+    expect((await open('open', '.canvas4agents/exports/home@2x.png')).status).toBe(204)
+    expect((await open('reveal', '.canvas4agents/exports/home@2x-2.png')).status).toBe(204)
+    for (const outside of [
+      '.canvas4agents/exports/../../site/x.png',
+      '.canvas4agents/exports/missing.png',
+      `${dir}/app/index.html`,
+      '.canvas4agents/files/main/home.html',
+    ]) {
+      expect((await open('open', outside)).status).toBe(404)
+    }
+    expect(opened).toEqual([
+      ['home@2x.png', 'open'],
+      ['home@2x-2.png', 'reveal'],
+    ])
+
+    // `true`: the system's opener, found on PATH (a fake one here, so no window opens).
+    const bin = path.join(dir, 'bin')
+    const log = path.join(dir, 'opened.log')
+    await mkdir(bin)
+    for (const name of ['open', 'xdg-open']) {
+      await writeFile(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${log}"\n`, { mode: 0o755 })
+    }
+    const before = process.env.PATH
+    process.env.PATH = `${bin}${path.delimiter}${before}`
+    try {
+      studio.setOptions({ workspace, appRoot: app, openExports: true })
+      expect((await open('reveal', '.canvas4agents/exports/home@2x.png')).status).toBe(204)
+      let written = ''
+      for (let tries = 0; tries < 50 && !written; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        written = await readFile(log, 'utf8').catch(() => '')
+      }
+      expect(written).toContain(
+        process.platform === 'darwin' ? '-R ' : `${path.sep}.canvas4agents${path.sep}exports`,
+      )
+      expect(written).toContain('exports')
+    } finally {
+      process.env.PATH = before
+    }
   })
 })

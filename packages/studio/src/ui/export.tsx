@@ -1,6 +1,8 @@
 // The Export menu: a format (PNG 1x or 2x, SVG, PDF, HTML) and what to export (this artboard, the
 // selected element, every artboard of the file). The format picked last is remembered. In the
 // artboard header and the selection bubble the place is fixed, so the menu lists the formats.
+// The top right menu also lists the project's recent exports, with Open and Reveal when the host
+// or the server can.
 import type { ExportFormat } from 'canvas4agents/export'
 import {
   MenuItem,
@@ -11,6 +13,7 @@ import {
   usePopover,
 } from 'canvas4agents/react'
 import { type ReactNode, useState } from 'react'
+import type { StudioExport, StudioExportItem } from '../api.js'
 
 export type ExportChoice = 'png@1' | 'png@2' | 'svg' | 'pdf' | 'html'
 export type ExportScope = 'artboard' | 'element' | 'all'
@@ -79,11 +82,15 @@ export function ExportMenuItems({
   scopes,
   busy,
   onExport,
+  recent,
 }: {
   scopes: ExportScopes
   busy?: boolean
   onExport: (request: ExportRequest) => void
+  /** The project's recent exports, listed under the places. */
+  recent?: ExportList | undefined
 }) {
+  const list = recent ? <RecentExports actions={recent.actions} items={recent.items} /> : null
   const [choice, setChoice] = useState(savedChoice)
   const [transparent, setTransparent] = useState(false)
   const pick = (next: ExportChoice) => {
@@ -126,6 +133,7 @@ export function ExportMenuItems({
             />
           </MenuItem>
         ) : null}
+        {list}
       </>
     )
   }
@@ -158,8 +166,14 @@ export function ExportMenuItems({
           {SCOPE_LABELS[scope](scopes)}
         </MenuItem>
       ))}
+      {list}
     </>
   )
+}
+
+export type ExportList = {
+  items: readonly StudioExportItem[]
+  actions: (item: StudioExportItem) => ExportItemActions
 }
 
 function ExportItemText({ label, hint }: { label: string; hint: string }) {
@@ -178,10 +192,13 @@ export function ExportMenu({
   onExport,
   menu: given,
   trigger,
+  recent,
 }: {
   scopes: ExportScopes
   busy?: boolean
   onExport: (request: ExportRequest) => void
+  /** Recent exports to list; an action closes the menu. */
+  recent?: ExportList | undefined
   menu?: ReturnType<typeof usePopover>
   /** The button's look: the top right pill, an artboard header action or the selection bubble. */
   trigger: 'pill' | 'action' | 'bubble'
@@ -259,6 +276,21 @@ export function ExportMenu({
             menu.setOpen(false)
             onExport(request)
           }}
+          recent={
+            recent && {
+              items: recent.items,
+              actions: (item) => {
+                const { open, reveal } = recent.actions(item)
+                const closing = (action: (() => void) | undefined) =>
+                  action &&
+                  (() => {
+                    menu.setOpen(false)
+                    action()
+                  })
+                return { open: closing(open), reveal: closing(reveal) }
+              },
+            }
+          }
           scopes={scopes}
         />
       </Popover>
@@ -266,13 +298,131 @@ export function ExportMenu({
   )
 }
 
-/** Saves a file: through the host when it takes downloads, else as a browser download. */
-export async function saveFile(
+/** What the menu may do with a recent export; an action left out is not shown. */
+export type ExportItemActions = { open?: () => void; reveal?: () => void }
+
+/** How long ago, shortly: "just now", "5 min ago", "3 h ago", else the date. */
+export function exportTime(time: number, now = Date.now()): string {
+  const minutes = Math.floor((now - time) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+/** The Export menu's recent exports of the project, newest first, each with Open and Reveal. */
+export function RecentExports({
+  items,
+  actions,
+}: {
+  items: readonly StudioExportItem[]
+  actions: (item: StudioExportItem) => ExportItemActions
+}) {
+  if (!items.length) return null
+  return (
+    <>
+      <MenuSeparator />
+      <MenuLabel>Recent exports</MenuLabel>
+      <ul className="c4a-studio-export-recent">
+        {items.map((item) => {
+          const { open, reveal } = actions(item)
+          return (
+            <li key={item.path ?? `${item.name}@${item.time}`}>
+              <span className="c4a-studio-design-item">
+                <span className="c4a-studio-export-name" title={item.path ?? item.name}>
+                  {item.name}
+                </span>
+                <span className="c4a-studio-design-hint">
+                  {item.format.toUpperCase()} · {exportTime(item.time)}
+                  {item.label ? ` · ${item.label}` : ''}
+                </span>
+              </span>
+              {open ? (
+                <button
+                  aria-label={`Open ${item.name}`}
+                  className="c4a-studio-export-action"
+                  onClick={open}
+                  role="menuitem"
+                  tabIndex={-1}
+                  title="Open"
+                  type="button"
+                >
+                  Open
+                </button>
+              ) : null}
+              {reveal ? (
+                <button
+                  aria-label={`Reveal ${item.name} in its folder`}
+                  className="c4a-studio-export-action"
+                  onClick={reveal}
+                  role="menuitem"
+                  tabIndex={-1}
+                  title="Reveal in folder"
+                  type="button"
+                >
+                  Reveal
+                </button>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+const extensionOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
+
+/**
+ * Saves an exported file. A host's `download` first: `false` lets the browser download it, an
+ * object says where it went (`{ name?, path?, label? }`), anything else means saved. Without
+ * one, `save` (the project's export folder, through the server) and, when that fails or is
+ * missing, a browser download. Returns where it went, or `undefined` for a browser download.
+ */
+export async function saveExported(
   name: string,
   blob: Blob,
-  hostDownload?: (name: string, blob: Blob) => unknown,
-): Promise<void> {
-  if (hostDownload && (await hostDownload(name, blob)) !== false) return
+  ways: {
+    download?: ((name: string, blob: Blob) => unknown) | undefined
+    save?: ((name: string, blob: Blob) => Promise<StudioExport>) | undefined
+  },
+): Promise<StudioExport | undefined> {
+  if (ways.download) {
+    const answer = await ways.download(name, blob)
+    if (answer !== false) {
+      const where = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
+      const saved = text(where.name) ?? name
+      const path = text(where.path)
+      const label = text(where.label)
+      return {
+        name: saved,
+        format: extensionOf(saved),
+        time: Date.now(),
+        ...(path ? { path } : {}),
+        ...(label ? { label } : {}),
+      }
+    }
+  } else if (ways.save) {
+    try {
+      return await ways.save(name, blob)
+    } catch {
+      // The server could not keep it (an older one, too large): the browser downloads it.
+    }
+  }
+  browserDownload(name, blob)
+  return undefined
+}
+
+/** The status line after an export: the host's label, else the name and its folder. */
+export function exportedStatus(name: string, saved: StudioExport | undefined): string {
+  if (saved?.label) return saved.label
+  const at = saved?.path?.lastIndexOf('/') ?? -1
+  const folder = saved?.path && at > 0 ? saved.path.slice(0, at) : undefined
+  return `Exported ${saved?.name ?? name}${folder ? ` in ${folder}` : ''}`
+}
+
+function browserDownload(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

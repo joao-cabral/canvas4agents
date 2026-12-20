@@ -261,8 +261,10 @@ adds `canvas_design_context`, and `designCheck(written)` runs a design linter of
 the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
 `rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`, with a
 `column`, a `snippet` and a `tag` when the linter has them). The tools place each finding on its
-element (by the snippet in the source, the text it quotes, its tag; `approximate` when several
-remain and nothing told them apart), make its message plain, list them in the create and apply
+element (by the snippet in the source, a class it names — `.card-body`, `class="…"`, a quoted or
+bare class of the page —, the text it quotes, its tag; `approximate` when several remain and
+nothing told them apart; a finding with no line that nothing places gets `scope: 'artboard'`
+and reads "whole artboard"), make its message plain, list them in the create and apply
 results grouped by rule (at most 8 rules per artboard; never failing the call) and keep every
 finding, up to 100 per artboard, in a `DesignFindings` store; give the same store to the Studio
 (`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text form, still
@@ -435,6 +437,14 @@ a poster become grey boxes; pages are cut at 20,000 px tall; PNG is at most 16,3
 scale shrinks to fit). The agent's PNG, SVG and PDF are drawn by the open editor (it must be
 connected, as for `canvas_capture`); its HTML exports need no editor. An editor answers the live
 protocol's optional `export` request when it says `capabilities.export` (`useAgentSession` does).
+
+Files are never written over another: a name taken in the folder gets `-2`, `-3`… before the
+extension (`home@2x-2.png`), for `canvas_export` (unless `overwrite: true`), the Studio and a
+host that uses the same helpers: `numberedName` and `exportFileName` in `canvas4agents/export`,
+and in `@canvas4agents/workspace` `writeProjectFile(directory, path, data, { overwrite })`,
+`saveExport(directory, name, data)` (into `.canvas4agents/exports/`), `uniqueExportPath(folder,
+name)` (the new file opened with `wx`, the next number on a clash, so two writers never share
+one), `listExports(directory)` and `exportFileOf(directory, path)`.
 
 ## Example
 

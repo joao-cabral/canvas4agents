@@ -61,9 +61,24 @@ element optionally on a transparent background), SVG, PDF or HTML. Several artbo
 ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
 (see its limits in the main README).
 
-Files download through the browser (`<a download>`). A host whose frame cannot download (an
-iframe sandbox without `allow-downloads`, a desktop shell) implements `download(name, blob)` on
-its `StudioHostAdapter` and saves the file its own way; returning `false` lets the browser
-download it.
+Where the file goes, in order:
+
+- A host's `download(name, blob)` on its `StudioHostAdapter` (a frame that cannot download: an
+  iframe sandbox without `allow-downloads`, a desktop shell) saves it its own way. It may answer,
+  or resolve to, `{ name?, path?, label? }`: the status line says the label, else "Exported
+  <name> in <folder>", and the Export menu lists it. `false` lets the browser download it; nothing
+  means saved, as before.
+- Without one, a backend with `saveExport` (the Studio server's `POST /api/exports/<project>?name=`)
+  keeps it in the project's export folder, `.canvas4agents/exports/`, where `canvas_export`
+  writes too. A name taken gets `-2`, `-3`… (`saveExport` and `writeProjectFile` in
+  `@canvas4agents/workspace`, `numberedName` and `exportFileName` in `canvas4agents/export`).
+- Else the browser downloads it (`<a download>`), as on a page with `memoryStudioApi`.
+
+The top right menu lists the project's recent exports (newest first, up to 10: the folder,
+`GET /api/exports/<project>`, and what this page saved), with Open and Reveal in folder. They
+come from the host's `openExport(item)` / `revealExport(item)`, else from the server when
+`createStudioHandler` gets `openExports: true` (the system's `open` / `open -R`, `explorer`,
+`xdg-open`; only files of the export folder), as `@canvas4agents/mcp --studio` does. An action
+nobody provides is not shown.
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

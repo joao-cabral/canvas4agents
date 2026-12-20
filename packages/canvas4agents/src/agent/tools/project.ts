@@ -83,10 +83,11 @@ export interface ToolProject {
   /**
    * Writes an exported file under the project folder: `path` is relative to it, with `/` between
    * folders, already checked by the tools (no `..`, not absolute); the project checks again that
-   * it stays inside (links included). Returns the path to show the agent. Without it, no
-   * canvas_export.
+   * it stays inside (links included). A file of that name is kept, and the new one gets `-2`,
+   * `-3`… before the extension (`writeProjectFile` in `@canvas4agents/workspace`), unless
+   * `overwrite`. Returns the path written, to show the agent. Without it, no canvas_export.
    */
-  writeFile?(path: string, data: Uint8Array): Promise<string>
+  writeFile?(path: string, data: Uint8Array, options?: { overwrite?: boolean }): Promise<string>
 }
 
 /**

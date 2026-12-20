@@ -10,6 +10,7 @@ import { createStudioHandler, type StudioHandlerOptions } from './handler.js'
 export { BLANK_ARTBOARD, BLANK_ARTBOARD_HEIGHT } from '../api.js'
 export {
   createStudioHandler,
+  openOnThisMachine,
   STUDIO_APP_ROOT,
   type StudioHandlerOptions,
 } from './handler.js'

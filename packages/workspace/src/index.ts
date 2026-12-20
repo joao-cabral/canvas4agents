@@ -25,7 +25,15 @@ export {
   validWidth,
 } from './canvas-file.js'
 export { findDesignContext } from './design-context.js'
-export { writeProjectFile } from './export-file.js'
+export {
+  type ExportEntry,
+  exportFileOf,
+  listExports,
+  saveExport,
+  uniqueExportPath,
+  type WriteProjectFileOptions,
+  writeProjectFile,
+} from './export-file.js'
 export {
   COMPONENTS_FILE,
   DEFAULT_FOLDER,

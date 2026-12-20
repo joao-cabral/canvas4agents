@@ -116,11 +116,21 @@ async function main() {
   let hooks: CanvasMcpOptions['hooks']
   if (values.live) {
     const port = values.port ? Number(values.port) : DEFAULT_LIVE_PORT
-    live = await startLiveHub({
-      port,
+    const hubOptions = {
       ...(values['allow-origin'] ? { allowedOrigins: values['allow-origin'] } : {}),
       log,
-    })
+    }
+    try {
+      live = await startLiveHub({ port, ...hubOptions })
+    } catch (error) {
+      // The Studio asks its server for the hub's port, so with --studio and no --port any free port
+      // works. Desktop chat apps start two copies of a server (chat and code sessions).
+      if (!values.studio || values.port || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+        throw error
+      }
+      live = await startLiveHub({ port: 0, ...hubOptions })
+      log(`Port ${port} is in use (another canvas4agents-mcp?): using ${live.port}`)
+    }
     log(`Live: waiting for the editor on ws://localhost:${live.port}`)
   }
   if (values.project) {
@@ -140,6 +150,8 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
+        // The server runs on the person's machine: the Export menu's Open and Reveal work here.
+        openExports: true,
       })
       log(`Studio: ${studioUrl(studio.url, opened.key)}`)
       const urlOf = (file?: string) => studioUrl(studio.url, opened.key, file)
@@ -172,7 +184,7 @@ async function main() {
         }
         return made
       },
-      writeFile: (path, data) => writeProjectFile(directory, path, data),
+      writeFile: (path, data, options) => writeProjectFile(directory, path, data, options),
     })
     log(`Serving the HTML files in ${directory}`)
   }

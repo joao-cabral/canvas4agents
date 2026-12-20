@@ -137,6 +137,66 @@ describe('live hub with several projects', () => {
   })
 })
 
+describe('live hub exports', () => {
+  // Export is optional in the protocol: only an editor that says it can export gets one, with
+  // the options the agent asked for.
+  it('sends exports only to an editor that exports, with the options', async () => {
+    const live = await hub()
+    tab(live, [doc('home', 'Old', 'main')], 'main', 'p1')
+    await waitFor(() => live.editors === 1)
+    expect(live.forProject('p1').capabilities.export).toBe(false)
+    await expect(
+      live.forProject('p1').exportArtboard('main:home', { format: 'png' }),
+    ).rejects.toThrow('No document "main:home" in an editor that can export')
+
+    const asked: unknown[] = []
+    const session = connectLiveSession({
+      url: `ws://127.0.0.1:${live.port}`,
+      reconnectMs: 50,
+      WebSocket: WebSocket as unknown as new (url: string) => WebSocketLike,
+      source: {
+        shown: () => 'main',
+        project: () => 'p2',
+        documents: () => [doc('home', 'New', 'main')],
+        write: async () => ({ ok: false }),
+        export: async (id, options) => {
+          asked.push({ id, ...options })
+          return {
+            data: 'aGk=',
+            mimeType: 'image/png',
+            width: 2,
+            height: 1,
+            pageWidth: 1,
+            pageHeight: 1,
+          }
+        },
+      },
+    })
+    cleanups.push(() => session.close())
+    await waitFor(() => live.editors === 2)
+    const p2 = live.forProject('p2')
+    expect(p2.capabilities.export).toBe(true)
+    const exported = await p2.exportArtboard('main:home', {
+      format: 'png',
+      scale: 1,
+      nodeId: '0.1',
+      transparent: true,
+    })
+    expect(exported).toMatchObject({ data: 'aGk=', width: 2 })
+    expect(asked).toEqual([
+      {
+        id: 'home',
+        format: 'png',
+        scale: 1,
+        nodeId: '0.1',
+        transparent: true,
+        collection: 'main',
+        project: 'p2',
+      },
+    ])
+  })
+})
+
 describe('live hub with several editors', () => {
   it('keeps every tab, sends requests to the one used last and keeps the others alike', async () => {
     const live = await hub()

@@ -1,3 +1,12 @@
+import {
+  EXPORT_FORMATS,
+  type ExportFormat,
+  exportBaseName,
+  exportFolder,
+  uniqueNames,
+} from '../../export/files.js'
+import { elementDocument } from '../../export/html.js'
+import { createPdf } from '../../export/pdf.js'
 import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
 import { type AgentEventInput, callLabel, createLabel, editLabel } from '../activity.js'
 import { qualifyId, splitId } from '../collections.js'
@@ -17,7 +26,7 @@ import {
   locateFindings,
 } from '../design-findings.js'
 import { apply, read } from '../document.js'
-import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
+import { fromBase64, type LiveCapture, type LiveComment, type LiveRect } from '../live.js'
 import { applyOperations, type Operation } from '../operations.js'
 import type { DocumentStore } from '../store.js'
 import {
@@ -129,6 +138,7 @@ const TITLES: Record<CanvasToolName, string> = {
   canvas_describe: 'Describe an artboard',
   canvas_apply: 'Change an artboard',
   canvas_capture: 'Capture an artboard',
+  canvas_export: 'Export artboards as files',
   canvas_comments: 'List comments',
   canvas_reply_comment: 'Reply to a comment',
   canvas_components: 'List the project components',
@@ -157,12 +167,15 @@ export function parseCreateInput(input: unknown): {
     }
     if (typeof html !== 'string' || !html.trim())
       throw new Error(`Artboard ${index + 1} has no html.`)
-    const valid =
-      typeof width === 'number' && Number.isInteger(width) && width >= 240 && width <= 3840
+    if (width !== undefined && width !== null && !wholeIn(width, 240, 3840)) {
+      throw new Error(
+        `Artboard ${index + 1} has the width ${JSON.stringify(width)}: pass a whole number of px from 240 to 3840 (such as 390 for a phone, 480 for a component), or none for 1280.`,
+      )
+    }
     return {
       name: typeof name === 'string' && name.trim() ? name.trim() : `Artboard ${index + 1}`,
       html,
-      ...(valid ? { width } : {}),
+      ...(typeof width === 'number' ? { width } : {}),
     }
   })
   const name = typeof group === 'string' && group.trim() ? group.trim() : undefined
@@ -172,6 +185,101 @@ export function parseCreateInput(input: unknown): {
     ...(fileName ? { file: fileName } : {}),
     ...(name ? { group: name } : {}),
     artboards: parsed,
+  }
+}
+
+const wholeIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+
+/** Validates the capture input beyond its schema, as canvas_create does its widths. */
+export function parseCaptureInput(input: unknown): { rect?: LiveRect; width?: number } {
+  const { rect, width } = (input ?? {}) as { rect?: unknown; width?: unknown }
+  if (width !== undefined && width !== null && !wholeIn(width, 64, 1024)) {
+    throw new Error(
+      `The image width ${JSON.stringify(width)} is not a whole number of px from 64 to 1024; pass one, or none for 1024.`,
+    )
+  }
+  if (rect === undefined || rect === null) return typeof width === 'number' ? { width } : {}
+  const { x, y, width: w, height: h } = rect as Record<string, unknown>
+  const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+  if (
+    typeof rect !== 'object' ||
+    !number(x) ||
+    !number(y) ||
+    !number(w) ||
+    !number(h) ||
+    (x as number) < 0 ||
+    (y as number) < 0 ||
+    (w as number) <= 0 ||
+    (h as number) <= 0
+  ) {
+    throw new Error(
+      `The rect ${JSON.stringify(rect)} is not a part of the page: pass x and y from 0 and a width and height over 0, in page px from the top-left.`,
+    )
+  }
+  return {
+    rect: { x, y, width: w, height: h } as LiveRect,
+    ...(typeof width === 'number' ? { width } : {}),
+  }
+}
+
+/** canvas_export's input, checked. */
+export type ExportInput = {
+  format: ExportFormat
+  /** One artboard, or several, or (neither) every artboard of `file`. */
+  id?: string
+  artboards?: string[]
+  file?: string
+  nodeId?: string
+  scale: 1 | 2
+  transparent: boolean
+  /** PDF: one file for all (default) or one each. */
+  combine: boolean
+  /** Folder relative to the project, `/` between folders (`''` is the project folder). */
+  folder: string
+}
+
+/** Validates canvas_export's input beyond its schema (and the folder: inside the project). */
+export function parseExportInput(input: unknown): ExportInput {
+  const raw = (input ?? {}) as Record<string, unknown>
+  const format = raw.format
+  if (typeof format !== 'string' || !EXPORT_FORMATS.includes(format as ExportFormat)) {
+    throw new Error(
+      `The format ${JSON.stringify(format)} is not one of ${EXPORT_FORMATS.map((item) => `"${item}"`).join(', ')}.`,
+    )
+  }
+  const scale = raw.scale ?? 2
+  if (scale !== 1 && scale !== 2) {
+    throw new Error(`The scale ${JSON.stringify(raw.scale)} is not 1 or 2.`)
+  }
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : undefined
+  const artboards = Array.isArray(raw.artboards)
+    ? raw.artboards.filter(
+        (item): item is string => typeof item === 'string' && Boolean(item.trim()),
+      )
+    : undefined
+  if (id && artboards?.length)
+    throw new Error('Pass `id` for one artboard or `artboards`, not both.')
+  const nodeId = typeof raw.nodeId === 'string' && raw.nodeId.trim() ? raw.nodeId.trim() : undefined
+  if (nodeId && !id && artboards?.length !== 1) {
+    throw new Error('`nodeId` exports an element of one artboard: pass its artboard as `id`.')
+  }
+  if (nodeId && !/^\d{1,5}(\.\d{1,5}){0,80}$/.test(nodeId)) {
+    throw new Error(
+      `The nodeId "${nodeId}" is not an element id from canvas_describe (such as 1.0.2).`,
+    )
+  }
+  const one = id ?? (nodeId ? artboards?.[0] : undefined)
+  const file = typeof raw.file === 'string' && raw.file.trim() ? raw.file.trim() : undefined
+  return {
+    format: format as ExportFormat,
+    ...(one ? { id: one } : artboards?.length ? { artboards } : {}),
+    ...(file ? { file } : {}),
+    ...(nodeId ? { nodeId } : {}),
+    scale,
+    transparent: raw.transparent === true,
+    combine: raw.combine !== false,
+    folder: exportFolder(raw.path === undefined ? undefined : (raw.path as string)),
   }
 }
 
@@ -665,7 +773,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   add(
     'canvas_capture',
     async (input, call = {}) => {
-      const { rect, width } = input as { rect?: LiveRect; width?: number }
+      const { rect, width } = parseCaptureInput(input)
       const { file, id } = await target(input as { id: string; file?: string })
       if (!(await has(file, id))) {
         throw new Error(
@@ -699,6 +807,151 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     },
     { readOnly: true },
   )
+
+  const writeFile = project.writeFile?.bind(project)
+  if (writeFile) {
+    add('canvas_export', async (input, call = {}) => {
+      const request = parseExportInput(input)
+      const within = request.file ? { file: request.file } : {}
+      const picked: { file: ToolFile; id: string }[] = []
+      if (request.id) picked.push(await target({ id: request.id, ...within }))
+      else if (request.artboards) {
+        for (const ref of request.artboards) picked.push(await target({ id: ref, ...within }))
+      } else {
+        const file = await fileFor(request.file)
+        for (const artboard of await file.artboards()) picked.push({ file, id: artboard.id })
+        if (!picked.length) throw new Error(`The file "${file.name}" has no artboards to export.`)
+      }
+      for (const { file, id } of picked) {
+        if (!(await has(file, id))) {
+          throw new Error(
+            `No artboard "${id}" in the file "${file.name}". List them with canvas_list.`,
+          )
+        }
+      }
+      const first = picked[0] as { file: ToolFile; id: string }
+      const oneFile = picked.every((entry) => entry.file === first.file)
+      const event = {
+        ...callLabel(
+          'export',
+          picked.length === 1 ? await nameOf(first.file, first.id) : `${picked.length} artboards`,
+        ),
+        ...(picked.length === 1 ? { artboard: first.id } : {}),
+        ...(request.nodeId ? { target: { nodeId: request.nodeId } } : {}),
+      }
+      return track(call, oneFile ? first.file : undefined, event, async () => {
+        const { format, nodeId, scale } = request
+        const element = nodeId ? `-${nodeId.replace(/\./g, '-')}` : ''
+        const files: { name: string; data: Uint8Array; size?: string }[] = []
+        const missing = new Set<string>()
+        if (format === 'html') {
+          for (const { file, id } of picked) {
+            const document = await (await source(file)).get(id)
+            if (!document) throw new Error(`No artboard "${id}" in the file "${file.name}".`)
+            const html = nodeId ? elementDocument(document.html, nodeId) : document.html
+            if (html === undefined) {
+              throw new Error(
+                `No element ${nodeId} in ${qualified(file, id)}: find its id with canvas_describe.`,
+              )
+            }
+            files.push({
+              name: `${exportBaseName(await nameOf(file, id))}${element}.html`,
+              data: new TextEncoder().encode(html),
+            })
+          }
+        } else {
+          const rendered: {
+            name: string
+            data: Uint8Array
+            width: number
+            height: number
+            pageWidth: number
+            pageHeight: number
+          }[] = []
+          for (const { file, id } of picked) {
+            const editors = await liveOn(file)
+            if (!editors.capabilities.export || !editors.exportArtboard) {
+              throw new Error(
+                `${capitalize(editorName)} cannot export files: update it (canvas4agents 0.3.0-alpha.12 or later). An HTML export needs no editor.`,
+              )
+            }
+            const ref = file.liveOnly
+              ? file.qualified === false
+                ? id
+                : qualifyId(file.slug, id)
+              : qualifyId(liveRef(file), id)
+            const out = await editors.exportArtboard(ref, {
+              format: format === 'svg' ? 'svg' : 'png',
+              scale,
+              ...(nodeId ? { nodeId } : {}),
+              ...(format === 'png' && request.transparent ? { transparent: true } : {}),
+            })
+            for (const url of out.missing ?? []) missing.add(url)
+            rendered.push({
+              name: exportBaseName(await nameOf(file, id)),
+              data: fromBase64(out.data),
+              width: out.width,
+              height: out.height,
+              pageWidth: out.pageWidth,
+              pageHeight: out.pageHeight,
+            })
+          }
+          if (format === 'pdf') {
+            const pages = rendered.map((page) => ({
+              png: page.data,
+              width: page.pageWidth,
+              height: page.pageHeight,
+            }))
+            if (request.combine && rendered.length > 1) {
+              const title = oneFile ? first.file.name : 'Canvas'
+              files.push({
+                name: `${exportBaseName(title, 'canvas')}.pdf`,
+                data: await createPdf(pages, { title }),
+                size: `${rendered.length} artboards`,
+              })
+            } else {
+              for (const [index, page] of rendered.entries()) {
+                files.push({
+                  name: `${page.name}${element}.pdf`,
+                  data: await createPdf([pages[index] as (typeof pages)[number]], {
+                    title: page.name,
+                  }),
+                  size: `${Math.round(page.pageWidth)}x${Math.round(page.pageHeight)} px`,
+                })
+              }
+            }
+          } else {
+            for (const page of rendered) {
+              files.push({
+                name: `${page.name}${element}${format === 'png' && scale === 2 ? '@2x' : ''}.${format}`,
+                data: page.data,
+                size: `${page.width}x${page.height} px`,
+              })
+            }
+          }
+        }
+        const names = uniqueNames(files.map((entry) => entry.name))
+        const written: string[] = []
+        for (const [index, entry] of files.entries()) {
+          const path = `${request.folder ? `${request.folder}/` : ''}${names[index]}`
+          const where = await writeFile(path, entry.data)
+          written.push(`- ${where}${entry.size ? ` (${entry.size})` : ''}`)
+        }
+        return json(
+          [
+            `Exported ${written.length} file${written.length === 1 ? '' : 's'}:`,
+            ...written,
+            ...(missing.size
+              ? [
+                  '',
+                  `Not embedded (the server does not allow it, or too large), so missing from the image: ${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? ` and ${missing.size - 5} more` : ''}.`,
+                ]
+              : []),
+          ].join('\n'),
+        )
+      })
+    })
+  }
 
   add(
     'canvas_comments',

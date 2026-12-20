@@ -3,6 +3,7 @@ export {
   type CanvasToolsDeps,
   type CanvasToolsOptions,
   createCanvasTools,
+  parseCaptureInput,
   parseCreateInput,
   type ToolActivity,
   type ToolCall,

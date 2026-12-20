@@ -16,6 +16,8 @@
       "canvas4agents/react": ["./packages/canvas4agents/src/react/index.ts"],
       "canvas4agents/react/library": ["./packages/canvas4agents/src/react/library/index.ts"],
       "canvas4agents/agent": ["./packages/canvas4agents/src/agent/index.ts"],
+      "canvas4agents/agent/findings": ["./packages/canvas4agents/src/agent/findings.ts"],
+      "canvas4agents/export": ["./packages/canvas4agents/src/export/index.ts"],
       "@canvas4agents/workspace": ["./packages/workspace/src/index.ts"],
       "@canvas4agents/studio": ["./packages/studio/src/index.ts"],
       "@canvas4agents/studio/server": ["./packages/studio/src/server/index.ts"],

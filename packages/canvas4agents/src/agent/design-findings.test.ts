@@ -113,6 +113,66 @@ describe('locateFindings on a page written on one line', () => {
   })
 })
 
+describe('locateFindings with a linter that describes instead of quoting the source', () => {
+  // Impeccable's detect gives a line but no column, and a snippet such as
+  // `9px functional text "Lorem ipsum" (below 11px floor)`: the quoted text, the tag a finding
+  // names and the tag its rule implies tell apart the elements of a line.
+  const HTML = [
+    '<!doctype html><html><head><style>.t{font-size:9px}</style></head>',
+    '<body><h1>Title</h1>',
+    '<p class="t">Lorem ipsum dolor</p><p class="t">Second &amp; <b>bold</b> one</p>',
+    '<nav><a href="#">Home</a><button>Go</button></nav>',
+    '<p class="t">Twice</p><p class="t">Twice</p>',
+    '</body></html>',
+  ].join('\n')
+  const at = (extra: Partial<DesignFinding>) => {
+    const [placed] = locateFindings(HTML, [finding(extra)])
+    return { nodeId: placed?.nodeId, approximate: placed?.approximate }
+  }
+
+  it('finds the element whose text the snippet or message quotes', () => {
+    const snippet = (text: string) => `9px functional text "${text}" (below 11px floor)`
+    expect(at({ line: 3, snippet: snippet('Lorem ipsum dolor') })).toEqual({
+      nodeId: '1',
+      approximate: undefined,
+    })
+    // Its own text, without the child's, and with entities decoded.
+    expect(at({ line: 3, snippet: snippet('Second & one') })).toEqual({
+      nodeId: '2',
+      approximate: undefined,
+    })
+    expect(at({ line: 3, snippet: snippet('bold') })).toEqual({
+      nodeId: '2.0',
+      approximate: undefined,
+    })
+    expect(at({ line: 3, message: 'Small text: “Lorem ipsum…”' })).toEqual({
+      nodeId: '1',
+      approximate: undefined,
+    })
+    // The same text twice on the line: the first, only near.
+    expect(at({ line: 5, snippet: snippet('Twice') })).toEqual({ nodeId: '4', approximate: true })
+  })
+
+  it('picks by the tag the finding gives, names or its rule implies', () => {
+    expect(at({ line: 4, tag: 'button' })).toEqual({ nodeId: '3.1', approximate: undefined })
+    expect(at({ line: 4, rule: 'tiny-link' })).toEqual({ nodeId: '3.0', approximate: undefined })
+    expect(at({ line: 4, snippet: '<button> with no label' })).toEqual({
+      nodeId: '3.1',
+      approximate: undefined,
+    })
+    // Two <p> and nothing else to go by: the element that holds them is the body, so none.
+    expect(at({ line: 3, tag: 'p' }).nodeId).toBeUndefined()
+  })
+
+  it('does not use a line past the end of the HTML, and still finds quoted text', () => {
+    expect(at({ line: 15 }).nodeId).toBeUndefined()
+    expect(at({ line: 15, snippet: '9px functional text "Lorem ipsum dolor"' })).toEqual({
+      nodeId: '1',
+      approximate: undefined,
+    })
+  })
+})
+
 describe('plainMessage', () => {
   it('turns dashes used as punctuation into a colon or commas, and collapses whitespace', () => {
     expect(plainMessage('Low contrast — text is hard to read')).toBe(

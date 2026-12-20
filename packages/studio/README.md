@@ -53,4 +53,17 @@ app that embeds the Studio passes `host` (`StudioHostAdapter`): it gets `selecti
 `artboard`, `comment` and `choice` messages with a note for its agent, and can send `canvas` (show
 a project or file) and `submitted`.
 
+## Export
+
+The Export menu (top right, ⇧⌘E; also in each artboard's header and the selection bubble) saves
+the artboard shown, the selected element or every artboard of the file as PNG (1x or 2x, an
+element optionally on a transparent background), SVG, PDF or HTML. Several artboards come as one
+ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
+(see its limits in the main README).
+
+Files download through the browser (`<a download>`). A host whose frame cannot download (an
+iframe sandbox without `allow-downloads`, a desktop shell) implements `download(name, blob)` on
+its `StudioHostAdapter` and saves the file its own way; returning `false` lets the browser
+download it.
+
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

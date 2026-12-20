@@ -1,6 +1,13 @@
 import type { CollectionStore } from '../collections.js'
 import type { DesignContext } from '../design-brief.js'
-import type { LiveCapture, LiveComment, LiveRect } from '../live.js'
+import type {
+  LiveCapabilities,
+  LiveCapture,
+  LiveComment,
+  LiveExport,
+  LiveExportOptions,
+  LiveRect,
+} from '../live.js'
 import type { DocumentStore } from '../store.js'
 
 /** An artboard as the tools list it: its place in the file's order, name and group. */
@@ -73,6 +80,13 @@ export interface ToolProject {
    * is (the design skills a host found, whether its design check runs).
    */
   designContext?(): Promise<DesignContext & { extra?: Record<string, unknown> }>
+  /**
+   * Writes an exported file under the project folder: `path` is relative to it, with `/` between
+   * folders, already checked by the tools (no `..`, not absolute); the project checks again that
+   * it stays inside (links included). Returns the path to show the agent. Without it, no
+   * canvas_export.
+   */
+  writeFile?(path: string, data: Uint8Array): Promise<string>
 }
 
 /**
@@ -83,8 +97,10 @@ export interface LiveEditors extends DocumentStore, CollectionStore {
   readonly connected: boolean
   /** Collection the editor used last shows. */
   readonly shown: string | undefined
-  readonly capabilities: { capture: boolean; comments: boolean }
+  readonly capabilities: LiveCapabilities
   capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+  /** A document (or an element of it) as a PNG or SVG file; with `capabilities.export`. */
+  exportArtboard?(id: string, options: LiveExportOptions): Promise<LiveExport>
   comments(): LiveComment[]
   replyComment(commentId: string, body: string): Promise<boolean>
   /**
@@ -106,6 +122,8 @@ export function storeProject(
     location?: string
     create?: ToolFile['create']
     comments?: ToolFile['comments']
+    /** Where exports go (canvas_export); see {@link ToolProject.writeFile}. */
+    writeFile?: ToolProject['writeFile']
   } = {},
 ): ToolProject {
   const file: ToolFile = {
@@ -129,6 +147,7 @@ export function storeProject(
     file: async (ref) =>
       [file.slug, file.name.toLowerCase()].includes(ref.trim().toLowerCase()) ? file : undefined,
     defaultFile: async () => file,
+    ...(options.writeFile ? { writeFile: options.writeFile } : {}),
   }
 }
 

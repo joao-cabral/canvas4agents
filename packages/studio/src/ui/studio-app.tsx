@@ -1,9 +1,5 @@
-import {
-  type ActivityState,
-  type ContextItem,
-  type DesignFinding,
-  EMPTY_ACTIVITY,
-} from 'canvas4agents/agent'
+import { type ActivityState, type ContextItem, EMPTY_ACTIVITY } from 'canvas4agents/agent'
+import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
 import {
   AgentPresenceLayer,
   type AgentSession,
@@ -15,6 +11,7 @@ import {
   CommentIcon,
   CommentsPanel,
   createCanvasCopy,
+  exportEditorArtboards,
   Inspector,
   KeepProposalButton,
   LayersPanel,
@@ -25,6 +22,7 @@ import {
   useCanvasEditor,
   useKeepProposal,
   useLocalComments,
+  usePopover,
 } from 'canvas4agents/react'
 import {
   InsertButton,
@@ -67,6 +65,7 @@ import {
   DesignMenu,
   type StudioDesignCommand,
 } from './design.js'
+import { ExportMenu, type ExportRequest, type ExportScopes, saveFile } from './export.js'
 import {
   elementItem,
   isTextField,
@@ -151,15 +150,6 @@ function replaceQuery(project: string, file: string | null) {
     else params.delete('file')
     history.replaceState(history.state, '', `${location.pathname}?${params}${location.hash}`)
   } catch {}
-}
-
-function download(name: string, html: string) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'artboard'}.html`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 type StatusEntry = { value: Status; at: number }
@@ -350,6 +340,7 @@ function StudioCanvas({
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
   const [deleting, setDeleting] = useState<string>()
+  const [exporting, setExporting] = useState(false)
   const [components, setComponents] = useState<ProjectComponents>({
     loaded: false,
     file: null,
@@ -454,6 +445,22 @@ function StudioCanvas({
   const pageKeys = useRef<
     ((input: Parameters<typeof insertPanel.keyHandler>[0]) => boolean) | null
   >(null)
+  const exportMenu = usePopover()
+  const setExportOpen = exportMenu.setOpen
+  const hasArtboards = useRef(false)
+  hasArtboards.current = files.artboards.length > 0
+  // ⇧⌘E opens the Export menu of the top right pill (shown while the file has artboards).
+  const exportKey = useCallback(
+    (input: Parameters<typeof insertPanel.keyHandler>[0]) => {
+      if (input.phase !== 'down' || !(input.meta || input.ctrl) || !input.shift || input.alt) {
+        return false
+      }
+      if (input.key.toLowerCase() !== 'e' || !hasArtboards.current) return false
+      setExportOpen((open) => !open)
+      return true
+    },
+    [setExportOpen],
+  )
   const editor = useCanvasEditor({
     artboards: files.artboards,
     copy,
@@ -461,7 +468,7 @@ function StudioCanvas({
     comments,
     currentUserName: USER,
     insertables,
-    keyHandlers: [insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
+    keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
     ...(host ? { onAskAssistant: askAssistant } : {}),
   })
 
@@ -697,12 +704,77 @@ function StudioCanvas({
         file: file.name,
         artboard: place.artboard,
         name: place.name,
-        ...(findings ? { findings } : {}),
+        ...(findings ? { findings, lines: findingGroupLines(findings) } : {}),
       },
       command === 'fix'
         ? `Asked the agent to fix ${place.name}`
         : `Asked for ${command} on ${place.name}`,
     )
+  }
+
+  /** The artboard "This artboard" means: the active one, else the first. */
+  const shownArtboard = () => editor.activeArtboardId ?? files.artboards[0]?.id
+  /**
+   * Exports and saves a file. `artboardId`: the artboard of an artboard export (default the one
+   * shown); an element export takes the selection.
+   */
+  const runExport = (request: ExportRequest, artboardId = shownArtboard()) => {
+    if (exporting) return
+    const selection = editor.selection
+    const items =
+      request.scope === 'all'
+        ? files.artboards.map((artboard) => ({ artboardId: artboard.id }))
+        : request.scope === 'element'
+          ? selection
+            ? [{ artboardId: selection.artboardId, path: selection.node.path }]
+            : []
+          : artboardId
+            ? [{ artboardId }]
+            : []
+    if (!items.length) return
+    const what =
+      items.length > 1
+        ? `${items.length} artboards`
+        : nameOf((items[0] as { artboardId: string }).artboardId)
+    setExporting(true)
+    setStatus(`Exporting ${what}…`)
+    void (async () => {
+      try {
+        const exported = await exportEditorArtboards(editor, items, {
+          format: request.format,
+          scale: request.scale,
+          transparent: request.transparent,
+          name: file.name,
+          onProgress: (done, total) => {
+            if (total > 1) setStatus(`Exporting ${what}… ${done} of ${total}`)
+          },
+        })
+        const blob = new Blob([exported.data as Uint8Array<ArrayBuffer>], {
+          type: exported.mimeType,
+        })
+        await saveFile(exported.name, blob, host?.download?.bind(host))
+        const missing = exported.missing?.length
+        setStatus(
+          missing
+            ? `Exported ${exported.name}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
+            : `Exported ${exported.name}`,
+        )
+      } catch (cause) {
+        setStatus(`Could not export ${what}: ${message(cause)}`)
+      } finally {
+        setExporting(false)
+      }
+    })()
+  }
+  /** The top right menu's places: the artboard shown, the selection, the whole file. */
+  const exportScopes = (): ExportScopes => {
+    const id = shownArtboard()
+    const selection = editor.selection
+    return {
+      ...(id ? { artboard: nameOf(id) } : {}),
+      ...(selection ? { element: `<${selection.node.tag}>` } : {}),
+      all: files.artboards.length,
+    }
   }
 
   const artboardActions = (id: string) => {
@@ -723,6 +795,12 @@ function StudioCanvas({
           <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
         ) : null}
         <KeepProposalButton artboardId={id} editor={editor} state={keep} />
+        <ExportMenu
+          busy={exporting}
+          onExport={(request) => runExport(request, id)}
+          scopes={{ artboard: nameOf(id) }}
+          trigger="action"
+        />
         {host ? (
           <button
             aria-label="Chat"
@@ -750,8 +828,15 @@ function StudioCanvas({
     )
   }
 
-  const bubbleActions = host
-    ? () => (
+  const bubbleActions = () => (
+    <>
+      <ExportMenu
+        busy={exporting}
+        onExport={runExport}
+        scopes={{ element: editor.selection ? `<${editor.selection.node.tag}>` : '' }}
+        trigger="bubble"
+      />
+      {host ? (
         <button
           className="c4a-bubble-button c4a-studio-bubble-chat"
           onClick={() => {
@@ -767,8 +852,9 @@ function StudioCanvas({
         >
           Chat
         </button>
-      )
-    : undefined
+      ) : null}
+    </>
+  )
 
   const fileName = (slug: string) =>
     project.files.find((entry) => entry.slug === slug)?.name ?? slug
@@ -918,7 +1004,7 @@ function StudioCanvas({
             }
             toolbarHistory="none"
             {...(page ? { page } : {})}
-            {...(bubbleActions ? { renderBubbleActions: bubbleActions } : {})}
+            renderBubbleActions={bubbleActions}
           />
           <InsertPanel
             editor={editor}
@@ -966,7 +1052,15 @@ function StudioCanvas({
           ) : null}
           {files.artboards.length ? (
             <ActionsPill
-              canExport={Boolean(activeArtboard)}
+              exportMenu={
+                <ExportMenu
+                  busy={exporting}
+                  menu={exportMenu}
+                  onExport={runExport}
+                  scopes={exportScopes()}
+                  trigger="pill"
+                />
+              }
               folder={project.directory}
               history={
                 editor.editable
@@ -980,12 +1074,6 @@ function StudioCanvas({
                   : null
               }
               main={main}
-              onExport={() => {
-                if (activeArtboard)
-                  void editor
-                    .settle(activeArtboard.id)
-                    .then((html) => download(nameOf(activeArtboard.id), html))
-              }}
               sidePanel={panel}
               status={agent.status}
             />

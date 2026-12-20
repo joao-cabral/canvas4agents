@@ -9,8 +9,8 @@ import type { EditedBy } from './store.js'
  * document.
  *
  * Messages are JSON. Editor → server: `hello`, `documents`, `comments`, `focus`, `reply`.
- * Server → editor: `write`, `capture`, `replyComment` (each with a `requestId` the `reply`
- * echoes), `activity` (what the agent is doing, for the editor to show; editors that do not show
+ * Server → editor: `write`, `capture`, `export`, `replyComment` (each with a `requestId` the
+ * `reply` echoes), `activity` (what the agent is doing, for the editor to show; editors that do not show
  * it ignore it) and `error` (then the server closes the connection).
  *
  * Version 2 adds collections: a document may belong to one (`collection`, such as a canvas file),
@@ -21,6 +21,9 @@ import type { EditedBy } from './store.js'
  * also says which project each document and comment belongs to (`project`, a key) and which one
  * it shows (`project` next to `shown`); the server sends it back in `write` and `capture`. The
  * field is optional: without it a collection is matched by its slug alone, as before.
+ *
+ * `export` (an artboard or one of its elements as a PNG or SVG file) is optional too: an editor
+ * that renders exports says so in `hello` (`capabilities.export`); servers send it only then.
  */
 export const LIVE_PROTOCOL = 'canvas4agents-live/2'
 
@@ -73,6 +76,31 @@ export type LiveCapture = {
   height: number
 }
 
+/** What an editor renders for `export`: a PNG at a scale, or an SVG. */
+export type LiveExportOptions = {
+  format: 'png' | 'svg'
+  /** PNG pixels per CSS px. Default 2. */
+  scale?: number
+  /** An element (path from `<body>`, as canvas_describe numbers them): the file is cropped to it. */
+  nodeId?: string
+  /** PNG: no page background (with `nodeId`, the element alone). */
+  transparent?: boolean
+}
+
+export type LiveExport = {
+  /** Base64 file data. */
+  data: string
+  mimeType: string
+  /** Pixels (PNG) or CSS px (SVG). */
+  width: number
+  height: number
+  /** CSS px of what it shows (the page or the element). */
+  pageWidth: number
+  pageHeight: number
+  /** Images or fonts that could not be inlined (they are missing from the file). */
+  missing?: string[]
+}
+
 export type LiveWriteResult = { ok: true; version: string } | { ok: false; current?: LiveDocument }
 
 export type LiveClientMessage =
@@ -80,7 +108,7 @@ export type LiveClientMessage =
       type: 'hello'
       protocol: string
       documents: LiveDocument[]
-      capabilities: { capture: boolean; comments: boolean }
+      capabilities: LiveCapabilities
       /** Collection the editor shows now. */
       shown?: string
       /** Project of `shown` (and default project of the documents). */
@@ -97,8 +125,12 @@ export type LiveClientMessage =
       version?: string
       current?: LiveDocument
       capture?: LiveCapture
+      exported?: LiveExport
       error?: string
     }
+
+/** What an editor can do besides writes; `export` is optional (older editors leave it out). */
+export type LiveCapabilities = { capture: boolean; comments: boolean; export?: boolean }
 
 export type LiveServerMessage =
   | {
@@ -119,6 +151,13 @@ export type LiveServerMessage =
       rect?: LiveRect
       width?: number
     }
+  | ({
+      type: 'export'
+      requestId: number
+      id: string
+      collection?: string
+      project?: string
+    } & LiveExportOptions)
   | { type: 'replyComment'; requestId: number; commentId: string; body: string }
 
 /** What the agent is doing (an event, the turn status, a draft), for the editor to show. */
@@ -150,6 +189,11 @@ export type LiveSource = {
     id: string,
     options: { rect?: LiveRect; width?: number; collection?: string; project?: string },
   ) => Promise<LiveCapture>
+  /** A document (or one of its elements) as a PNG or SVG file. */
+  export?: (
+    id: string,
+    options: LiveExportOptions & { collection?: string; project?: string },
+  ) => Promise<LiveExport>
   comments?: () => LiveComment[]
   replyComment?: (commentId: string, body: string) => Promise<boolean>
 }
@@ -289,6 +333,16 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
           ...target(message),
         })
         reply({ ok: true, capture })
+      } else if (message.type === 'export') {
+        if (!source.export) return reply({ ok: false, error: 'Export is not available.' })
+        const exported = await source.export(message.id, {
+          format: message.format === 'svg' ? 'svg' : 'png',
+          ...(typeof message.scale === 'number' ? { scale: message.scale } : {}),
+          ...(typeof message.nodeId === 'string' ? { nodeId: message.nodeId } : {}),
+          ...(message.transparent === true ? { transparent: true } : {}),
+          ...target(message),
+        })
+        reply({ ok: true, exported })
       } else if (message.type === 'replyComment') {
         if (!source.replyComment) return reply({ ok: false, error: 'Comments are not available.' })
         const ok = await source.replyComment(message.commentId, message.body)
@@ -316,7 +370,11 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
         type: 'hello',
         protocol: LIVE_PROTOCOL,
         documents,
-        capabilities: { capture: Boolean(source.capture), comments: Boolean(source.comments) },
+        capabilities: {
+          capture: Boolean(source.capture),
+          comments: Boolean(source.comments),
+          ...(source.export ? { export: true } : {}),
+        },
         ...(shown ? { shown } : {}),
         ...(project ? { project } : {}),
       })
@@ -396,4 +454,12 @@ export function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
   }
   return btoa(binary)
+}
+
+/** Bytes of base64 text (the inverse of {@link toBase64}). */
+export function fromBase64(text: string): Uint8Array {
+  const binary = atob(text)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return bytes
 }

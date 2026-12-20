@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { DesignFindings } from '../design-findings.js'
 import { createMemoryStore, type MemoryStore } from '../store.js'
-import { type CanvasTool, createCanvasTools, type ToolActivity } from './create-tools.js'
+import {
+  type CanvasTool,
+  createCanvasTools,
+  parseCaptureInput,
+  parseCreateInput,
+  parseExportInput,
+  type ToolActivity,
+} from './create-tools.js'
 import { toolDescriptions } from './descriptions.js'
 import {
   type LiveEditors,
@@ -391,6 +398,38 @@ describe('texts and input checks', () => {
     )
     expect(validateInput(create.input, { artboards: [{ name: 'A', html: 'x' }] })).toBeUndefined()
   })
+
+  // A host may run the tools without checking their schema: the tools refuse a size they cannot
+  // honour instead of silently using another.
+  it('refuses widths and capture sizes outside their range, even without the schema check', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const tools = createCanvasTools({ project })
+    const ids = async () =>
+      parse((await tool(tools, 'canvas_list').run({})).text).files[0].artboards.map(
+        (artboard: { id: string }) => artboard.id,
+      )
+    for (const width of [200, 390.5, '390', 5000]) {
+      await expect(
+        tool(tools, 'canvas_create').run({
+          artboards: [{ name: 'Phone', html: '<p>x</p>', width }],
+        }),
+      ).rejects.toThrow(/^Artboard 1 has the width .*: pass a whole number of px from 240 to 3840/)
+    }
+    expect(await ids()).toEqual(['main:home'])
+    expect(
+      parseCreateInput({ artboards: [{ name: 'Phone', html: '<p>x</p>', width: 240 }] }).artboards,
+    ).toEqual([{ name: 'Phone', html: '<p>x</p>', width: 240 }])
+
+    await expect(tool(tools, 'canvas_capture').run({ id: 'home', width: 32 })).rejects.toThrow(
+      'The image width 32 is not a whole number of px from 64 to 1024',
+    )
+    await expect(
+      tool(tools, 'canvas_capture').run({ id: 'home', rect: { x: 0, y: 0, width: 0, height: 10 } }),
+    ).rejects.toThrow('is not a part of the page')
+    expect(
+      parseCaptureInput({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 }),
+    ).toEqual({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 })
+  })
 })
 
 /** Live editors that show `shown` of a project, with no documents of their own. */
@@ -587,5 +626,182 @@ describe('design check', () => {
     const kept = store.of('p1', 'main').home ?? []
     expect(kept).toHaveLength(40)
     expect(kept[39]).toMatchObject({ nodeId: '0.39', message: 'Text under 12px: hard to read' })
+  })
+})
+
+/** A 2x1 RGB PNG, base64. */
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg=='
+
+describe('canvas_export', () => {
+  // Exports land in the project folder through the host's writeFile; HTML comes from the files,
+  // PNG, SVG and PDF from the editor, which draws them.
+  const setup = (options: { live?: 'export' | 'old' } = {}) => {
+    const { project } = memoryProject({
+      Main: [
+        {
+          id: 'home',
+          name: 'Home',
+          html: '<html><head><style>p{}</style></head><body><main><p>Hi</p></main></body></html>',
+        },
+        { id: 'pricing', name: 'Pricing', html: '<p>Plans</p>' },
+      ],
+    })
+    const written = new Map<string, Uint8Array>()
+    const requests: {
+      id: string
+      format: string
+      scale?: number
+      nodeId?: string
+      transparent?: boolean
+    }[] = []
+    const withWrites: ToolProject = {
+      ...project,
+      writeFile: async (path, data) => {
+        written.set(path, data)
+        return path
+      },
+    }
+    let live: LiveEditors | undefined
+    if (options.live) {
+      const shown = fakeLive(
+        { project: 'p1', file: 'main' },
+        createMemoryStore([
+          { id: 'home', html: '<p>Hi</p>' },
+          { id: 'pricing', html: '<p>Plans</p>' },
+        ]),
+      ).live
+      const exporting: LiveEditors = {
+        ...shown,
+        capabilities: {
+          capture: true,
+          comments: true,
+          ...(options.live === 'export' ? { export: true } : {}),
+        },
+        forProject: () => exporting,
+        exportArtboard: async (id, request) => {
+          requests.push({ id, ...request })
+          return {
+            data: request.format === 'svg' ? btoa('<svg/>') : TINY_PNG,
+            mimeType: request.format === 'svg' ? 'image/svg+xml' : 'image/png',
+            width: 2,
+            height: 1,
+            pageWidth: 1280,
+            pageHeight: 640,
+            ...(id.endsWith('pricing') ? { missing: ['https://img.test/a.png'] } : {}),
+          }
+        },
+      }
+      live = exporting
+    }
+    const tools = createCanvasTools({
+      project: { ...withWrites, key: 'p1' },
+      ...(live ? { live } : {}),
+      editorUrl: () => 'http://127.0.0.1:5000/',
+      options: { editorName: 'the Studio' },
+    })
+    return { tools, written, requests }
+  }
+
+  it('is there only when the project can write files', () => {
+    const { project } = memoryProject({ Main: [] })
+    expect(createCanvasTools({ project }).some((entry) => entry.name === 'canvas_export')).toBe(
+      false,
+    )
+    expect(setup().tools.some((entry) => entry.name === 'canvas_export')).toBe(true)
+  })
+
+  it('exports HTML without an editor: every artboard, or one element as a page', async () => {
+    const { tools, written } = setup()
+    const all = await tool(tools, 'canvas_export').run({ format: 'html' })
+    expect(all.text).toBe(
+      'Exported 2 files:\n- .canvas4agents/exports/home.html\n- .canvas4agents/exports/pricing.html',
+    )
+    const element = await tool(tools, 'canvas_export').run({
+      format: 'html',
+      id: 'home',
+      nodeId: '0.0',
+      path: 'out',
+    })
+    expect(element.text).toContain('- out/home-0-0.html')
+    const html = new TextDecoder().decode(written.get('out/home-0-0.html'))
+    expect(html).toContain('<style>p{}</style>')
+    expect(html).toContain('<main style="display:contents"><p>Hi</p></main>')
+    await expect(
+      tool(tools, 'canvas_export').run({ format: 'html', id: 'home', nodeId: '7' }),
+    ).rejects.toThrow('No element 7 in')
+  })
+
+  it('checks its input and keeps files inside the project', async () => {
+    const { tools, written } = setup()
+    const run = (input: Record<string, unknown>) => tool(tools, 'canvas_export').run(input)
+    await expect(run({ format: 'jpg' })).rejects.toThrow('is not one of "png", "svg"')
+    await expect(run({ format: 'png', scale: 3 })).rejects.toThrow('The scale 3 is not 1 or 2')
+    await expect(run({ format: 'html', path: '../elsewhere' })).rejects.toThrow(
+      'goes out of the project',
+    )
+    await expect(run({ format: 'html', path: '/etc' })).rejects.toThrow('is not inside the project')
+    await expect(run({ format: 'html', nodeId: '0' })).rejects.toThrow('pass its artboard as `id`')
+    await expect(run({ format: 'html', id: 'home', artboards: ['pricing'] })).rejects.toThrow(
+      'not both',
+    )
+    await expect(run({ format: 'html', id: 'home', nodeId: 'main > p' })).rejects.toThrow(
+      'is not an element id',
+    )
+    await expect(run({ format: 'html', id: 'nope' })).rejects.toThrow('No artboard "nope"')
+    expect(written.size).toBe(0)
+    expect(parseExportInput({ format: 'png' })).toEqual({
+      format: 'png',
+      scale: 2,
+      transparent: false,
+      combine: true,
+      folder: '.canvas4agents/exports',
+    })
+  })
+
+  it('needs the editor for images, and says where to open it', async () => {
+    const { tools } = setup()
+    await expect(tool(tools, 'canvas_export').run({ format: 'png' })).rejects.toThrow(
+      'The Studio is not connected. Ask the user to open it (http://127.0.0.1:5000/)',
+    )
+    const old = setup({ live: 'old' })
+    await expect(tool(old.tools, 'canvas_export').run({ format: 'svg' })).rejects.toThrow(
+      'The Studio cannot export files',
+    )
+  })
+
+  it('writes what the editor draws: PNG and SVG per artboard, PDF in one file or one each', async () => {
+    const { tools, written, requests } = setup({ live: 'export' })
+    const png = await tool(tools, 'canvas_export').run({
+      format: 'png',
+      id: 'home',
+      nodeId: '0.0',
+      scale: 1,
+      transparent: true,
+    })
+    expect(png.text).toBe('Exported 1 file:\n- .canvas4agents/exports/home-0-0.png (2x1 px)')
+    expect(requests[0]).toEqual({
+      id: 'main:home',
+      format: 'png',
+      scale: 1,
+      nodeId: '0.0',
+      transparent: true,
+    })
+    const svg = await tool(tools, 'canvas_export').run({
+      format: 'svg',
+      artboards: ['home', 'pricing'],
+    })
+    expect(svg.text).toContain('- .canvas4agents/exports/home.svg')
+    expect(svg.text).toContain('missing from the image: https://img.test/a.png')
+    expect(new TextDecoder().decode(written.get('.canvas4agents/exports/home.svg'))).toBe('<svg/>')
+
+    const pdf = await tool(tools, 'canvas_export').run({ format: 'pdf' })
+    expect(pdf.text).toContain('- .canvas4agents/exports/main.pdf (2 artboards)')
+    const combined = new TextDecoder().decode(written.get('.canvas4agents/exports/main.pdf'))
+    expect(combined).toMatch(/\/Count 2/)
+    expect(combined).toContain('/MediaBox [0 0 960 480]')
+    const each = await tool(tools, 'canvas_export').run({ format: 'pdf', combine: false })
+    expect(each.text).toContain('- .canvas4agents/exports/home.pdf (1280x640 px)')
+    expect(each.text).toContain('- .canvas4agents/exports/pricing.pdf')
   })
 })

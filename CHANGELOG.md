@@ -3,6 +3,77 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.12
+
+Export: artboards, one element or a whole file as PNG, SVG, PDF or HTML, from the Studio's
+Export menu and from the agent's new `canvas_export` tool.
+
+- `canvas4agents/export` (new entry point, no dependency): `exportArtboard`, `exportArtboards`
+  (several as one ZIP, or one PDF with a page per artboard), `captureExportSnapshot` (the page in
+  a hidden artboard iframe at the artboard's width: the canvas is not woken or moved),
+  `inlineSnapshot` (one SVG with the style sheets, web fonts of the characters shown and images
+  inlined as data URLs, media queries and viewport units decided for the artboard's screen),
+  `rasterize` (drawn band by band into a streamed PNG), and the writers `encodePng`, `createPdf`
+  (pages as images, sized in points, cut under 19,200 px), `createZip` (stored), plus
+  `elementDocument` (an element as a page with the artboard's head), `exportFolder`,
+  `exportBaseName`, `uniqueNames`, `printHtml` (the browser's print dialog, for a PDF with text).
+  Limits: images and fonts without CORS are missing (listed in `missing`), iframes and videos
+  without a poster are grey boxes, pages stop at 20,000 px.
+- Bridge command `exportSnapshot` (`{ path?, transparent? }`), answered with `exportSnapshot`;
+  the host checks its shape and sizes, and the root attributes that land inside a tag.
+- `canvas4agents/react`: `exportEditorArtboards(editor, items, options)` and
+  `editorExportTarget`. `useAgentSession` answers the agent's exports.
+- Live protocol (still `canvas4agents-live/2`): an optional `export` request (`format: 'png' |
+  'svg'`, `scale`, `nodeId`, `transparent`) answered with `exported` (base64 data, sizes,
+  `missing`); an editor offers it with `capabilities.export` in `hello`, and servers only send it
+  then. `LiveSource.export`, `LiveEditors.exportArtboard`, `LiveCapabilities`, `LiveExport`,
+  `LiveExportOptions`, `fromBase64`. The hub waits up to 90 s for an export.
+- `canvas_export` (`format`, `id` with optional `nodeId`, `artboards`, `file`, `scale`,
+  `transparent`, `combine`, `path`): writes into the project folder (default
+  `.canvas4agents/exports/`) and lists the paths; a path outside the project is refused. HTML is
+  read from the files; PNG, SVG and PDF are drawn by the open editor, with the same "not
+  connected" text and editor link as `canvas_capture`. The tool exists when the project has
+  `ToolProject.writeFile` (new): `toolProject` writes inside the project folder
+  (`ToolProjectOptions.writeFile`, `writeProjectFile` refuses `..`, absolute paths and links out
+  of the folder), and `canvas4agents-mcp --dir` too. `parseExportInput`, `ExportInput`.
+- `@canvas4agents/studio`: the Export menu replaces the "Export HTML" button (top right, ⇧⌘E):
+  a format (PNG 1x or 2x, SVG, PDF, HTML, remembered) and the place (this artboard, the selected
+  element with an optional transparent background, all artboards of the file). Also in each
+  artboard's header and in the selection bubble. Files go through
+  `StudioHostAdapter.download(name, blob)` when the host has it (a frame that cannot download),
+  else as a browser download.
+- `@canvas4agents/workspace`: the `exports` folder inside the canvas folder is never taken for an
+  old single canvas; `atomicWrite` takes bytes too; `EXPORTS_FOLDER`.
+
+## 0.3.0-alpha.11
+
+Findings grouped in the Studio's fix request too, placed on their element when the linter only
+describes them, and sizes the tools cannot honour refused instead of replaced.
+
+- `canvas4agents/agent/findings`: a new entry point without the HTML parser (it imports nothing)
+  with `DesignFinding`, `DesignSeverity`, `plainMessage`, `findingLines`, the new
+  `findingGroupLines(findings, limit?)` (one artboard's lines: one per rule with its count, an
+  example and the element of the first, at most 8 rules and then `- …and N more rules (M
+  findings)`), `DesignFindings` and the limits. `canvas4agents/agent` still exports them all, and
+  `locateFindings`. `@canvas4agents/studio`: the `design` message for `command: 'fix'` carries
+  `lines` (the findings as `findingGroupLines` gives them) next to `findings`. A host can list
+  `lines` in its fix note as they come and drop its own line per finding (and its cap: there are
+  at most 9 lines).
+- `locateFindings` places findings that only describe the problem (no column, a snippet such as
+  `9px functional text "Lorem ipsum" (below 11px floor)`): by the text the snippet or message
+  quotes ("…", “…”, ‘…’, '…'; the element's own text first, entities decoded, whitespace ignored),
+  and by tag: `DesignFinding.tag` (new, optional), else a `<tag>` the snippet or message names,
+  else one its rule implies (a heading, button, link, image or form rule). Several candidates are
+  told apart by the line; `approximate` when several remain. A line past the end of the HTML is
+  not used (the finding can still be placed by its text). Impeccable's `detect` (0.1.51) counts
+  lines in the file as written, so the core maps them as they come; a host should check the same
+  string it gives the core (`CheckedArtboard.html`).
+- `canvas_create` refuses a width that is not a whole number from 240 to 3840 ("Artboard 1 has the
+  width 200: pass a whole number of px from 240 to 3840 …") instead of using 1280 silently, as
+  it refuses a missing `html`; `canvas_capture` refuses an image `width` outside 64–1024 and a
+  `rect` that is not a part of the page. `parseCaptureInput`. Hosts that skip the schema check
+  get the same errors as MCP clients.
+
 ## 0.3.0-alpha.10
 
 Design findings that read well in a tool result and land on the right element, editor links only

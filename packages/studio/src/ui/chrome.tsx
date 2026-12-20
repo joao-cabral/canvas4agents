@@ -11,7 +11,6 @@ import {
   RedoIcon,
   SlidersIcon,
   UndoIcon,
-  UploadIcon,
 } from 'canvas4agents/react'
 import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import {
@@ -167,8 +166,7 @@ export function ActionsPill({
   main,
   status,
   folder,
-  onExport,
-  canExport,
+  exportMenu,
   sidePanel,
   history,
 }: {
@@ -177,8 +175,8 @@ export function ActionsPill({
   sidePanel: string | null
   status: AgentBadgeStatus
   folder: string
-  onExport: () => void
-  canExport: boolean
+  /** The Export menu's trigger (`ExportMenu`). */
+  exportMenu: ReactNode
   /** Null when the canvas is read-only. */
   history: HistoryControls | null
 }) {
@@ -225,16 +223,7 @@ export function ActionsPill({
           {SEPARATOR}
         </>
       )}
-      <button
-        aria-label="Export HTML"
-        className="c4a-tool"
-        data-tooltip="Export the artboard as an HTML file"
-        disabled={!canExport}
-        onClick={onExport}
-        type="button"
-      >
-        <UploadIcon size={14} />
-      </button>
+      {exportMenu}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { DEFAULT_EXPORT_FOLDER } from '../../export/files.js'
 import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
 import { DEFAULT_COMPONENTS_COLLECTION } from '../components.js'
 import { OPERATION_TYPES } from '../operations.js'
@@ -9,6 +10,7 @@ export type CanvasToolName =
   | 'canvas_describe'
   | 'canvas_apply'
   | 'canvas_capture'
+  | 'canvas_export'
   | 'canvas_comments'
   | 'canvas_reply_comment'
   | 'canvas_components'
@@ -85,6 +87,7 @@ Ops: replace (element to \`content\` HTML), setHtml (children to \`content\` HTM
 
 The artboard is \`id\` in \`file\` (or a qualified id \`<file>:<id>\`); without either, the file open in ${editor}. ${reuse} The result warns when added HTML looks like a project component without reusing it.${proposals === 2 ? ' A significant visual change of a screen is 2 new proposals made with canvas_create (see its description), not a rewrite here.' : ''}${note('canvas_apply')}`,
     canvas_capture: `Return an image of an artboard as ${editor} renders it now; \`rect\` crops a part of the page (page px from the top-left). Use it to check a change visually. It needs ${editor} open: when it is not, the result says so${share ? ' and where the user opens it' : ''}.${note('canvas_capture')}`,
+    canvas_export: `Export artboards as files in the project folder (\`path\`, a folder inside it; default "${DEFAULT_EXPORT_FOLDER}"), when the user asks for files to share or hand off; to look at a design yourself, use canvas_capture. Formats: \`png\` (\`scale\` 1 or 2, default 2; \`transparent\` with a \`nodeId\` for the element alone), \`svg\` (the page inside a <foreignObject> with its images and fonts inlined: browsers show it as is, but it is not vector shapes and design tools import it only partly), \`pdf\` (pages as images, text not selectable; one PDF with a page per artboard, or one per artboard with \`combine: false\`) and \`html\` (the artboard's HTML; with a \`nodeId\`, a page of that element with the artboard's head). \`id\` exports one artboard (with \`nodeId\`, cropped to that element, as canvas_describe numbers them); \`artboards\` several; neither, every artboard of the file. Files of the same name are replaced. PNG, SVG and PDF are drawn by ${editor}, which must be open: when it is not, the result says so${share ? ' and where the user opens it' : ''}; HTML needs no editor. The result lists the files written.${note('canvas_export')}`,
     canvas_comments: `List the comments the user pinned to elements of the artboards: artboard id (qualified by file), \`nodeId\` of the element, text and replies. Every file unless \`file\` or a qualified \`artboard\` is given. Resolved ones are left out unless asked.${note('canvas_comments')}`,
     canvas_reply_comment: `Reply to a comment as the assistant, for example to say what you changed for it. Apply the change with canvas_apply first. The reply goes to ${editor} when it shows the comment's file, else to the file's saved comments.${note('canvas_reply_comment')}`,
     canvas_components: `List the project's components so you reuse them before inventing new ones: each element marked \`data-component="<Name>"\` (uppercase first letter, like a component in code) with \`data-variant\` on the artboards of the canvas file "${components}", with its variants, the artboard it is on and its reference HTML. Copy the reference HTML into new artboards keeping both attributes; the user also inserts them from the editor's Insert panel (up to ${limit} characters each).
@@ -238,6 +241,42 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
       },
     },
     required: ['id'],
+    additionalProperties: false,
+  },
+  canvas_export: {
+    type: 'object',
+    properties: {
+      format: { type: 'string', enum: ['png', 'svg', 'pdf', 'html'] },
+      id: { ...ID, description: `${ID.description}; exports this artboard only` },
+      artboards: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 100,
+        items: { type: 'string' },
+        description: 'Artboard ids to export; default: every artboard of the file',
+      },
+      file: FILE,
+      nodeId: {
+        type: 'string',
+        maxLength: 500,
+        description: 'With `id`: export only this element (id from canvas_describe, such as 1.0.2)',
+      },
+      scale: { type: 'integer', enum: [1, 2], description: 'png and pdf pixels per px; default 2' },
+      transparent: {
+        type: 'boolean',
+        description: 'png: no page background (with nodeId, the element alone)',
+      },
+      combine: {
+        type: 'boolean',
+        description: 'pdf: one file with a page per artboard (default true) or one file each',
+      },
+      path: {
+        type: 'string',
+        maxLength: 300,
+        description: `Folder inside the project, such as "exports"; default "${DEFAULT_EXPORT_FOLDER}"`,
+      },
+    },
+    required: ['format'],
     additionalProperties: false,
   },
   canvas_comments: {

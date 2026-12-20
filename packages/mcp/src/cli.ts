@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { startStudioServer, studioUrl } from '@canvas4agents/studio/server'
-import { toolProject, Workspace } from '@canvas4agents/workspace'
+import { toolProject, Workspace, writeProjectFile } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
@@ -167,6 +167,7 @@ async function main() {
         }
         return made
       },
+      writeFile: (path, data) => writeProjectFile(directory, path, data),
     })
     log(`Serving the HTML files in ${directory}`)
   }

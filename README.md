@@ -191,7 +191,8 @@ Tools: `canvas_list`, `canvas_read`, `canvas_describe` (a short outline with ele
 variations with a `group`), `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
 `canvas_capture` (it needs the live editor open, and says where to open it otherwise); with
 `--project`, `canvas_design_context` (the
-project's DESIGN.md and PRODUCT.md, summarized). Then ask: _"Change the coffee shop headline to 'Fresh every
+project's DESIGN.md and PRODUCT.md, summarized), and with a folder (`--project`, `--studio`,
+`--dir`) `canvas_export` (files in the project folder, see [Export](#export)). Then ask: _"Change the coffee shop headline to 'Fresh every
 morning'"_. The agent describes the artboard, sends
 `{ op: 'setText', nodeId: '1.0.0', content: 'Fresh every morning' }` with the version it read, and
 the artboard changes in the browser as one undo step. If you edited it in the meantime, the write
@@ -259,12 +260,14 @@ disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agen
 adds `canvas_design_context`, and `designCheck(written)` runs a design linter of your choice on
 the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
 `rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`, with a
-`column` and a `snippet` of the source when the linter has them). The tools place each finding on
-its element (`approximate` when the line held several and nothing told them apart), make its
-message plain, list them in the create and apply results grouped by rule (at most 8 rules per
-artboard; never failing the call) and keep every finding, up to 100 per artboard, in a
-`DesignFindings` store; give the same store to the Studio (`designFindings`) and it shows them on
-the artboards. `check(written)`, the plain-text form, still adds its lines.
+`column`, a `snippet` and a `tag` when the linter has them). The tools place each finding on its
+element (by the snippet in the source, the text it quotes, its tag; `approximate` when several
+remain and nothing told them apart), make its message plain, list them in the create and apply
+results grouped by rule (at most 8 rules per artboard; never failing the call) and keep every
+finding, up to 100 per artboard, in a `DesignFindings` store; give the same store to the Studio
+(`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text form, still
+adds its lines. `canvas4agents/agent/findings` has the type, the grouping (`findingGroupLines`,
+`findingLines`) and the store without the HTML parser, for a page to import.
 
 `canvas_list` answers, besides the files, `defaultFile`, and with live editors `editor` (`open on
 the file "…"`, `open on another project` or `closed`) and `editorUrl` when the host gives
@@ -384,6 +387,54 @@ Over HTTP the Studio server answers `GET /api/state?project=<key>&file=<slug>` w
 hubError, projects }` (each project with its files, the shown file's artboards and `findings`),
 and the rest under `/api/canvases/<project or file key>/…`. Its live session reports the project
 it shows, so one live hub can serve every project of the workspace.
+
+## Export
+
+The Studio's Export menu (⇧⌘E) and the `canvas_export` tool save an artboard, one element of it,
+or every artboard of a file as PNG, SVG, PDF or HTML. `canvas4agents/export` does it in the browser
+with no dependency, and its writers (PNG, PDF, ZIP), the CSS rewriting and the element page run
+anywhere:
+
+```ts
+import { exportArtboards } from 'canvas4agents/export'
+import { exportEditorArtboards } from 'canvas4agents/react' // the same, from a canvas editor
+
+const file = await exportArtboards([{ name: 'Home', html, width: 1280 }], {
+  format: 'png',
+  scale: 2,
+  name: 'Main',
+})
+// file: { name: 'home@2x.png', data: Uint8Array, mimeType: 'image/png', width, height, missing? }
+```
+
+Each page is loaded in a hidden artboard iframe (same sandbox and CSP as the canvas) at the
+artboard's width, so an export never wakes or moves the canvas. Its bridge copies the page (no
+scripts, current images, form values, canvases as images); the host inlines what the sandbox
+cannot fetch (style sheets it could not read, web fonts of the characters shown, images) as data
+URLs, and decides media queries and `vh`/`vw` for the artboard's screen.
+
+- **PNG** (1x or 2x, default 2x): that SVG drawn band by band and encoded as it goes, so a tall page
+  at 2x never needs a canvas of its size. An element is cropped to its box (a shadow outside the
+  box is cut); with `transparent`, it is drawn alone, without the page behind it.
+- **SVG**: the page inside a `<foreignObject>`, fonts and images inlined. Browsers show it as the
+  page; it is not vector shapes, and Figma or Illustrator import it only partly.
+- **PDF**: pages as PNG images (2x), one per artboard, sized in points (1 px = 0.75 pt); a page
+  taller than 19,200 px (200 in, the largest Acrobat opens) is cut into equal pages. Text is not
+  selectable. Images work the same in the Studio and for the agent with no print dialog, from a
+  small writer of our own (an RGB PNG goes in as it is, with the PNG predictor).
+- **HTML**: the artboard's HTML as saved. An element gives a page with the artboard's `<head>`
+  (styles, fonts, links) and the element inside its ancestors as `display: contents` wrappers, so
+  selectors such as `.card p` still match; the ancestors' own boxes (a background, a grid) are
+  lost, and the artboard's scripts are not kept.
+- Several artboards: a ZIP (stored, no compression; PNG and PDF are compressed already), or for
+  PDF one file with a page per artboard.
+
+Limits: images and fonts on servers without CORS (`Access-Control-Allow-Origin`) cannot be
+inlined and are missing from PNG, SVG and PDF (the result lists them); iframes and videos without
+a poster become grey boxes; pages are cut at 20,000 px tall; PNG is at most 16,384 px wide (the
+scale shrinks to fit). The agent's PNG, SVG and PDF are drawn by the open editor (it must be
+connected, as for `canvas_capture`); its HTML exports need no editor. An editor answers the live
+protocol's optional `export` request when it says `capabilities.export` (`useAgentSession` does).
 
 ## Example
 

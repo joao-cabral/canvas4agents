@@ -1,7 +1,7 @@
 /**
  * The canvas4agents Studio: an app to see and edit a project's canvas files with an agent. Mount
  * it on a {@link StudioApi}: `httpStudioApi()` for the Studio server, `memoryStudioApi()` for a
- * page without one. Import `canvas4agents/react/styles.css` and `@canvas4agents/studio/styles.css`.
+ * page without one, `mcpStudioApi(app)` in an MCP App (its host: `mcpHostAdapter(app)`). Import `canvas4agents/react/styles.css` and `@canvas4agents/studio/styles.css`.
  */
 export {
   BLANK_ARTBOARD,
@@ -20,6 +20,7 @@ export {
   type StudioInMessage,
   type StudioKeepResult,
   type StudioOutMessage,
+  type StudioPostResult,
   type StudioProject,
   type StudioSaveResult,
   type StudioState,
@@ -31,6 +32,20 @@ export {
   type StudioDesignCommand,
 } from './ui/design.js'
 export { type HttpStudioOptions, httpStudioApi } from './ui/http-api.js'
+export {
+  McpStudioError,
+  type McpStudioOptions,
+  type McpToolCaller,
+  mcpStudioApi,
+} from './ui/mcp-api.js'
+export {
+  designText,
+  type McpHostAdapter,
+  type McpHostApp,
+  type McpHostFeatures,
+  type McpHostOptions,
+  mcpHostAdapter,
+} from './ui/mcp-host.js'
 export {
   type MemoryArtboardInput,
   type MemoryStudioOptions,

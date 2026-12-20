@@ -188,6 +188,12 @@ export type StudioOutMessage =
   | { type: 'activity' }
   | { type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice'; [key: string]: unknown }
   /**
+   * The comments the person left in this Studio since it opened that are still open and not
+   * sent to the agent (newest last, at most 10), as `comment` notes: a host may keep them in the
+   * agent's context. Sent when the list changes.
+   */
+  | { type: 'comments'; project: string; file: string; comments: Record<string, unknown>[] }
+  /**
    * The person asks the agent for a design pass on an artboard (`command`, such as "polish"), or
    * to fix its design-check findings (`command: 'fix'`, with them).
    */
@@ -217,8 +223,21 @@ export type StudioInMessage =
 
 /** How the Studio talks to the app around it; none in a plain browser tab. */
 export interface StudioHostAdapter {
-  /** Sends a message to the host; `false` when nobody got it. */
-  post(message: StudioOutMessage): boolean | Promise<boolean>
+  /**
+   * Sends a message to the host; `false` when nobody got it. A text: the host got it, and the
+   * status line says this text instead of the Studio's ("Agent sees this in your next message").
+   */
+  post(message: StudioOutMessage): StudioPostResult | Promise<StudioPostResult>
+  /**
+   * `false`: the host cannot pass notes to the chat; the Studio hides its Chat and "Send to the
+   * agent" actions (and the Design menu). Default `true`.
+   */
+  chat?: boolean
+  /**
+   * What the status line says while a note for the chat waits for the host, such as a host that
+   * asks the person to allow each message.
+   */
+  sendNotice?: string
   /** Messages from the host; returns the unsubscribe. */
   onMessage?(listener: (message: StudioInMessage) => void): () => void
   /**
@@ -237,6 +256,9 @@ export interface StudioHostAdapter {
   /** Shows an export in its folder. Without it, the server's `revealExport` if any. */
   revealExport?(item: StudioExportItem): unknown
 }
+
+/** What {@link StudioHostAdapter.post} answers. */
+export type StudioPostResult = boolean | string
 
 /** Largest exported file the server saves in a project (`StudioApi.saveExport`), in bytes. */
 export const STUDIO_EXPORT_LIMIT = 100 * 1024 * 1024

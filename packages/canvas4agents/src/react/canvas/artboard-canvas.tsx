@@ -104,6 +104,12 @@ export type ArtboardCanvasProps = {
   canvasId?: string
   /** Artboards that never sleep (always an iframe), at any zoom. */
   alwaysLive?: readonly string[]
+  /**
+   * Images of the artboards off screen or zoomed out (`blob:` URLs), so only a few stay live.
+   * Default `true`; `false` keeps every artboard live, for a page whose policy blocks `blob:`
+   * images (some MCP App hosts).
+   */
+  stills?: boolean
   /** The Preview button (top right); absent = no button. */
   onPlay?: (artboardId: string) => void
   /** The Settings button (top right and on each artboard header); absent = no button. */
@@ -153,6 +159,7 @@ export function ArtboardCanvas({
   editor,
   canvasId,
   alwaysLive,
+  stills: stillsOn = true,
   onPlay,
   onOpenSettings,
   settingsOpen = false,
@@ -526,15 +533,19 @@ export function ArtboardCanvas({
     sourceOf: stillSource,
     send: editor.send,
     trigger: stillsTrigger,
-    paused: gesture,
+    paused: gesture || !stillsOn,
   })
   const [freshStills, unavailableStills] = useMemo(() => {
     const ids = layout.map((item) => item.artboard.id)
     return [
       new Set(ids.filter((id) => sameStillSource(stills[id]?.source, contentOf(id, false)))),
-      new Set(ids.filter((id) => sameStillSource(failedStills[id], contentOf(id, false)))),
+      new Set(
+        stillsOn
+          ? ids.filter((id) => sameStillSource(failedStills[id], contentOf(id, false)))
+          : ids,
+      ),
     ]
-  }, [layout, stills, failedStills, contentOf])
+  }, [layout, stills, failedStills, contentOf, stillsOn])
   const activeArtboardId = editor.activeArtboardId
   const liveIds = useMemo(
     () =>

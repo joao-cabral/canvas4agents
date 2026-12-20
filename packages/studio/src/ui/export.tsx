@@ -36,7 +36,11 @@ export const EXPORT_CHOICES: readonly { choice: ExportChoice; label: string; hin
 
 const STORAGE_KEY = 'c4a-studio-export-format'
 
+/** The last choice of this page: where storage throws (a sandboxed MCP App), it is the memory. */
+let remembered: ExportChoice | undefined
+
 function savedChoice(): ExportChoice {
+  if (remembered) return remembered
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (EXPORT_CHOICES.some((item) => item.choice === saved)) return saved as ExportChoice
@@ -95,6 +99,7 @@ export function ExportMenuItems({
   const [transparent, setTransparent] = useState(false)
   const pick = (next: ExportChoice) => {
     setChoice(next)
+    remembered = next
     try {
       localStorage.setItem(STORAGE_KEY, next)
     } catch {}

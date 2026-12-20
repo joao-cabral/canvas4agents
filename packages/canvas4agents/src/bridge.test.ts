@@ -10,6 +10,7 @@ import {
 import {
   type ArtboardBridgeConfig,
   artboardGuides,
+  bridgeTargetOrigin,
   createArtboardSrcDoc,
   DEFAULT_CSP,
   isolateHtml,
@@ -1012,5 +1013,32 @@ test('an export snapshot passes only with its shape and safe root attributes', (
   expect(result({ ...valid, width: 0 })).toMatchObject({ ok: false })
   expect(result({ ...valid, rect: { x: 0, y: 0, width: 0, height: 5 } })).toMatchObject({
     ok: false,
+  })
+})
+
+// A host page in a sandbox without `allow-same-origin` (chat clients serve MCP Apps so) has the
+// origin "null", which `postMessage` refuses as a target: the bridge would throw on every event
+// and the editor would go silent. It posts with "*" instead, still to its parent only.
+describe('artboard bridge in an opaque host', () => {
+  test('posts to "*" when the host origin is "null", and to the origin otherwise', async () => {
+    expect(bridgeTargetOrigin('null')).toBe('*')
+    expect(bridgeTargetOrigin('')).toBe('*')
+    expect(bridgeTargetOrigin('https://a.example')).toBe('https://a.example')
+    const targets: string[] = []
+    const post = window.postMessage.bind(window)
+    const spy = vi
+      .spyOn(window, 'postMessage')
+      .mockImplementation((message: unknown, target?: unknown) => {
+        targets.push(String(target))
+        // As a browser does: "null" is not an origin one can post to.
+        if (target === 'null') throw new DOMException('Invalid target origin', 'SyntaxError')
+        post(message, target as string)
+      })
+    onTestFinished(() => spy.mockRestore())
+    const send = loadBridge(PAGE, { origin: 'null' })
+    const result = await send({ type: 'serialize' })
+    expect(result.ok).toBe(true)
+    expect(targets.length).toBeGreaterThan(0)
+    expect(new Set(targets)).toEqual(new Set(['*']))
   })
 })

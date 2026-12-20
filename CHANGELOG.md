@@ -3,6 +3,14 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- `canvas4agents`: the artboard bridge works in a host page with an opaque origin (`"null"`,
+  a sandbox without `allow-same-origin`, as chat clients serve MCP Apps). It posted to the host's
+  origin, which `postMessage` refuses for `"null"` with a SyntaxError, so the editor went silent.
+  It now posts with `"*"` then, still only to its parent (the host already checks that a message
+  comes from its own artboard frame). `bridgeTargetOrigin(origin)`.
+
 ## 0.3.0-alpha.17
 
 - Released from GitHub with npm trusted publishing (provenance attached); `main` is protected and

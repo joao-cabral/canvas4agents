@@ -69,6 +69,19 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The tool dock folds below its full width plus 24 px a side (was 8), measured from its items
     (the comment tool's menu button included) and again when one changes size: a frame a few px
     wider than what the host shows no longer cuts its last button.
+  - Down to about 200 px (a chat's side panel next to a wide conversation): below 300 px the
+    view toggle goes into "⋯" too, the history and zoom pills get narrower, and the dock puts the
+    hand and the pen into its Insert menu and drops its separators (`dockLevel`: `full`,
+    `compact`, `tiny`). Menus are never wider than the frame, and the status line goes above the
+    dock.
+- **canvas_capture reaches the Studio in the chat when it is slow to poll.** The App draws the
+  capture when it asks for the agent's activity (every second); a host that holds the App's calls
+  while the model's own call runs left it unseen for a few seconds, and the capture failed with
+  "the Studio is not connected … with its live session on". Now a Studio in the chat seen in the
+  last 10 minutes gets 10 s to take it, whatever the host's display mode (only the card in the
+  conversation does not draw); a browser Studio on the live hub captures instead only when no
+  Studio in the chat was seen lately. When nothing can capture, the answer says it is a limit of
+  the MCP App and to call `canvas_open` (`CAPTURE_NOT_OPEN`, `captureThroughChat`).
 
 ## 0.3.0-alpha.18
 

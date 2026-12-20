@@ -173,6 +173,27 @@
 .c4a-studio-main[data-rows="2"] .c4a-view-bar {
   top: 56px;
 }
+/* The status line goes above the dock and the agent's pill, which take the whole width. */
+.c4a-studio-main[data-rows="2"] .c4a-studio-status {
+  bottom: 108px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+}
+/* The narrowest (about 200 px): narrower history and zoom pills. */
+.c4a-studio-main[data-tiny] .c4a-studio-pill-right .c4a-toolbar-separator {
+  display: none;
+}
+.c4a-studio-main[data-tiny] .c4a-studio-pill-right .c4a-tool {
+  min-width: 30px;
+  padding: 0 4px;
+}
+.c4a-studio-main[data-tiny] .c4a-view-bar .c4a-zoom {
+  min-width: 0;
+  padding: 0 8px;
+}
+.c4a-studio-main[data-tiny] .c4a-view-bar .c4a-zoom svg {
+  display: none;
+}
 /* The inspector and the comments cover the canvas instead of squeezing it to nothing. */
 .c4a-studio-main[data-rows="2"] .c4a-side-panel {
   position: absolute;
@@ -184,7 +205,7 @@
   box-shadow: var(--c4a-shadow);
 }
 .c4a-studio-more-menu {
-  min-width: 220px;
+  min-width: min(220px, 100vw - 26px);
 }
 .c4a-studio-more-agent {
   margin: 4px 0 0;
@@ -217,7 +238,7 @@
   font-weight: 600;
 }
 .c4a-studio-switcher-menu {
-  min-width: 240px;
+  min-width: min(240px, 100vw - 26px);
   max-width: 360px;
 }
 .c4a-studio-switcher-row {

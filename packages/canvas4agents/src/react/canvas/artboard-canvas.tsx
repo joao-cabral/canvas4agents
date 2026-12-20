@@ -54,7 +54,7 @@ import {
   pinHold,
   resolveCamera,
 } from './camera-fit.js'
-import { dockCompact } from './dock.js'
+import { type DockWidths, dockLevel } from './dock.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -697,16 +697,22 @@ export function ArtboardCanvas({
   // A canvas narrower than the dock (a chat's side panel): the insert tools fold into one menu.
   const dock = useRef<HTMLDivElement>(null)
   const insertMenu = usePopover()
-  const [fullDockWidth, setFullDockWidth] = useState(0)
-  const compactDock = dockCompact(box.width, fullDockWidth)
-  // Its natural width, from its items (the dock itself is capped at the canvas's width), again
-  // whenever one of them changes size (the comment tool's menu button comes and goes).
+  const [dockWidths, setDockWidths] = useState<DockWidths>({})
+  const level = dockLevel(box.width, dockWidths)
+  const compactDock = level !== 'full'
+  const tinyDock = level === 'tiny'
+  // Its natural width at this level, from its items (the dock itself is capped at the canvas's
+  // width), again whenever one of them changes size (the comment tool's menu button).
   useLayoutEffect(() => {
     const element = dock.current
-    if (compactDock || !element) return
+    if (level === 'tiny' || !element) return
     const measure = () => {
       const width = naturalWidth(element)
-      if (width) setFullDockWidth((current) => (current === width ? current : width))
+      if (width) {
+        setDockWidths((current) =>
+          current[level] === width ? current : { ...current, [level]: width },
+        )
+      }
     }
     measure()
     if (typeof ResizeObserver !== 'function') return
@@ -716,6 +722,18 @@ export function ArtboardCanvas({
   })
   const activeInsertable =
     insertMode && toolbarInsertables.find((insertable) => insertable.kind === editor.insertKind)
+  // The tiny dock's menu also holds the hand and the pen.
+  const menuInsertables = editable ? toolbarInsertables : []
+  const toolMenu = tinyDock || (compactDock && menuInsertables.length > 0)
+  const toolMenuIcon = activeInsertable ? (
+    (activeInsertable.icon ?? <PlusIcon />)
+  ) : tinyDock && panMode ? (
+    <HandIcon />
+  ) : tinyDock && drawMode ? (
+    <PenIcon />
+  ) : (
+    <PlusIcon />
+  )
 
   const dots = background === 'dots' ? dotTile(camera) : undefined
   const viewportStyle: CSSProperties = {
@@ -1035,6 +1053,7 @@ export function ArtboardCanvas({
           <div
             className="c4a-toolbar c4a-tool-bar"
             data-compact={compactDock ? '' : undefined}
+            data-tiny={tinyDock ? '' : undefined}
             ref={dock}
             role="toolbar"
             aria-label={t.tools}
@@ -1049,17 +1068,19 @@ export function ArtboardCanvas({
             >
               <PointerIcon />
             </button>
-            <button
-              aria-label={t.handTool}
-              aria-pressed={panMode}
-              className="c4a-tool"
-              onClick={() => editor.setTool('hand')}
-              title={t.handTool}
-              type="button"
-            >
-              <HandIcon />
-            </button>
-            {editor.drawAvailable ? (
+            {tinyDock ? null : (
+              <button
+                aria-label={t.handTool}
+                aria-pressed={panMode}
+                className="c4a-tool"
+                onClick={() => editor.setTool('hand')}
+                title={t.handTool}
+                type="button"
+              >
+                <HandIcon />
+              </button>
+            )}
+            {editor.drawAvailable && !tinyDock ? (
               <button
                 aria-label={t.drawTool}
                 aria-pressed={drawMode}
@@ -1074,23 +1095,23 @@ export function ArtboardCanvas({
             {drawMode ? (
               <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
             ) : null}
-            {editable && toolbarInsertables.length && compactDock ? (
+            {toolMenu ? (
               <>
                 <span className="c4a-toolbar-separator" />
                 <button
                   aria-expanded={insertMenu.open}
                   aria-haspopup="menu"
                   aria-label={t.insert}
-                  aria-pressed={Boolean(activeInsertable)}
+                  aria-pressed={Boolean(activeInsertable) || (tinyDock && (panMode || drawMode))}
                   className="c4a-tool"
                   data-c4a-tools-more=""
-                  disabled={!activeArtboardId}
+                  disabled={!tinyDock && !activeArtboardId}
                   onClick={() => insertMenu.setOpen(!insertMenu.open)}
                   ref={insertMenu.anchor}
                   title={t.insert}
                   type="button"
                 >
-                  {activeInsertable ? (activeInsertable.icon ?? <PlusIcon />) : <PlusIcon />}
+                  {toolMenuIcon}
                   <ChevronDownIcon size={12} />
                 </button>
                 <Popover
@@ -1102,9 +1123,37 @@ export function ArtboardCanvas({
                   role="menu"
                   side="top"
                 >
-                  {toolbarInsertables.map((insertable) => (
+                  {tinyDock ? (
+                    <>
+                      <MenuItem
+                        checked={panMode}
+                        icon={<HandIcon />}
+                        onSelect={() => {
+                          editor.setTool('hand')
+                          insertMenu.setOpen(false)
+                        }}
+                      >
+                        {t.handTool}
+                      </MenuItem>
+                      {editor.drawAvailable ? (
+                        <MenuItem
+                          checked={drawMode}
+                          icon={<PenIcon />}
+                          onSelect={() => {
+                            editor.setTool(editor.tool === 'draw' ? 'select' : 'draw')
+                            insertMenu.setOpen(false)
+                          }}
+                        >
+                          {t.drawTool}
+                        </MenuItem>
+                      ) : null}
+                      {menuInsertables.length ? <MenuSeparator /> : null}
+                    </>
+                  ) : null}
+                  {menuInsertables.map((insertable) => (
                     <MenuItem
                       checked={insertMode && editor.insertKind === insertable.kind}
+                      disabled={!activeArtboardId}
                       icon={insertable.icon}
                       key={insertable.kind}
                       onSelect={() => {

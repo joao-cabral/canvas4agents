@@ -153,12 +153,15 @@ export function CanvasPill({
   mode,
   onModeChange,
   maxWidth,
+  viewToggle = true,
 }: {
   switchers: Switchers
   mode: ViewMode
   onModeChange: (mode: ViewMode) => void
   /** The room it has (a narrow Studio): the names shorten to fit. */
   maxWidth?: number
+  /** False in the narrowest Studio: the toggle is in the "⋯" menu. */
+  viewToggle?: boolean
 }) {
   return (
     <div
@@ -170,8 +173,12 @@ export function CanvasPill({
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
       {SEPARATOR}
       <Switcher {...switchers.artboards} />
-      {SEPARATOR}
-      <ViewToggle mode={mode} onChange={onModeChange} />
+      {viewToggle ? (
+        <>
+          {SEPARATOR}
+          <ViewToggle mode={mode} onChange={onModeChange} />
+        </>
+      ) : null}
     </div>
   )
 }

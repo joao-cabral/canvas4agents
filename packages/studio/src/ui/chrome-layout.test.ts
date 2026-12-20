@@ -3,6 +3,7 @@ import {
   CHROME_GAP,
   CHROME_MARGIN,
   CHROME_MORE_BELOW,
+  CHROME_TINY_BELOW,
   CHROME_TWO_ROWS_BELOW,
   chromeLayout,
   switcherRoom,
@@ -14,28 +15,40 @@ import {
 describe('chromeLayout', () => {
   test('a wide Studio keeps every action in its bar, on one row', () => {
     for (const width of [CHROME_MORE_BELOW, 640, 900, 1440]) {
-      expect(chromeLayout(width)).toEqual({ more: [], rows: 1 })
+      expect(chromeLayout(width)).toEqual({ more: [], rows: 1, tiny: false })
     }
   })
 
   test('an unknown width (not measured yet) keeps the full layout', () => {
-    expect(chromeLayout(0)).toEqual({ more: [], rows: 1 })
-    expect(chromeLayout(Number.NaN)).toEqual({ more: [], rows: 1 })
+    expect(chromeLayout(0)).toEqual({ more: [], rows: 1, tiny: false })
+    expect(chromeLayout(Number.NaN)).toEqual({ more: [], rows: 1, tiny: false })
   })
 
   test('below the first breakpoint Preview, Settings, Export and the agent go into "⋯"', () => {
     expect(chromeLayout(CHROME_MORE_BELOW - 1)).toEqual({
       more: ['play', 'settings', 'export', 'agent'],
       rows: 1,
+      tiny: false,
     })
     expect(chromeLayout(CHROME_TWO_ROWS_BELOW).rows).toBe(1)
   })
 
   test('below the second the switchers get a row of their own', () => {
-    for (const width of [CHROME_TWO_ROWS_BELOW - 1, 380, 320]) {
+    for (const width of [CHROME_TWO_ROWS_BELOW - 1, 380, 320, CHROME_TINY_BELOW]) {
       const layout = chromeLayout(width)
       expect(layout.rows).toBe(2)
+      expect(layout.tiny).toBe(false)
       expect(layout.more).toEqual(['play', 'settings', 'export', 'agent'])
+    }
+  })
+
+  test('below the third (a side panel by a wide chat, down to 200) the view toggle goes too', () => {
+    for (const width of [CHROME_TINY_BELOW - 1, 280, 240, 200]) {
+      expect(chromeLayout(width)).toEqual({
+        more: ['view', 'play', 'settings', 'export', 'agent'],
+        rows: 2,
+        tiny: true,
+      })
     }
   })
 })

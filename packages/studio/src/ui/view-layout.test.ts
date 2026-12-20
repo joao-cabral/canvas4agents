@@ -17,6 +17,14 @@ describe('the View layout', () => {
     expect(viewLayout({ displayMode: 'pip', availableDisplayModes: both }).kind).toBe('card')
   })
 
+  test('inline in a host without full screen is the whole Studio (it draws the captures)', () => {
+    expect(viewLayout({ displayMode: 'inline', availableDisplayModes: ['inline'] }).kind).toBe(
+      'studio',
+    )
+    expect(viewLayout({ displayMode: 'inline' }).kind).toBe('studio')
+    expect(viewLayout(undefined).kind).toBe('studio')
+  })
+
   test('a fixed height is filled exactly', () => {
     const context = {
       displayMode: 'fullscreen',

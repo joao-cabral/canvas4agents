@@ -33,6 +33,7 @@ export {
   CAPTURE_NOT_OPEN,
   CaptureQueue,
   type CaptureRequest,
+  captureThroughChat,
 } from './captures.js'
 export {
   createStudioHandler,

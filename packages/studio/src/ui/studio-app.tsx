@@ -97,6 +97,7 @@ import {
 } from './host-notes.js'
 import { onPageZoomStep, zoomCanvasBy } from './page-zoom-input.js'
 import type { PageZoomStep } from './page-zoom-levels.js'
+import { GridIcon, SquareIcon } from './switcher.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
 
@@ -1273,7 +1274,13 @@ function StudioCanvas({
   return (
     <CanvasHostProvider {...canvasHost} assistant={assistant}>
       <div className="c4a-root c4a-studio">
-        <main className="c4a-studio-main" data-rows={layout.rows} data-view={view.mode} ref={main}>
+        <main
+          className="c4a-studio-main"
+          data-rows={layout.rows}
+          data-tiny={layout.tiny ? '' : undefined}
+          data-view={view.mode}
+          ref={main}
+        >
           {empty ? <p className="c4a-studio-hint">{EMPTY_HINT}</p> : null}
           <ArtboardCanvas
             background="dots"
@@ -1357,6 +1364,7 @@ function StudioCanvas({
           ) : files.artboards.length ? (
             <CanvasPill
               maxWidth={room}
+              viewToggle={!layout.more.includes('view')}
               mode={view.mode}
               onModeChange={view.setMode}
               switchers={switchers}
@@ -1400,6 +1408,33 @@ function StudioCanvas({
                       menu: exportMenu,
                       items: (
                         <>
+                          {layout.more.includes('view') ? (
+                            <>
+                              <MenuItem
+                                checked={view.mode === 'canvas'}
+                                icon={<GridIcon />}
+                                onSelect={() => {
+                                  exportMenu.setOpen(false)
+                                  view.setMode('canvas')
+                                }}
+                                shortcut="⇧2"
+                              >
+                                Canvas: every artboard
+                              </MenuItem>
+                              <MenuItem
+                                checked={view.mode === 'page'}
+                                icon={<SquareIcon />}
+                                onSelect={() => {
+                                  exportMenu.setOpen(false)
+                                  view.setMode('page')
+                                }}
+                                shortcut="⇧2"
+                              >
+                                Page: one at a time
+                              </MenuItem>
+                              <MenuSeparator />
+                            </>
+                          ) : null}
                           <MenuItem
                             disabled={!active}
                             icon={<PlayIcon />}

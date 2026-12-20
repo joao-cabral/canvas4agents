@@ -2,7 +2,7 @@ import { MenuItem, usePopover } from 'canvas4agents/react'
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { ActionsPill } from './chrome.js'
+import { ActionsPill, CanvasPill } from './chrome.js'
 
 // A narrow Studio puts Preview, Settings, Export and the agent's status behind one "⋯" button:
 // they must stay one click away, and the menu must close like any other.
@@ -106,5 +106,35 @@ describe('the "⋯" menu', () => {
     expect(menu()).not.toBeNull()
     act(() => more()?.click())
     expect(menu()).toBeNull()
+  })
+})
+
+describe('the view toggle', () => {
+  const switcher = {
+    items: [{ id: 'home', label: 'Home', name: 'Home' }],
+    currentId: 'home',
+    onChoose: () => {},
+  }
+  const switchers = { files: switcher, artboards: switcher }
+  const toggle = () => container.querySelector('.c4a-studio-view-toggle')
+
+  test('sits in the switchers\' pill, and leaves it for "⋯" in the narrowest Studio', () => {
+    act(() =>
+      root.render(<CanvasPill mode="canvas" onModeChange={() => {}} switchers={switchers} />),
+    )
+    expect(toggle()).not.toBeNull()
+    act(() =>
+      root.render(
+        <CanvasPill
+          maxWidth={176}
+          mode="canvas"
+          onModeChange={() => {}}
+          switchers={switchers}
+          viewToggle={false}
+        />,
+      ),
+    )
+    expect(toggle()).toBeNull()
+    expect(container.querySelector<HTMLElement>('[role="toolbar"]')?.style.maxWidth).toBe('176px')
   })
 })

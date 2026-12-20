@@ -4,27 +4,36 @@
 export const CHROME_MORE_BELOW = 600
 /** Below this width the switchers get a row of their own, above the history and zoom pills. */
 export const CHROME_TWO_ROWS_BELOW = 480
+/**
+ * Below this width (a chat's side panel next to a wide conversation, down to about 200 px) the
+ * view toggle goes into "⋯" too, and the history and zoom pills get narrower.
+ */
+export const CHROME_TINY_BELOW = 300
 /** The left and right margin of the pills on the canvas. */
 export const CHROME_MARGIN = 12
 /** The room kept between the switchers and the pills on their right. */
 export const CHROME_GAP = 8
 
 /** What may go into the "⋯" menu, in its order. */
-export type ChromeMoreItem = 'play' | 'settings' | 'export' | 'agent'
+export type ChromeMoreItem = 'view' | 'play' | 'settings' | 'export' | 'agent'
 
 export type ChromeLayout = {
   /** What moves from the bars into "⋯" (empty: no "⋯"). */
   more: readonly ChromeMoreItem[]
   /** 2: the switchers on the first row, history and zoom on the second. */
   rows: 1 | 2
+  /** The narrowest: narrower history and zoom pills. */
+  tiny: boolean
 }
 
-const ALL_MORE: readonly ChromeMoreItem[] = ['play', 'settings', 'export', 'agent']
+const NARROW_MORE: readonly ChromeMoreItem[] = ['play', 'settings', 'export', 'agent']
+const TINY_MORE: readonly ChromeMoreItem[] = ['view', ...NARROW_MORE]
 
 /** The chrome's layout for the Studio's width (0 or unknown: the full layout). */
 export function chromeLayout(width: number): ChromeLayout {
-  if (!(width > 0) || width >= CHROME_MORE_BELOW) return { more: [], rows: 1 }
-  return { more: ALL_MORE, rows: width < CHROME_TWO_ROWS_BELOW ? 2 : 1 }
+  if (!(width > 0) || width >= CHROME_MORE_BELOW) return { more: [], rows: 1, tiny: false }
+  if (width < CHROME_TINY_BELOW) return { more: TINY_MORE, rows: 2, tiny: true }
+  return { more: NARROW_MORE, rows: width < CHROME_TWO_ROWS_BELOW ? 2 : 1, tiny: false }
 }
 
 /**

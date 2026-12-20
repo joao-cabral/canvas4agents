@@ -3,6 +3,12 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.17
+
+- Released from GitHub with npm trusted publishing (provenance attached); `main` is protected and
+  every change goes through a pull request (see `CONTRIBUTING.md`). Before 1.0 every release goes
+  to the `latest` dist-tag. No change to the packages' code.
+
 ## 0.3.0-alpha.16
 
 - **The Studio's server without HTTP**: `createStudioBackend({ workspace, … })` in

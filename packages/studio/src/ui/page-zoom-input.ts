@@ -134,7 +134,8 @@ export function startPageZoomInput(): () => void {
   cleanups.push(() => window.removeEventListener('pointermove', onPointer, { capture: true }))
 
   // A ctrl/meta wheel (a trackpad pinch arrives as one) over the chrome around the canvas (bars,
-  // panels, popovers) would zoom the page: it goes to the canvas at the same point instead. Over
+  // panels) would zoom the page: it goes to the canvas at the same point instead; over a menu or
+  // a dialog it does nothing. Over
   // the canvas the canvas takes it; over an artboard the artboard's bridge forwards it.
   const onWheel = (event: WheelEvent) => {
     if (!event.isTrusted || !(event.ctrlKey || event.metaKey)) return
@@ -142,6 +143,8 @@ export function startPageZoomInput(): () => void {
     if (!element) return
     event.preventDefault()
     const target = event.target instanceof Element ? event.target : null
+    // Over a menu or a dialog: neither the page nor the canvas zooms.
+    if (target?.closest('[data-c4a-overlay], [role="dialog"], [role="menu"]')) return
     const onCanvas =
       target &&
       element.contains(target) &&

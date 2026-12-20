@@ -46,11 +46,11 @@ const item = (text: string) =>
   [...(menu()?.querySelectorAll<HTMLElement>('.c4a-menu-item') ?? [])].find((element) =>
     element.textContent?.includes(text),
   )
+const chip = (label: string) =>
+  menu()?.querySelector<HTMLButtonElement>(`.c4a-studio-menu-chip[aria-label^="${label}"]`)
+const row = (label: string) => menu()?.querySelector<HTMLElement>(`fieldset[aria-label="${label}"]`)
 const more = () => document.querySelector<HTMLButtonElement>('[data-c4a-more]')
-const zoomLabel = () =>
-  [...(menu()?.querySelectorAll('*') ?? [])]
-    .map((element) => element.textContent ?? '')
-    .find((text) => /^Zoom \d+%$/.test(text))
+const zoomShown = () => menu()?.querySelector('.c4a-studio-menu-row-value')?.textContent
 
 describe('StudioApp in a narrow panel', () => {
   let container: HTMLDivElement
@@ -90,36 +90,62 @@ describe('StudioApp in a narrow panel', () => {
     expect(more()?.closest('[aria-label="Artboards and view"]')).not.toBeNull()
 
     await act(async () => more()?.click())
-    for (const text of [
-      'Undo',
-      'Redo',
-      'Zoom in',
-      'Zoom out',
-      'Zoom to fit',
-      'Zoom to 100%',
-      'Canvas: every artboard',
-      'Page: one at a time',
-      'Preview',
-      'Settings',
-    ]) {
-      expect(item(text), text).toBeDefined()
+    // Compact rows: history, zoom, view (one shortcut for the toggle).
+    expect(row('History')).toBeTruthy()
+    expect(row('Zoom')?.textContent).toMatch(/\d+%/)
+    expect(row('View')?.querySelectorAll('.c4a-menu-shortcut')).toHaveLength(1)
+    expect(row('View')?.textContent).toContain('⇧2')
+    for (const label of ['Undo', 'Redo', 'Zoom out', 'Zoom in', 'Zoom to fit', 'Zoom to 100%']) {
+      expect(chip(label), label).toBeTruthy()
     }
-    expect(zoomLabel()).toMatch(/^Zoom \d+%$/)
+    expect(item('Preview')).toBeDefined()
+    expect(item('Settings')).toBeDefined()
+    // Export is one row: its formats are a submenu, with a way back.
+    expect(item('PNG')).toBeUndefined()
+    await act(async () => item('Export…')?.click())
+    expect(item('PNG 2x')).toBeDefined()
+    expect(item('Preview')).toBeUndefined()
+    await act(async () => item('Export')?.click())
+    expect(item('Preview')).toBeDefined()
   })
 
   test('its zoom and view items act on the canvas', async () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => Boolean(more()))
     await act(async () => more()?.click())
-    await act(async () => item('Zoom to 100%')?.click())
-    expect(zoomLabel()).toBe('Zoom 100%')
-    await act(async () => item('Zoom in')?.click())
-    expect(zoomLabel()).toBe('Zoom 125%')
-    await act(async () => item('Zoom to fit')?.click())
-    expect(zoomLabel()).not.toBe('Zoom 125%')
-
-    if (!menu()) await act(async () => more()?.click())
-    await act(async () => item('Page: one at a time')?.click())
+    await act(async () => chip('Zoom to 100%')?.click())
+    expect(zoomShown()).toBe('100%')
+    await act(async () => chip('Zoom in')?.click())
+    expect(zoomShown()).toBe('125%')
+    await act(async () => chip('Zoom to fit')?.click())
+    expect(zoomShown()).not.toBe('125%')
+    await act(async () => chip('Page: one at a time')?.click())
     await until(() => document.querySelector('main')?.getAttribute('data-view') === 'page')
+  })
+
+  test('the wheel over the menu scrolls it, and never pans or zooms the canvas', async () => {
+    await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
+    await until(() => Boolean(more()))
+    await act(async () => more()?.click())
+    await act(async () => chip('Zoom to 100%')?.click())
+    const world = () => document.querySelector<HTMLElement>('.c4a-world')?.style.transform
+    const before = world()
+    let reached = 0
+    const viewport = document.querySelector('.c4a-viewport')
+    viewport?.addEventListener('wheel', () => reached++)
+    window.addEventListener('wheel', () => reached++, { once: true })
+    for (const init of [{ deltaY: 120 }, { deltaY: -40, ctrlKey: true }]) {
+      const event = new WheelEvent('wheel', { ...init, bubbles: true, cancelable: true })
+      await act(async () => {
+        row('Zoom')?.dispatchEvent(event)
+      })
+      // Not cancelled: the browser scrolls the menu.
+      if (!init.ctrlKey) expect(event.defaultPrevented).toBe(false)
+    }
+    expect(reached).toBe(0)
+    expect(world()).toBe(before)
+    expect(zoomShown()).toBe('100%')
+    // The menu scrolls past what fits.
+    expect(menu()?.style.overflowY).toBe('auto')
   })
 })

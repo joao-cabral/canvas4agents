@@ -52,7 +52,8 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - `@canvas4agents/studio`: below 600 px wide, Preview, Settings, Export and the agent's status
     go into a "⋯" menu next to undo and redo (⇧⌘E opens it). Below 480 px the top is one pill on
     one row: the switchers and "⋯", which also holds undo and redo, the zoom (its % and zoom in,
-    out, to fit and to 100%) and the view (canvas or page); the keys work as before. The inspector
+    out, to fit and to 100%) and the view (canvas or page), each as one row of small buttons,
+    then Preview, Settings and **Export…**, a submenu with a way back; the keys work as before. The inspector
     and the comments cover the canvas instead of squeezing it, and the switchers' names shorten
     to fit. The breakpoints are pure functions (`chrome-layout.ts`).
   - `canvas4agents/react`: the tool dock folds its insert tools into one **Insert** menu when it
@@ -75,6 +76,12 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     hand and the pen into its Insert menu too and drops its separators (`dockLevel`: `full`,
     `compact`, `tiny`). Menus are never wider than the frame, and the status line goes above the
     dock.
+  - Menus and popovers fit a short frame: they open on the side of their trigger with room (or
+    the one with more), measured by their whole height, are capped there and scroll (a thin
+    scrollbar). Before, a menu taller than the frame below its trigger ran off the bottom without
+    scrolling. The wheel over one scrolls it and stops at its ends; it never pans or zooms the
+    canvas, and a pinch over one zooms neither the page nor the canvas. The View is never taller
+    than a short panel (it was at least 420 px, which hid the dock).
 - **canvas_capture reaches the Studio in the chat when it is slow to poll.** The App draws the
   capture when it asks for the agent's activity (every second); a host that holds the App's calls
   while the model's own call runs left it unseen for a few seconds, and the capture failed with

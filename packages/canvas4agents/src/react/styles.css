@@ -662,6 +662,8 @@
   max-width: calc(100vw - 26px);
   max-height: min(70vh, 480px);
   overflow: auto;
+  /* The wheel scrolls the menu and stops at its ends: it never reaches the page or the canvas. */
+  overscroll-behavior: contain;
   padding: 4px;
   background: var(--c4a-surface);
   color: var(--c4a-fg);

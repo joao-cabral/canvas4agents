@@ -14,7 +14,8 @@ html.c4a-dark body {
 
 .view-studio {
   box-sizing: border-box;
-  min-height: 420px;
+  /* Never taller than its frame (a short side panel): the dock stays on screen. */
+  min-height: min(420px, 100vh);
   overflow: hidden;
 }
 

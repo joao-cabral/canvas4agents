@@ -15,13 +15,15 @@ import {
   captureArtboardPage,
   createCanvasCopy,
   exportEditorArtboards,
+  FitIcon,
   Inspector,
   KeepProposalButton,
   LayersPanel,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
+  MinusIcon,
   PlayIcon,
+  PlusIcon,
   PrototypeView,
   RedoIcon,
   SidePanel,
@@ -69,6 +71,8 @@ import {
   ActionsPill,
   CanvasPill,
   EmptyPill,
+  MenuChip,
+  MenuRow,
   MoreMenu,
   PageHeader,
   type Status,
@@ -1254,86 +1258,75 @@ function StudioCanvas({
   useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
   const canStep = (direction: 'undo' | 'redo') =>
     Boolean(active && editor.documents.read(active)?.[direction].length)
+  const zoomBy = (action: 'in' | 'out' | 'fit' | 'reset') => {
+    const key = zoomKey(action)
+    if (key) editor.handleKey(key)
+  }
+  // The "⋯" menu of a narrow Studio: compact rows, then Preview, Settings and Export… (a
+  // submenu), so it stays short in a short panel.
   const moreItems = (
     <>
       {layout.more.includes('history') && editor.editable ? (
-        <>
-          <MenuItem
+        <MenuRow label="History" shortcut="⌘Z">
+          <MenuChip
             disabled={!canStep('undo')}
-            icon={<UndoIcon />}
+            label="Undo (⌘Z)"
             onSelect={() => {
-              exportMenu.setOpen(false)
               if (active) editor.stepFromBar(active, 'undo')
             }}
-            shortcut="⌘Z"
           >
-            Undo
-          </MenuItem>
-          <MenuItem
+            <UndoIcon size={15} />
+          </MenuChip>
+          <MenuChip
             disabled={!canStep('redo')}
-            icon={<RedoIcon />}
+            label="Redo (⇧⌘Z)"
             onSelect={() => {
-              exportMenu.setOpen(false)
               if (active) editor.stepFromBar(active, 'redo')
             }}
-            shortcut="⇧⌘Z"
           >
-            Redo
-          </MenuItem>
-          <MenuSeparator />
-        </>
+            <RedoIcon size={15} />
+          </MenuChip>
+        </MenuRow>
       ) : null}
       {layout.more.includes('zoom') ? (
-        <>
-          <MenuLabel>Zoom {Math.round(zoom * 100)}%</MenuLabel>
-          {(
-            [
-              ['in', copy.zoomIn, '⌘+'],
-              ['out', copy.zoomOut, '⌘−'],
-              ['fit', copy.zoomFit, '⇧1'],
-              ['reset', 'Zoom to 100%', '⇧0'],
-            ] as const
-          ).map(([action, label, keys]) => (
-            <MenuItem
-              key={action}
-              onSelect={() => {
-                const key = zoomKey(action)
-                if (key) editor.handleKey(key)
-              }}
-              shortcut={keys}
-            >
-              {label}
-            </MenuItem>
-          ))}
-          <MenuSeparator />
-        </>
+        <MenuRow
+          label="Zoom"
+          title={<span className="c4a-studio-menu-row-value">{Math.round(zoom * 100)}%</span>}
+        >
+          <MenuChip label={`${copy.zoomOut} (⌘−)`} onSelect={() => zoomBy('out')}>
+            <MinusIcon size={14} />
+          </MenuChip>
+          <MenuChip label={`${copy.zoomIn} (⌘+)`} onSelect={() => zoomBy('in')}>
+            <PlusIcon size={14} />
+          </MenuChip>
+          <MenuChip label={`${copy.zoomFit} (⇧1)`} onSelect={() => zoomBy('fit')}>
+            <FitIcon size={14} />
+          </MenuChip>
+          <MenuChip label="Zoom to 100% (⇧0)" onSelect={() => zoomBy('reset')}>
+            1:1
+          </MenuChip>
+        </MenuRow>
       ) : null}
       {layout.more.includes('view') ? (
-        <>
-          <MenuItem
-            checked={view.mode === 'canvas'}
-            icon={<GridIcon />}
-            onSelect={() => {
-              exportMenu.setOpen(false)
-              view.setMode('canvas')
-            }}
-            shortcut="⇧2"
+        <MenuRow label="View" shortcut="⇧2">
+          <MenuChip
+            label="Canvas: every artboard"
+            onSelect={() => view.setMode('canvas')}
+            pressed={view.mode === 'canvas'}
           >
-            Canvas: every artboard
-          </MenuItem>
-          <MenuItem
-            checked={view.mode === 'page'}
-            icon={<SquareIcon />}
-            onSelect={() => {
-              exportMenu.setOpen(false)
-              view.setMode('page')
-            }}
-            shortcut="⇧2"
+            <GridIcon size={15} />
+          </MenuChip>
+          <MenuChip
+            label="Page: one at a time"
+            onSelect={() => view.setMode('page')}
+            pressed={view.mode === 'page'}
           >
-            Page: one at a time
-          </MenuItem>
-          <MenuSeparator />
-        </>
+            <SquareIcon size={15} />
+          </MenuChip>
+        </MenuRow>
+      ) : null}
+      {layout.more.some((item) => item === 'history' || item === 'zoom' || item === 'view') ? (
+        <MenuSeparator />
       ) : null}
       <MenuItem
         disabled={!active}
@@ -1356,18 +1349,20 @@ function StudioCanvas({
       >
         {copy.settings}
       </MenuItem>
-      <MenuSeparator />
-      <ExportMenuItems
-        busy={exporting}
-        onExport={(request) => {
-          exportMenu.setOpen(false)
-          runExport(request)
-        }}
-        recent={recentExports()}
-        scopes={exportScopes()}
-      />
     </>
   )
+  const moreExport = (
+    <ExportMenuItems
+      busy={exporting}
+      onExport={(request) => {
+        exportMenu.setOpen(false)
+        runExport(request)
+      }}
+      recent={recentExports()}
+      scopes={exportScopes()}
+    />
+  )
+
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
   const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
   const page = view.mode === 'page' ? view.page : undefined
@@ -1484,6 +1479,7 @@ function StudioCanvas({
               more={
                 layout.onePill ? (
                   <MoreMenu
+                    exportItems={moreExport}
                     folder={project.directory}
                     items={moreItems}
                     menu={exportMenu}
@@ -1530,7 +1526,7 @@ function StudioCanvas({
               main={main}
               more={
                 layout.more.length && !layout.onePill
-                  ? { menu: exportMenu, items: moreItems }
+                  ? { menu: exportMenu, items: moreItems, exportItems: moreExport }
                   : undefined
               }
               onLeftChange={setRightPillsLeft}

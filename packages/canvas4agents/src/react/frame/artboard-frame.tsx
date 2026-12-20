@@ -15,6 +15,7 @@ import type { ArtboardRect } from '../../protocol.js'
 import { type ResizeHandle, resizeCursor } from '../../resize.js'
 import { type ArtboardBridgeConfig, createArtboardSrcDoc } from '../../srcdoc.js'
 import { CommentPin } from '../comments/comments.js'
+import { GripIcon } from '../icons.js'
 import type { CanvasViewport } from '../types.js'
 import { type ArtboardSender, useArtboardChannel } from '../use-artboard-channel.js'
 import { type LocalArea, useCanvasMotion, useKeepInside, useVisibleArea } from './keep-inside.js'
@@ -68,6 +69,8 @@ const PIN_SPACE = 34
 const BUBBLE_SPACE = 44
 const TALL_SELECTION = 240
 const HANDLE = 7
+/** How long the pointer stays on the name for its tooltip to have shown (`tooltips.ts`). */
+const NAME_REST_MS = 500
 const RESIZE_HANDLES = [
   { x: -1, y: -1 },
   { x: 0, y: -1 },
@@ -136,6 +139,8 @@ export type ArtboardFrameProps = {
   onFocusArtboard?: (artboardId: string) => void
   /** A press on the name, where a drag of the artboard starts. Absent: the name only clicks. */
   onNamePointerDown?: (event: ReactPointerEvent<HTMLButtonElement>, artboardId: string) => void
+  /** The pointer left the name after resting on it long enough for its tooltip to show. */
+  onNameRest?: () => void
   /** The artboard is being dragged elsewhere: it shows dimmed. */
   moving?: boolean
   /** Header buttons, shown on hover, focus or when selected. */
@@ -185,6 +190,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   onSelectArtboard,
   onFocusArtboard,
   onNamePointerDown,
+  onNameRest,
   moving = false,
   actions,
   nameHint,
@@ -236,6 +242,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   const shift = useKeepInside(bubble, outline, Boolean(selection && selectionBar))
   const labelShift = useKeepInside(label, outline, Boolean(selection), 4)
   const area = useVisibleArea(container, Boolean(pins?.length))
+  const restStart = useRef<number | undefined>(undefined)
 
   return (
     <section
@@ -257,10 +264,21 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             onClick={() => onSelectArtboard?.(id)}
             onDoubleClick={() => onFocusArtboard?.(id)}
             onPointerDown={onNamePointerDown ? (event) => onNamePointerDown(event, id) : undefined}
+            onPointerEnter={onNameRest ? () => (restStart.current = Date.now()) : undefined}
+            onPointerLeave={
+              onNameRest
+                ? () => {
+                    const since = restStart.current
+                    restStart.current = undefined
+                    if (since !== undefined && Date.now() - since >= NAME_REST_MS) onNameRest()
+                  }
+                : undefined
+            }
             title={nameHint}
             type="button"
           >
-            {name}
+            {onNamePointerDown ? <GripIcon className="c4a-artboard-grip" size={12} /> : null}
+            <span className="c4a-artboard-label">{name}</span>
           </button>
           {actions ? <div className="c4a-artboard-actions">{actions}</div> : null}
         </div>

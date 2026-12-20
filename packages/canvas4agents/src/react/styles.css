@@ -400,10 +400,12 @@
 }
 .c4a-artboard-name {
   flex: 1 1 64px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
   overflow: hidden;
   text-align: left;
-  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 4px;
   border: 0;
@@ -456,9 +458,33 @@
 .c4a-artboard[data-selected] .c4a-artboard-actions {
   display: flex;
 }
-/* A name that drags its artboard (ArtboardCanvas `onArrange`). */
+.c4a-artboard-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A name that drags its artboard (ArtboardCanvas `onArrange`): the grab cursor, and a grip that
+   shows with the actions (it takes its room always, so the name does not jump). */
 .c4a-artboard-name[data-draggable] {
   touch-action: none;
+  cursor: grab;
+  margin-left: -4px;
+}
+.c4a-artboard-grip {
+  flex: none;
+  color: var(--c4a-fg-subtle);
+  opacity: 0;
+}
+.c4a-artboard-header:hover .c4a-artboard-grip,
+.c4a-artboard-name:focus-visible .c4a-artboard-grip,
+.c4a-artboard[data-selected] .c4a-artboard-grip {
+  opacity: 1;
+}
+/* During the drag, whatever is under the pointer (the captured name included); after the rules
+   above, so it wins over them. */
+.c4a-canvas[data-arranging],
+.c4a-canvas[data-arranging] * {
+  cursor: grabbing;
 }
 .c4a-artboard[data-moving] {
   opacity: 0.35;

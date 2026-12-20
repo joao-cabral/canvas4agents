@@ -52,6 +52,7 @@ import {
 import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bubble.js'
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasComment, CanvasViewport } from '../types.js'
+import { ARRANGE_HINT_LIMIT, arrangeHintCount, saveArrangeHintCount } from './arrange-hint.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
 import {
   type CameraHold,
@@ -612,6 +613,14 @@ export function ArtboardCanvas({
   const onArrangeRef = useRef(onArrange)
   onArrangeRef.current = onArrange
   const arrangeEnabled = Boolean(onArrange) && !pageArtboard && artboards.length > 1
+  const dragsNames = arrangeEnabled && !panMode
+  // "Drag to move" replaces the name's hint the first few times (`arrange-hint.ts`).
+  const [hintCount, setHintCount] = useState(arrangeHintCount)
+  const dragHint = dragsNames && hintCount < ARRANGE_HINT_LIMIT
+  const countDragHint = useCallback(
+    () => setHintCount(saveArrangeHintCount(arrangeHintCount() + 1)),
+    [],
+  )
   const startArrange = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>, artboardId: string) => {
       if (event.button !== 0 || !onArrangeRef.current) return
@@ -694,7 +703,10 @@ export function ArtboardCanvas({
         cancelAnimationFrame(frame)
         if (!dragging) return
         setMoving(undefined)
-        if (drop && target) onArrangeRef.current?.(target.moves, artboardId)
+        if (drop && target) {
+          onArrangeRef.current?.(target.moves, artboardId)
+          setHintCount(saveArrangeHintCount(ARRANGE_HINT_LIMIT))
+        }
         // The click that follows the drag selects the artboard it moved, as a click would.
       }
       const up = (next: PointerEvent) => {
@@ -958,6 +970,7 @@ export function ArtboardCanvas({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the canvas takes the shortcuts (⌘Z, Delete, Space) while focus is on it. */}
       <div
         className={['c4a-root c4a-canvas', className].filter(Boolean).join(' ')}
+        data-arranging={moving ? '' : undefined}
         onKeyDown={editor.onRootKeyDown}
         onKeyUp={editor.onRootKeyUp}
         ref={root}
@@ -1044,10 +1057,11 @@ export function ArtboardCanvas({
                     top={item.top}
                     live={live}
                     name={artboard.name}
-                    nameHint={t.artboardHint}
+                    nameHint={dragHint ? t.artboardDragHint : t.artboardHint}
                     onEvent={editor.onFrameEvent}
                     onFocusArtboard={focusArtboard}
-                    onNamePointerDown={arrangeEnabled && !panMode ? startArrange : undefined}
+                    onNamePointerDown={dragsNames ? startArrange : undefined}
+                    onNameRest={dragHint ? countDragHint : undefined}
                     moving={moving?.id === artboard.id}
                     onPin={(commentId) => {
                       if (commentId !== 'draft') editor.openCommentThread(commentId)

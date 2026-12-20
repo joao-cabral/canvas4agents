@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ArrangeMove } from '../../agent/arrange.js'
 import { type CanvasEditor, useCanvasEditor } from '../editor/use-canvas-editor.js'
 import { createCanvasCopy } from '../i18n/index.js'
+import { ARRANGE_HINT_LIMIT, saveArrangeHintCount } from './arrange-hint.js'
 import { ArtboardCanvas, type ArtboardCanvasProps } from './artboard-canvas.js'
 
 // Dragging an artboard by its name: a click still selects, past a few px the drag shows where it
@@ -29,6 +30,8 @@ let container: HTMLDivElement
 let editor: CanvasEditor
 
 beforeEach(() => {
+  localStorage.clear()
+  saveArrangeHintCount(0)
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -82,12 +85,14 @@ describe('dragging an artboard by its name', () => {
     expect(container.querySelector('.c4a-arrange-ghost')).not.toBeNull()
     const bar = container.querySelector<HTMLElement>('.c4a-arrange-drop[data-kind="line"]')
     expect(bar?.style.left).toBe(`${1344 - 32 - 1.5}px`)
-    // The iframes are covered so they do not take the pointer.
+    // The iframes are covered so they do not take the pointer; the whole canvas grabs.
     expect(container.querySelector('.c4a-drag-layer')).not.toBeNull()
+    expect(container.querySelector('.c4a-canvas')?.hasAttribute('data-arranging')).toBe(true)
     pointer(name, 'pointerup', 1500, 400)
     expect(onArrange).toHaveBeenCalledWith([{ op: 'move', artboards: ['c'], before: 'b' }], 'c')
     expect(container.querySelector('.c4a-arrange-drop')).toBeNull()
     expect(container.querySelector('[data-moving]')).toBeNull()
+    expect(container.querySelector('[data-arranging]')).toBeNull()
   })
 
   test('drops into a new row below an artboard', () => {
@@ -141,5 +146,70 @@ describe('dragging an artboard by its name', () => {
     expect(nameOf('a').hasAttribute('data-draggable')).toBe(false)
     render({ onArrange: () => {} })
     expect(nameOf('a').hasAttribute('data-draggable')).toBe(true)
+  })
+
+  test('the grip shows only where the name drags', () => {
+    const grip = (id: string) => nameOf(id).querySelector('.c4a-artboard-grip')
+    render()
+    expect(grip('a')).toBeNull()
+    expect(nameOf('a').textContent).toBe('A')
+    render({ onArrange: () => {} })
+    expect(grip('a')).not.toBeNull()
+    expect(nameOf('a').textContent).toBe('A')
+  })
+
+  test('"Drag to move" the first few times the pointer rests on a name, then the usual hint', () => {
+    vi.useFakeTimers()
+    try {
+      render({ onArrange: () => {} })
+      const name = nameOf('a')
+      const rest = (ms: number) => {
+        act(() => {
+          name.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+        })
+        vi.advanceTimersByTime(ms)
+        act(() => {
+          name.dispatchEvent(
+            new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+          )
+        })
+      }
+      expect(name.title).toBe(copy.artboardDragHint)
+      // Passing over it quickly does not count.
+      rest(50)
+      for (let time = 1; time < ARRANGE_HINT_LIMIT; time++) rest(800)
+      expect(name.title).toBe(copy.artboardDragHint)
+      rest(800)
+      expect(name.title).toBe(copy.artboardHint)
+      expect(localStorage.getItem('canvas4agents:arrange-hint')).toBe(String(ARRANGE_HINT_LIMIT))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the hint is remembered, and works without storage', () => {
+    localStorage.setItem('canvas4agents:arrange-hint', String(ARRANGE_HINT_LIMIT))
+    render({ onArrange: () => {} })
+    expect(nameOf('a').title).toBe(copy.artboardHint)
+    act(() => root.unmount())
+    root = createRoot(container)
+    localStorage.clear()
+    saveArrangeHintCount(0)
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('sandboxed')
+    })
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('sandboxed')
+    })
+    try {
+      render({ onArrange: () => {} })
+      expect(nameOf('a').title).toBe(copy.artboardDragHint)
+      // Without onArrange the name keeps its usual hint.
+      render()
+      expect(nameOf('a').title).toBe(copy.artboardHint)
+    } finally {
+      getItem.mockRestore()
+      setItem.mockRestore()
+    }
   })
 })

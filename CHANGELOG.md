@@ -42,7 +42,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     edges auto-pan, the pages are covered while dragging, and lines keep their screen width at
     any zoom. The drop is the same `moves` `canvas_arrange` takes, computed by a pure function
     from the laid-out rows; without `onArrange` nothing drags. Only by the name: the page is the
-    artboard's editor. One artboard at a time, as the canvas selects one.
+    artboard's editor. One artboard at a time, as the canvas selects one. A name that drags
+    shows it: the `grab` cursor (`grabbing` on the whole canvas while dragging), a grip (⋮⋮)
+    before it while its header has the pointer or the artboard is selected, and "Drag to move"
+    as its tooltip the first three times the pointer rests on it (`copy.artboardDragHint`,
+    counted in `localStorage` when the page may use it).
   - The Studio passes it: a drop moves the artboard at once and saves it through the new
     `arrange` op (`StudioApi.arrange`, `POST /api/canvases/<file>/arrange`, `canvas_studio`
     `arrange` in an MCP App), the same `CanvasFile.arrange` as `canvas_arrange`, at the

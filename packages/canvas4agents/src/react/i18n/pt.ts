@@ -31,6 +31,7 @@ export const canvasPt: CanvasDictionary = {
   zoomFit: 'Ajustar à tela',
   artboardViewport: 'Alternar entre computador e celular',
   artboardHint: 'Clique para escolher esta prancheta. Duplo clique para dar zoom nela.',
+  artboardDragHint: 'Arraste para mover',
   openSettings: 'Abrir ajustes',
   wake: 'Mostrar {{artboard}} (clique para editar)',
   elementBar: 'Ações do elemento',

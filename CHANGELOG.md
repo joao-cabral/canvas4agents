@@ -26,6 +26,47 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   `StudioHandlerOptions` is `StudioBackendOptions` plus the HTTP options.
   `openerCommand` and `openOnThisMachine` are unchanged (moved to their own module).
 
+### The Studio as an MCP App (preview)
+
+- `@canvas4agents/mcp` with `--project` or `--studio` offers the Studio to chat clients that show
+  [MCP Apps](https://modelcontextprotocol.io/extensions/overview):
+  - the `resources` capability and the resource `ui://canvas4agents/studio-<version>.html`
+    (`text/html;profile=mcp-app`). Its `_meta.ui` gives the View's `csp.resourceDomains` (common
+    font, CDN and image hosts, plus `--app-domain`), `permissions.clipboardWrite`,
+    `prefersBorder: false`, `availableDisplayModes` and `preferredDisplayMode` (`fullscreen`,
+    `--app-display inline` for the chat). Any version's address answers the current View.
+  - the new tool `canvas_open` (`file`: a slug or name). Its result gives the project, the file
+    and its artboards in `structuredContent`.
+  - `_meta.ui.resourceUri` on `canvas_open`, and on `canvas_create` unless `--no-app-on-create`.
+  - the app-only `canvas_studio` (`_meta.ui.visibility: ["app"]`): `{ op, ...args }`, run by
+    `createStudioBackend().run`, with every op but `message`.
+    - The result is the op's value in `structuredContent` (`{ result }` when it is not an
+      object). A save conflict is a value too.
+    - A refusal is a tool error with `structuredContent: { error: { code, message } }`, the
+      `StudioError` code (`server_error` for anything else).
+    - `saveExport` takes the file as `dataBase64`.
+    - Opening exports works only over stdio, where the server runs on the person's machine.
+- The app is offered to **every** client, not only to those that declare the extension: Claude
+  Desktop shows MCP Apps without declaring `io.modelcontextprotocol/ui`. Clients without MCP Apps
+  ignore `_meta.ui` and show the tools' text. Hosts that honor `visibility` keep `canvas_studio`
+  from the model, and its description tells a model not to call it.
+  - `--no-app` turns the app off.
+  - What the client declared is only logged (`CanvasAppOptions.onClient`).
+- With `--studio`, `canvas_create` opens no browser Studio for a client that shows the View: one
+  that declared MCP Apps, or whose View already called `canvas_studio`.
+- `createCanvasMcpServer({ app })` (`CanvasAppOptions`: `backend`, `projectKey`, `html`,
+  `onCreate`, `domains`, `preferredDisplayMode`, `version`, `onClient`) for hosts that build their
+  own server. Also exported: `MCP_APPS_EXTENSION`, `MCP_APP_MIME_TYPE`, `STUDIO_APP_DOMAINS`,
+  `studioResourceUri`, `CANVAS_STUDIO_OPS`.
+- The View is a placeholder for now. It connects with the `App` class of
+  `@modelcontextprotocol/ext-apps` and shows the project, its files and the artboards through
+  `canvas_studio`. The Studio itself comes in the next version.
+  - `@canvas4agents/studio` builds the View into one HTML file with its scripts and styles inline
+    (`dist/mcp-app/studio.html`, `STUDIO_MCP_APP_HTML` from `@canvas4agents/studio/server`). The
+    build fails if the file would load anything.
+  - `@canvas4agents/studio/server` also exports `STUDIO_DOCUMENT_LIMIT`, `STUDIO_EXPORT_LIMIT`,
+    `STUDIO_MESSAGE_LIMIT` and the `StudioState` type.
+
 ## 0.3.0-alpha.15
 
 ### Security

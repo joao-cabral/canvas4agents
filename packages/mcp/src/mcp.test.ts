@@ -3,9 +3,11 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openProject, toolProject } from '@canvas4agents/workspace'
+import { createStudioBackend } from '@canvas4agents/studio/server'
+import { openProject, toolProject, Workspace } from '@canvas4agents/workspace'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js'
 import {
   apply,
   connectLiveSession,
@@ -17,6 +19,7 @@ import {
 } from 'canvas4agents/agent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
+import { type CanvasAppOptions, MCP_APP_MIME_TYPE, MCP_APPS_EXTENSION } from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { createCanvasMcpServer } from './server.js'
@@ -467,5 +470,246 @@ describe('project with a live editor', () => {
     expect(capture.content[0]).toMatchObject({ type: 'image' })
     expect(opened).toEqual(['landing'])
     expect(captured).toEqual([`landing/${hero.id}`])
+  })
+})
+
+// The Studio as an MCP App: only clients that show apps see it, the View's resource says what it
+// may load, and the app-only tool answers the Studio's ops as values or coded errors.
+describe('Studio app (MCP Apps)', () => {
+  const APPS = { extensions: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME_TYPE] } } }
+  const VIEW = '<!doctype html><html><head><title>Studio</title></head><body></body></html>'
+
+  async function appServer(
+    options: {
+      apps?: boolean
+      viewFirst?: boolean
+      onCreate?: boolean
+      onClient?: CanvasAppOptions['onClient']
+      openEditor?: () => Promise<void>
+    } = {},
+  ) {
+    const dir = await tempDir()
+    const workspace = new Workspace()
+    const opened = workspace.open(dir)
+    const main = await opened.createFile('Main')
+    await main.create([{ name: 'Home', html: '<h1>Home</h1>' }])
+    await opened.createFile('Pricing')
+    let reads = 0
+    const server = createCanvasMcpServer({
+      project: toolProject(opened),
+      projectKey: opened.key,
+      ...(options.openEditor ? { hooks: { openEditor: options.openEditor } } : {}),
+      version: '9.9.9',
+      app: {
+        backend: createStudioBackend({ workspace }),
+        projectKey: opened.key,
+        html: () => {
+          reads++
+          return VIEW
+        },
+        domains: ['https://cdn.example.com'],
+        ...(options.onClient ? { onClient: options.onClient } : {}),
+        ...(options.onCreate === false ? { onCreate: false } : {}),
+      },
+    })
+    const client = new Client(
+      { name: 'test', version: '0.0.0' },
+      options.apps ? { capabilities: APPS as ClientCapabilities } : {},
+    )
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+    cleanups.push(() => client.close())
+    const studio = async (args: Record<string, unknown>) =>
+      (await client.callTool({ name: 'canvas_studio', arguments: args })) as {
+        content: { type: string; text: string }[]
+        structuredContent?: Record<string, unknown>
+        isError?: boolean
+      }
+    return { client, dir, key: opened.key, file: main.key, studio, reads: () => reads }
+  }
+
+  const names = (tools: { name: string }[]) => tools.map((tool) => tool.name)
+
+  // Claude Desktop shows MCP Apps without declaring the extension: the app goes to every client.
+  it('lists canvas_open, the app-only canvas_studio and the View, declared or not', async () => {
+    const declared = await appServer({ apps: true })
+    expect(names((await declared.client.listTools()).tools)).toContain('canvas_studio')
+    expect((await declared.client.listResources()).resources).toHaveLength(1)
+    const { client, reads } = await appServer()
+    const { tools } = await client.listTools()
+    const uri = 'ui://canvas4agents/studio-9.9.9.html'
+    const byName = (name: string) => tools.find((tool) => tool.name === name)
+    expect(byName('canvas_open')?._meta).toEqual({
+      ui: { resourceUri: uri },
+      'ui/resourceUri': uri,
+    })
+    expect(byName('canvas_create')?._meta).toEqual({
+      ui: { resourceUri: uri },
+      'ui/resourceUri': uri,
+    })
+    expect(byName('canvas_studio')?._meta).toEqual({ ui: { visibility: ['app'] } })
+    expect(byName('canvas_studio')?.inputSchema.required).toEqual(['op'])
+    expect(byName('canvas_read')?._meta).toBeUndefined()
+
+    const { resources } = await client.listResources()
+    expect(resources).toEqual([
+      expect.objectContaining({ uri, mimeType: 'text/html;profile=mcp-app' }),
+    ])
+    const read = await client.readResource({ uri })
+    const content = read.contents[0] as unknown as {
+      mimeType: string
+      text: string
+      _meta: { ui: Record<string, unknown> & { csp: { resourceDomains: string[] } } }
+    }
+    expect(content.mimeType).toBe('text/html;profile=mcp-app')
+    expect(content.text).toMatch(/^<!doctype html>/)
+    expect(content._meta.ui.csp.resourceDomains).toEqual(
+      expect.arrayContaining(['https://fonts.googleapis.com', 'https://cdn.example.com']),
+    )
+    expect(content._meta.ui.csp).not.toHaveProperty('connectDomains')
+    expect(content._meta.ui).toMatchObject({
+      permissions: { clipboardWrite: {} },
+      prefersBorder: false,
+      availableDisplayModes: ['inline', 'fullscreen'],
+      preferredDisplayMode: 'fullscreen',
+    })
+    // A host that cached an older address still gets the View; the HTML is read once.
+    await client.readResource({ uri: 'ui://canvas4agents/studio-0.0.1.html' })
+    expect(reads()).toBe(1)
+    await expect(client.readResource({ uri: 'ui://other/x.html' })).rejects.toThrow()
+  })
+
+  it('answers the Studio ops through canvas_studio, conflicts as values and refusals as coded errors', async () => {
+    const { studio, key, file, dir } = await appServer({ apps: true })
+    const state = await studio({ op: 'state', project: key })
+    expect(state.isError).toBeUndefined()
+    const projects = state.structuredContent?.projects as { key: string; artboards: unknown[] }[]
+    expect(projects[0]).toMatchObject({ key, artboards: [expect.objectContaining({ id: 'home' })] })
+
+    const read = (await studio({ op: 'readArtboard', file, id: 'home' })).structuredContent as {
+      html: string
+      version: string
+    }
+    expect(read.html).toBe('<h1>Home</h1>')
+    const save = (html: string) =>
+      studio({ op: 'saveArtboard', file, id: 'home', html, baseVersion: read.version })
+    const saved = await save('<h1>One</h1>')
+    expect(saved.structuredContent).toMatchObject({ status: 'ok' })
+    const stale = await save('<h1>Two</h1>')
+    expect(stale.isError).toBeUndefined()
+    expect(stale.structuredContent).toEqual({
+      status: 'conflict',
+      version: (saved.structuredContent as { version: string }).version,
+      html: '<h1>One</h1>',
+    })
+    expect((await studio({ op: 'readArtboard', file, id: 'gone' })).structuredContent).toEqual({
+      result: null,
+    })
+    await studio({ op: 'saveComments', file, comments: [{ id: 'c1' }] })
+    expect((await studio({ op: 'comments', file })).structuredContent).toEqual({
+      comments: [{ id: 'c1' }],
+    })
+
+    const refused = await studio({ op: 'renameArtboard', file, id: 'gone', name: 'X' })
+    expect(refused).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'not_found', message: 'not found' } },
+    })
+    for (const op of ['nope', 'message', 'run']) {
+      expect((await studio({ op })).structuredContent).toEqual({
+        error: { code: 'bad_input', message: `unknown op "${op}"` },
+      })
+    }
+
+    const exported = await studio({
+      op: 'saveExport',
+      project: key,
+      name: 'home.png',
+      dataBase64: Buffer.from('png').toString('base64'),
+    })
+    expect(exported.structuredContent).toMatchObject({ path: '.canvas4agents/exports/home.png' })
+    expect(await readFile(join(dir, '.canvas4agents/exports/home.png'), 'utf8')).toBe('png')
+    const notBase64 = await studio({
+      op: 'saveExport',
+      project: key,
+      name: 'a.png',
+      dataBase64: '%',
+    })
+    expect(notBase64.structuredContent).toMatchObject({ error: { code: 'bad_input' } })
+    // Opening files needs a server on the person's machine, which this backend was not told of.
+    const open = await studio({ op: 'openExport', project: key, path: 'x' })
+    expect(open.structuredContent).toMatchObject({ error: { code: 'not_found' } })
+  })
+
+  it('opens the Studio on a file with canvas_open', async () => {
+    const { client, key } = await appServer({ apps: true })
+    const opened = (await client.callTool({ name: 'canvas_open', arguments: {} })) as {
+      content: { text: string }[]
+      structuredContent: Record<string, unknown>
+    }
+    expect(opened.content[0]?.text).toBe('Opened the Studio on "Main" (1 artboard).')
+    expect(opened.structuredContent).toEqual({
+      project: key,
+      file: expect.objectContaining({ slug: 'main', name: 'Main' }),
+      artboards: [{ id: 'home', name: 'Home', version: expect.any(String) }],
+    })
+    const pricing = (await client.callTool({
+      name: 'canvas_open',
+      arguments: { file: 'Pricing' },
+    })) as unknown as { structuredContent: { file: { slug: string }; artboards: unknown[] } }
+    expect(pricing.structuredContent.file.slug).toBe('pricing')
+    expect(pricing.structuredContent.artboards).toEqual([])
+    const missing = (await client.callTool({
+      name: 'canvas_open',
+      arguments: { file: 'Nope' },
+    })) as {
+      content: { text: string }[]
+      isError?: boolean
+    }
+    expect(missing.isError).toBe(true)
+    expect(missing.content[0]?.text).toContain('No file \\"Nope\\". The files: Main, Pricing.')
+  })
+
+  it('tells the host whether the client declared MCP Apps, for its log', async () => {
+    const seen: { declaresApps: boolean; name?: string }[] = []
+    await appServer({ apps: true, onClient: (client) => void seen.push(client) })
+    await appServer({ onClient: (client) => void seen.push(client) })
+    await waitFor(() => seen.length === 2)
+    expect(seen).toEqual([
+      { name: 'test', version: '0.0.0', declaresApps: true },
+      { name: 'test', version: '0.0.0', declaresApps: false },
+    ])
+  })
+
+  it('turns the app off without the option', async () => {
+    const { client } = await connectedMcp({ store: createDirectoryStore(await tempDir()) })
+    const { tools } = await client.listTools()
+    expect(names(tools)).not.toContain('canvas_open')
+    expect(names(tools)).not.toContain('canvas_studio')
+    expect(tools.find((tool) => tool.name === 'canvas_create')?._meta).toBeUndefined()
+    expect(client.getServerCapabilities()?.resources).toBeUndefined()
+  })
+
+  it('opens no browser Studio from canvas_create when the client shows the app', async () => {
+    const create = { artboards: [{ name: 'Page', html: '<h1>Page</h1>' }] }
+    let opened = 0
+    const openEditor = async () => {
+      opened++
+    }
+    for (const [setup, expected] of [
+      [{ apps: true }, 0],
+      [{}, 1],
+      [{ viewFirst: true }, 0],
+      [{ apps: true, onCreate: false }, 1],
+    ] as const) {
+      opened = 0
+      const { client, studio } = await appServer({ ...setup, openEditor })
+      if ('viewFirst' in setup) await studio({ op: 'state' })
+      const made = (await client.callTool({ name: 'canvas_create', arguments: create })) as {
+        isError?: boolean
+      }
+      expect(made.isError).toBeFalsy()
+      expect([setup, opened]).toEqual([setup, expected])
+    }
   })
 })

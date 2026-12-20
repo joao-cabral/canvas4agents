@@ -5,6 +5,15 @@
  * CLI is `canvas4agents-mcp`.
  */
 export {
+  CANVAS_STUDIO_OPS,
+  type CanvasAppOptions,
+  type CanvasOpenResult,
+  MCP_APP_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  STUDIO_APP_DOMAINS,
+  studioResourceUri,
+} from './app.js'
+export {
   createDirectoryStore,
   type DirectoryStore,
   type DirectoryStoreOptions,

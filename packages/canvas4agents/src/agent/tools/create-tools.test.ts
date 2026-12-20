@@ -4,6 +4,7 @@ import { DesignFindings } from '../design-findings.js'
 import { createMemoryStore, type MemoryStore } from '../store.js'
 import {
   type CanvasTool,
+  captureText,
   createCanvasTools,
   parseCaptureInput,
   parseCreateInput,
@@ -430,6 +431,16 @@ describe('texts and input checks', () => {
     expect(
       parseCaptureInput({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 }),
     ).toEqual({ rect: { x: 0, y: 10, width: 300, height: 200 }, width: 512 })
+  })
+
+  // A page too tall for one image is cropped at the bottom: the agent must not read a missing
+  // footer as a missing section.
+  it('says when the image leaves the bottom of a tall page out', () => {
+    const image = { data: '', mimeType: 'image/webp', width: 410, height: 4096 }
+    expect(captureText('home', image)).toBe('home: 410x4096 px')
+    expect(captureText('home', { ...image, pageHeight: 14_000, shownHeight: 10_230 })).toBe(
+      'home: 410x4096 px. Cropped: the page is 14000 px tall and the image shows its top 10230 px; the rest (such as a footer) is not in it.',
+    )
   })
 })
 

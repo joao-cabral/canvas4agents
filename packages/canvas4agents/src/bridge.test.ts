@@ -442,7 +442,12 @@ describe('artboard bridge', () => {
     const result = await send({ type: 'thumbnail', width: 256, maxHeight: 400 })
     expect(result.ok).toBe(true)
     // 1024 px at 1/4 would be 600 px tall: above the cap, the scale drops to fit the whole page.
-    expect(result.thumbnail).toMatchObject({ height: 400, pageWidth: 1024, pageHeight: 2400 })
+    expect(result.thumbnail).toMatchObject({
+      height: 400,
+      pageWidth: 1024,
+      pageHeight: 2400,
+      fullHeight: 2400,
+    })
     expect(result.thumbnail?.blob.type).toBe('image/webp')
     expect(drawn).toEqual([[0, 0, result.thumbnail?.width, 400]])
     // The image is born at the output size: rasterizing the whole page to shrink it afterwards was
@@ -463,6 +468,61 @@ describe('artboard bridge', () => {
 
     context.mockReturnValue(null)
     expect(await send({ type: 'thumbnail' })).toMatchObject({ ok: false, error: 'unsupported' })
+  })
+
+  // A capture of a page whose images were still loading came out short (the images' rows missing):
+  // with `settle`, the page is measured once its images have loaded.
+  test('thumbnail with settle: measured after the images load', async () => {
+    const send = loadBridge(
+      '<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body><main><img src="https://cdn.example/a.jpg"></main><footer>Footer</footer></body></html>',
+    )
+    let height = 1000
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const rect = { x: 0, y: 0, top: 0, left: 0, right: 1024, bottom: height, width: 1024, height }
+      return { ...rect, toJSON: () => rect } as DOMRect
+    })
+    onTestFinished(() => box.mockRestore())
+    const image = document.querySelector('img') as HTMLImageElement
+    Object.defineProperty(image, 'complete', { configurable: true, get: () => false })
+    const RealImage = window.Image
+    class FakeImage {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+      removeAttribute() {}
+    }
+    window.Image = FakeImage as unknown as typeof Image
+    onTestFinished(() => {
+      window.Image = RealImage
+    })
+    const fake2d: Pick<CanvasRenderingContext2D, 'fillRect' | 'drawImage'> = {
+      fillRect: () => undefined,
+      drawImage: () => undefined,
+    }
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(fake2d as CanvasRenderingContext2D)
+    onTestFinished(() => context.mockRestore())
+    HTMLCanvasElement.prototype.toBlob = (done) => {
+      done(new Blob(['webp'], { type: 'image/webp' }))
+    }
+
+    let answered = false
+    const pending = send({ type: 'thumbnail', width: 512, maxHeight: 4096, settle: true }).then(
+      (result) => {
+        answered = true
+        return result
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(answered).toBe(false)
+    // The image arrives and the page grows.
+    height = 3000
+    image.dispatchEvent(new Event('load'))
+    const result = await pending
+    expect(result.thumbnail).toMatchObject({ pageHeight: 3000, fullHeight: 3000 })
   })
 
   // An export is drawn in the host from this copy: it must carry no script or handler, keep the
@@ -973,6 +1033,26 @@ test('a thumbnail only passes as a raster image of the expected size', () => {
   }
   const webp = new Blob(['x'], { type: 'image/webp' })
   expect(thumbnail(webp)).toMatchObject({ width: 400, height: 3000, pageHeight: 9600 })
+  // The page's whole height passes when it is at least the part covered (a crop to report).
+  const full = (fullHeight: unknown) => {
+    const event = sanitizeArtboardEvent({
+      [EVENT_KEY]: 'result',
+      id: 'c2',
+      ok: true,
+      thumbnail: {
+        blob: webp,
+        width: 400,
+        height: 3000,
+        pageWidth: 1280,
+        pageHeight: 9600,
+        fullHeight,
+      },
+    })
+    return event?.type === 'result' ? event.result.thumbnail?.fullHeight : 'refused'
+  }
+  expect(full(14_000)).toBe(14_000)
+  expect(full(100)).toBeUndefined()
+  expect(full('tall')).toBeUndefined()
   expect(thumbnail(new Blob(['<svg/>'], { type: 'image/svg+xml' }))).toBeUndefined()
   expect(thumbnail(new Blob(['<p>'], { type: 'text/html' }))).toBeUndefined()
   expect(thumbnail('data:image/webp;base64,eA==')).toBeUndefined()

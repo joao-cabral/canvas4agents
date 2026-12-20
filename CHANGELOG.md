@@ -101,6 +101,13 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     loading the page (its frame never reported ready) or drawing it.
   - `canvas4agents/export`: `withArtboardFrame(options, use)` (the export's hidden frame, for any
     bridge command) and `ArtboardFrameError` (`step`: `load` or `render`).
+- **canvas_capture waits for the page's images and fonts.** A capture was measured and drawn as
+  soon as the page reported ready: images still loading had no height yet, and a tall landing page
+  came out up to a third shorter (its image rows missing). The bridge's `thumbnail` takes
+  `settle: true`, which first waits for the images and web fonts (at most 8 s, as an export);
+  captures use it, the canvas's stills do not. Its answer also gives `fullHeight`, the page's whole
+  height: a page too tall for one image (over about 10,000 px at 1024 px wide) is cropped at the
+  bottom, and the tool's text now says so (`pageHeight`, `shownHeight` on `LiveCapture`).
 
 ## 0.3.0-alpha.18
 

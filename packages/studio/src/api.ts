@@ -327,4 +327,12 @@ export type StudioCaptureRequest = {
 }
 
 /** A capture's image, in base64. */
-export type StudioCapture = { data: string; mimeType: string; width: number; height: number }
+export type StudioCapture = {
+  data: string
+  mimeType: string
+  width: number
+  height: number
+  /** The page's height when the image shows only its top `shownHeight` px (too tall). */
+  pageHeight?: number
+  shownHeight?: number
+}

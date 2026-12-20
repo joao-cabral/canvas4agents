@@ -371,6 +371,16 @@ describe('Studio backend', () => {
       capture: { ...image, mimeType: 'text/html' },
     })
     await expect(refusedCapture).rejects.toThrow('The Studio sent no image.')
+
+    // A cropped image keeps its page's height (the agent is told); other fields are dropped.
+    const cropped = captures.request(project, { file: 'main', id: 'home' })
+    const [third] = (await backend.activity({ project })).captures ?? []
+    await backend.captured({
+      project,
+      requestId: third?.requestId ?? 0,
+      capture: { ...image, pageHeight: 14_000, shownHeight: 10_230, extra: 'x' } as typeof image,
+    })
+    await expect(cropped).resolves.toEqual({ ...image, pageHeight: 14_000, shownHeight: 10_230 })
   })
 
   it('passes a message to the host', async () => {

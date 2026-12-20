@@ -30,6 +30,7 @@ import {
   STUDIO_EXPORT_LIMIT,
   STUDIO_MESSAGE_LIMIT,
   type StudioArtboard,
+  type StudioCapture,
   type StudioComponent,
   type StudioExport,
   type StudioFile,
@@ -179,7 +180,7 @@ export type StudioOps = {
     args: {
       project: string
       requestId: number
-      capture?: { data: string; mimeType: string; width: number; height: number }
+      capture?: StudioCapture
       error?: string
     }
     result: undefined
@@ -265,6 +266,16 @@ export async function assertExportFolder(directory: string): Promise<void> {
   if (await exportFolderLeavesProject(directory)) {
     throw new StudioError('forbidden', 'the export folder leads out of the project')
   }
+}
+
+/** The image the Studio sent, with only the fields a capture has (sizes as finite numbers). */
+function cleanCapture(capture: StudioCapture): StudioCapture {
+  const { data, mimeType, width, height, pageHeight, shownHeight } = capture
+  const cropped =
+    Number.isFinite(pageHeight) && Number.isFinite(shownHeight)
+      ? { pageHeight: pageHeight as number, shownHeight: shownHeight as number }
+      : {}
+  return { data, mimeType, width, height, ...cropped }
 }
 
 /** The Studio's backend over a `Workspace`: what its HTTP routes and app tools call. */
@@ -568,7 +579,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         project.key,
         args.requestId,
         valid
-          ? { ok: true, capture }
+          ? { ok: true, capture: cleanCapture(capture) }
           : {
               ok: false,
               error:

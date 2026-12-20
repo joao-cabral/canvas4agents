@@ -42,13 +42,19 @@ export async function captureArtboard(
     type: 'thumbnail',
     width: width ?? 1024,
     maxHeight: 4096,
+    settle: true,
   })
   if (!result.thumbnail) throw new Error('The artboard sent no image.')
   return toCapture(result.thumbnail, rect)
 }
 
-/** The bridge's image as a capture, cropped to `rect` (page px) when given. */
-async function toCapture(thumbnail: ArtboardThumbnail, rect?: LiveRect): Promise<LiveCapture> {
+/**
+ * The bridge's image as a capture, cropped to `rect` (page px) when given. Exported for tests.
+ */
+export async function toCapture(
+  thumbnail: ArtboardThumbnail,
+  rect?: LiveRect,
+): Promise<LiveCapture> {
   let blob = thumbnail.blob
   let size = { width: thumbnail.width, height: thumbnail.height }
   if (rect) {
@@ -71,10 +77,14 @@ async function toCapture(thumbnail: ArtboardThumbnail, rect?: LiveRect): Promise
     )
     size = { width: sw, height: sh }
   }
+  // Too tall for one image: the page's top only. Said in the result, so a caller knows.
+  const cropped =
+    !rect && thumbnail.fullHeight !== undefined && thumbnail.fullHeight > thumbnail.pageHeight + 1
   return {
     data: toBase64(new Uint8Array(await blob.arrayBuffer())),
     mimeType: blob.type || 'image/png',
     ...size,
+    ...(cropped ? { pageHeight: thumbnail.fullHeight, shownHeight: thumbnail.pageHeight } : {}),
   }
 }
 
@@ -94,6 +104,7 @@ export async function captureArtboardPage(
         type: 'thumbnail',
         width: width ?? 1024,
         maxHeight: 4096,
+        settle: true,
       })
       if (!result.ok || !result.thumbnail) {
         throw new ArtboardFrameError(

@@ -1509,7 +1509,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
             canvas.width = 0;
             canvas.height = 0;
             if (!blob) return reject(new Error('encode_failed'));
-            resolve({ blob: blob, width: outWidth, height: outHeight, pageWidth: width, pageHeight: covered });
+            resolve({ blob: blob, width: outWidth, height: outHeight, pageWidth: width, pageHeight: covered, fullHeight: full });
           }, 'image/webp', 0.8);
         } catch (error) {
           reject(new Error('tainted'));
@@ -2508,7 +2508,12 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         /* One at a time: the host waits for the previous one, and two copies of the page only cost memory. */
         if (thumbnailBusy || editing || dragging) return reply(id, { ok: false, error: 'busy' });
         var pending;
-        try { pending = thumbnailOf(command); } catch (error) { pending = Promise.reject(error); }
+        /* settle: the page's images and fonts first (a capture), so its height is the final one. */
+        try {
+          pending = command.settle
+            ? exportReady().then(() => thumbnailOf(command))
+            : thumbnailOf(command);
+        } catch (error) { pending = Promise.reject(error); }
         thumbnailBusy = true;
         pending.then((thumbnail) => {
           thumbnailBusy = false;

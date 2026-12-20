@@ -74,6 +74,10 @@ export type LiveCapture = {
   mimeType: string
   width: number
   height: number
+  /** The page's height in px when the image shows only its top `shownHeight` px (too tall). */
+  pageHeight?: number
+  /** Page px from the top the image covers, when it is cropped (`pageHeight` is set). */
+  shownHeight?: number
 }
 
 /** What an editor renders for `export`: a PNG at a scale, or an SVG. */

@@ -24,6 +24,6 @@
       "@canvas4agents/mcp": ["./packages/mcp/src/index.ts"]
     }
   },
-  "include": ["packages/*/src", "examples", "vitest.config.ts"],
-  "exclude": ["examples/**/vite.config.ts"]
+  "include": ["packages/*/src", "packages/studio/app-mcp", "examples", "vitest.config.ts"],
+  "exclude": ["examples/**/vite.config.ts", "packages/studio/app-mcp/vite.config.ts"]
 }

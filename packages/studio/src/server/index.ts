@@ -7,7 +7,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { createStudioHandler, type StudioHandlerOptions } from './handler.js'
 
-export { BLANK_ARTBOARD, BLANK_ARTBOARD_HEIGHT } from '../api.js'
+export {
+  BLANK_ARTBOARD,
+  BLANK_ARTBOARD_HEIGHT,
+  STUDIO_DOCUMENT_LIMIT,
+  STUDIO_EXPORT_LIMIT,
+  STUDIO_MESSAGE_LIMIT,
+  type StudioState,
+} from '../api.js'
 export {
   createStudioBackend,
   STUDIO_ERROR_STATUS,
@@ -22,7 +29,12 @@ export {
   type StudioOpResult,
   type StudioOps,
 } from './backend.js'
-export { createStudioHandler, STUDIO_APP_ROOT, type StudioHandlerOptions } from './handler.js'
+export {
+  createStudioHandler,
+  STUDIO_APP_ROOT,
+  STUDIO_MCP_APP_HTML,
+  type StudioHandlerOptions,
+} from './handler.js'
 export { type OpenerCommand, openerCommand, openOnThisMachine } from './opener.js'
 
 export type StudioServerOptions = Omit<StudioHandlerOptions, 'origin'> & {

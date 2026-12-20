@@ -36,7 +36,7 @@ Desktop and others) start servers in `/`; then the project is `~/canvas4agents`.
 after the flag (`--studio ~/work/site`) to choose another.
 
 Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--no-open`, `--port`, `--allow-origin`,
-`--http`, `--allow-host`).
+`--http`, `--allow-host`, `--no-app`, `--app-domain`, `--no-app-on-create`, `--app-display`).
 
 Clients that only reach servers on the internet (ChatGPT) need a tunnel: serve over HTTP and accept
 the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
@@ -62,6 +62,35 @@ connected, like `canvas_capture`. A file of the same name is kept: the new one g
 before the extension (`overwrite: true` replaces it), and the result gives the paths written.
 With `--studio`, the Studio's Export menu saves into the same folder, lists the recent exports
 there, and opens one or shows it in Finder, Explorer or the file manager.
+
+## In chat clients (MCP Apps), preview
+
+With `--project` or `--studio`, the server also offers the Studio as an
+[MCP App](https://modelcontextprotocol.io/extensions/overview), shown inside chat clients that support them:
+
+- `canvas_open` (`file`: a slug or name) and `canvas_create` show the View. In the host, that is
+  the card in the chat or the side panel.
+- `canvas_studio` is the tool the View calls (`{ op, ...args }`, the ops of `createStudioBackend`).
+  It is marked app-only, so hosts that honor that keep it from the model.
+- `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
+
+**For now the View is a placeholder.** It shows the project, its files and the artboards of the
+shown file. The Studio itself comes in the next version.
+
+The app is offered to every client. Some hosts show MCP Apps without declaring that they do, and
+clients without them ignore it: they get the tools' text as before.
+
+- **Turn it off:** `--no-app`.
+- **More sources for artboards:** `--app-domain <https origin>` (repeatable). An artboard inside
+  the View can only load fonts, images and scripts from the listed domains: common CDNs and image
+  hosts are in.
+- **`--no-app-on-create`:** only `canvas_open` shows the View.
+- **`--app-display inline`:** asks the host to show the View in the chat first, instead of
+  fullscreen. It is only a hint.
+
+With `--studio`, `canvas_create` opens the browser Studio only for a client that has not shown the
+View. A host that shows MCP Apps without saying so (as Claude Desktop does) gets a browser tab on
+the first `canvas_create`. Use `--project` there: the Studio is the App.
 
 ## Design skill
 

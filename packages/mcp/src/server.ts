@@ -5,7 +5,11 @@ import {
   type CallToolResult,
   GetPromptRequestSchema,
   ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  ReadResourceRequestSchema,
+  type ServerCapabilities,
 } from '@modelcontextprotocol/sdk/types.js'
 import {
   type ActivityHub,
@@ -19,6 +23,20 @@ import {
   type ToolProject,
   validateInput,
 } from 'canvas4agents/agent'
+import {
+  CANVAS_OPEN_TOOL,
+  CANVAS_STUDIO_TOOL,
+  type CanvasAppOptions,
+  declaresMcpApps,
+  isStudioResourceUri,
+  MCP_APP_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  runCanvasOpen,
+  runCanvasStudio,
+  showsView,
+  studioResourceMeta,
+  studioResourceUri,
+} from './app.js'
 import { type LiveHub, notConnected } from './live-hub.js'
 import { SKILL_NAME, skillDescription, skillText } from './skill.js'
 
@@ -48,6 +66,11 @@ export type CanvasMcpOptions = {
    * skills. Default `true`.
    */
   skillPrompt?: boolean
+  /**
+   * The Studio as an MCP App for clients that show them: the `ui://` resource, `canvas_open`
+   * and the app-only `canvas_studio` over the Studio's backend. Needs a workspace project.
+   */
+  app?: CanvasAppOptions
   name?: string
   version?: string
 }
@@ -91,21 +114,67 @@ export function projectOf(
  * check), canvas_comments, canvas_reply_comment, canvas_components and canvas_capture (which
  * needs a live editor), and the design skill as a prompt. Connect it to any transport.
  */
+/** Apps whose View called `canvas_studio`: their clients show the View. */
+const viewsSeen = new WeakSet<CanvasAppOptions>()
+
 export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
   const activity = options.activity ?? options.live?.activity
   const projectKey = options.projectKey ?? 'canvas4agents'
+  const project = projectOf(options)
+  const { app } = options
+  const version = options.version ?? '0.0.0'
+  const resourceUri = studioResourceUri(app?.version ?? version)
+  const onCreate = app?.onCreate !== false
+  // `server` is set below; the tools only ask once a client is connected.
+  let server: Server | undefined
+  /**
+   * Whether this client shows the View, as far as the server can tell: it declared MCP Apps, or
+   * a View of this app called `canvas_studio`. Some hosts
+   * show apps without declaring the extension, so the app is offered either way; this only
+   * decides whether `canvas_create` also opens a browser Studio.
+   */
+  const showsApp = (): boolean =>
+    Boolean(app) &&
+    (declaresMcpApps(server?.getClientCapabilities()) || (app !== undefined && viewsSeen.has(app)))
+  const hooks = options.hooks
+  const openEditor = hooks?.openEditor
   const tools = createCanvasTools({
     ...(activity
       ? { onActivity: (event) => void activity.publish({ ...event, project: projectKey }) }
       : {}),
-    ...options.hooks,
-    project: projectOf(options),
+    ...hooks,
+    // In a client that shows the App, canvas_create shows the Studio there: no browser window.
+    ...(openEditor
+      ? {
+          openEditor: async (file, artboards) => {
+            if (onCreate && showsApp()) return
+            await openEditor(file, artboards)
+          },
+        }
+      : {}),
+    project,
     ...(options.live ? { live: options.live } : {}),
     ...(options.tools ? { options: options.tools } : {}),
   })
-  const server = new Server(
-    { name: options.name ?? 'canvas4agents', version: options.version ?? '0.0.0' },
-    { capabilities: { tools: {}, ...(options.skillPrompt === false ? {} : { prompts: {} }) } },
+  let html: Promise<string> | undefined
+  const viewHtml = () => {
+    const source = app?.html ?? ''
+    html ??= Promise.resolve(typeof source === 'function' ? source() : source)
+    // A failed read is tried again on the next request.
+    html.catch(() => {
+      html = undefined
+    })
+    return html
+  }
+  server = new Server(
+    { name: options.name ?? 'canvas4agents', version },
+    {
+      capabilities: {
+        tools: {},
+        ...(options.skillPrompt === false ? {} : { prompts: {} }),
+        ...(app ? { resources: {}, extensions: { [MCP_APPS_EXTENSION]: {} } } : {}),
+      } as ServerCapabilities,
+    },
   )
   if (options.skillPrompt !== false) {
     server.setRequestHandler(ListPromptsRequestSchema, async () => ({
@@ -123,21 +192,90 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
       }
     })
   }
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      title: tool.title,
-      description: tool.description,
-      inputSchema: tool.input as { type: 'object'; [key: string]: unknown },
-      annotations: tool.readOnly
-        ? { readOnlyHint: true }
-        : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-    })),
-  }))
+  if (app) {
+    const connected = server
+    connected.oninitialized = () => {
+      const client = connected.getClientVersion()
+      app.onClient?.({
+        ...(client?.name ? { name: client.name } : {}),
+        ...(client?.version ? { version: client.version } : {}),
+        declaresApps: declaresMcpApps(connected.getClientCapabilities()),
+      })
+    }
+    server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+      resources: [
+        {
+          uri: resourceUri,
+          name: 'canvas4agents Studio',
+          description: 'The Studio, shown in the chat: the artboards of the project.',
+          mimeType: MCP_APP_MIME_TYPE,
+          _meta: studioResourceMeta(app),
+        },
+      ],
+    }))
+    server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
+      resourceTemplates: [],
+    }))
+    server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+      if (!isStudioResourceUri(request.params.uri)) {
+        throw new Error(`No resource "${request.params.uri}".`)
+      }
+      return {
+        contents: [
+          {
+            uri: request.params.uri,
+            mimeType: MCP_APP_MIME_TYPE,
+            text: await viewHtml(),
+            _meta: studioResourceMeta(app),
+          },
+        ],
+      }
+    })
+  }
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    return {
+      tools: [
+        ...tools.map((tool) => ({
+          name: tool.name,
+          title: tool.title,
+          description: tool.description,
+          inputSchema: tool.input as { type: 'object'; [key: string]: unknown },
+          annotations: tool.readOnly
+            ? { readOnlyHint: true }
+            : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+          ...(app && onCreate && tool.name === 'canvas_create'
+            ? { _meta: showsView(resourceUri) }
+            : {}),
+        })),
+        ...(app
+          ? [{ ...CANVAS_OPEN_TOOL, _meta: showsView(resourceUri) }, CANVAS_STUDIO_TOOL]
+          : []),
+      ],
+    }
+  })
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const tool = tools.find((entry) => entry.name === request.params.name)
-    if (!tool) return failure(new Error(`No tool "${request.params.name}".`))
+    const { name } = request.params
     const input = request.params.arguments ?? {}
+    if (app && (name === 'canvas_open' || name === 'canvas_studio')) {
+      if (name === 'canvas_studio') {
+        viewsSeen.add(app)
+        return runCanvasStudio(app.backend, input)
+      }
+      try {
+        const ref = input.file
+        if (ref !== undefined && typeof ref !== 'string') throw new Error('file must be a string.')
+        const file = ref ? await project.file(ref) : undefined
+        if (ref && !file) {
+          const files = (await project.files()).map((entry) => entry.name).join(', ')
+          throw new Error(`No file "${ref}". The files: ${files}.`)
+        }
+        return await runCanvasOpen(app.backend, app.projectKey, file?.slug)
+      } catch (error) {
+        return failure(error)
+      }
+    }
+    const tool = tools.find((entry) => entry.name === name)
+    if (!tool) return failure(new Error(`No tool "${name}".`))
     const problem = validateInput(tool.input, input)
     if (problem) return failure(new Error(problem))
     try {

@@ -1,14 +1,21 @@
 #!/usr/bin/env node
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { startStudioServer, studioUrl } from '@canvas4agents/studio/server'
+import {
+  createStudioBackend,
+  STUDIO_MCP_APP_HTML,
+  startStudioServer,
+  studioUrl,
+} from '@canvas4agents/studio/server'
 import { toolProject, Workspace, writeProjectFile } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
+import type { CanvasAppOptions } from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { editorOpener, openBrowser } from './open-browser.js'
@@ -37,6 +44,17 @@ Options:
                           artboards and no Studio is open.
   --studio-port <n>       The Studio's port. Default: a free one.
   --no-open               With --studio: never open the browser.
+  --no-app                With --project or --studio: no Studio app. By default the Studio is
+                          offered as an MCP App (preview): canvas_open, the app-only
+                          canvas_studio and the ui:// resource. Chat clients that show MCP Apps
+                          show it; others ignore it and show the tools' text.
+  --app-domain <origin>   With the app: another https origin artboards may load styles, scripts,
+                          fonts and images from (repeatable). Common CDNs and image hosts are in.
+  --no-app-on-create      With the app: canvas_create does not show it (only canvas_open does).
+                          By default it does, and --studio then opens no browser for a client
+                          that shows the app (it declared MCP Apps, or its app called the server).
+  --app-display <mode>    How the host should first show the app: fullscreen (default) or
+                          inline. A hint; hosts may ignore it.
   --dir <folder>          Serve the HTML files under this folder.
   --live                  Open a WebSocket for the browser editor (canvas4agents/react). With
                           --project, the editor is the source of truth for the file it shows.
@@ -75,6 +93,10 @@ async function main() {
       studio: { type: 'boolean' },
       'studio-port': { type: 'string' },
       'no-open': { type: 'boolean' },
+      'no-app': { type: 'boolean' },
+      'app-domain': { type: 'string', multiple: true },
+      'no-app-on-create': { type: 'boolean' },
+      'app-display': { type: 'string' },
       folder: { type: 'string' },
       live: { type: 'boolean' },
       port: { type: 'string' },
@@ -110,7 +132,27 @@ async function main() {
     process.exit(values.help ? 0 : 1)
   }
 
+  const appFlags = values['app-domain'] || values['app-display'] || values['no-app-on-create']
+  if (appFlags && !values.project) {
+    log('The app (--app-domain, --app-display, --no-app-on-create) needs --project or --studio.')
+    process.exit(1)
+  }
+  const display = values['app-display'] ?? 'fullscreen'
+  if (display !== 'fullscreen' && display !== 'inline') {
+    log(`--app-display takes fullscreen or inline, not "${display}".`)
+    process.exit(1)
+  }
+  const appDomains = (values['app-domain'] ?? []).map((domain) => {
+    const origin = URL.canParse(domain) ? new URL(domain).origin : 'null'
+    if (!origin.startsWith('https://')) {
+      log(`--app-domain takes an https origin, such as https://cdn.example.com, not "${domain}".`)
+      process.exit(1)
+    }
+    return origin
+  })
+
   let project: ToolProject | undefined
+  let app: CanvasAppOptions | undefined
   let live: LiveHub | undefined
   let projectKey: string | undefined
   let hooks: CanvasMcpOptions['hooks']
@@ -144,6 +186,25 @@ async function main() {
     project = toolProject(opened)
     projectKey = opened.key
     log(`Serving the canvas files in ${opened.root}`)
+    if (!values['no-app']) {
+      app = {
+        backend: createStudioBackend({
+          workspace,
+          ...(live ? { activity: live.activity } : {}),
+          // Open and Reveal run on this machine: only when the client is on it too (stdio).
+          openExports: !values.http,
+        }),
+        projectKey: opened.key,
+        html: () => readFile(STUDIO_MCP_APP_HTML, 'utf8'),
+        onClient: ({ name, version, declaresApps }) =>
+          log(
+            `Client ${name ?? '?'} ${version ?? ''}: ${declaresApps ? 'declares' : 'does not declare'} MCP Apps (the Studio app is offered either way)`,
+          ),
+        onCreate: !values['no-app-on-create'],
+        domains: appDomains,
+        preferredDisplayMode: display,
+      }
+    }
     if (values.studio) {
       const studio = await startStudioServer({
         workspace,
@@ -198,6 +259,7 @@ async function main() {
       ...(live ? { live } : {}),
       ...(projectKey ? { projectKey } : {}),
       ...(hooks ? { hooks } : {}),
+      ...(app ? { app } : {}),
       ...(values.studio ? { tools: { editorName: 'the Studio' } } : {}),
       version,
     })

@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light dark;
+  --c4a-bg: #ffffff;
+  --c4a-fg: #1c1b1a;
+  --c4a-muted: #6b6762;
+  --c4a-line: #e4e1dc;
+  --c4a-accent: #2f5bd3;
+  font:
+    14px / 1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+.c4a-dark {
+  --c4a-bg: #1d1c1b;
+  --c4a-fg: #f1efec;
+  --c4a-muted: #a29d96;
+  --c4a-line: #36332f;
+  --c4a-accent: #8aa8ff;
+}
+
+body {
+  margin: 0;
+  background: var(--c4a-bg);
+  color: var(--c4a-fg);
+}
+
+.view {
+  box-sizing: border-box;
+  max-width: 720px;
+  padding: 16px 20px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.status,
+.host,
+.meta {
+  color: var(--c4a-muted);
+  font-size: 13px;
+}
+
+.status.error {
+  color: #c4372b;
+}
+
+.lead {
+  margin: 8px 0 12px;
+}
+
+.project h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.project ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--c4a-line);
+}
+
+.project li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c4a-line);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--c4a-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--c4a-accent);
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--c4a-muted);
+  cursor: default;
+}

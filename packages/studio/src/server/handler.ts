@@ -25,6 +25,13 @@ import {
 export const STUDIO_APP_ROOT = fileURLToPath(new URL('../app/', import.meta.url))
 
 /**
+ * The Studio as an MCP App View this package ships (`dist/mcp-app/studio.html`): one HTML file,
+ * scripts and styles inline, that an MCP server serves as its `ui://` resource. It reaches the
+ * server only through the app-only tool `canvas_studio` (`createStudioBackend().run`).
+ */
+export const STUDIO_MCP_APP_HTML = fileURLToPath(new URL('../mcp-app/studio.html', import.meta.url))
+
+/**
  * The backend's options (the projects, the activity, findings, opening exports: their routes are
  * `GET .../activity`, `POST .../stop`, `POST /api/message` and `POST /api/exports/<project>/open`
  * and `/reveal`) and the HTTP layer's own.

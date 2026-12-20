@@ -255,6 +255,10 @@ export type StudioOutMessage =
   | { type: 'files'; project: string; file: string }
   | { type: 'typing'; on: boolean }
   | { type: 'activity' }
+  /**
+   * An item with its note; an `element` or `artboard` sent from a host's `askInstruction` field
+   * also has `instruction`, what the person typed.
+   */
   | {
       type: 'selection' | 'element' | 'artboard' | 'comment' | 'choice' | 'move'
       [key: string]: unknown
@@ -310,6 +314,16 @@ export interface StudioHostAdapter {
    * asks the person to allow each message.
    */
   sendNotice?: string
+  /**
+   * `true`: a note this host gets starts a turn in its chat at once (it cannot add the note to
+   * the person's own message). Chat on an artboard or an element then opens a field in the
+   * Studio for the instruction, and the note goes with it as `instruction`; the bare note is
+   * never sent. Default `false`: Chat sends the note as is (a host that adds it to the person's
+   * message, as an attachment or a mention).
+   */
+  askInstruction?: boolean
+  /** The placeholder of that field. Default "Ask the agent about this…". */
+  instructionPlaceholder?: string
   /** Messages from the host; returns the unsubscribe. */
   onMessage?(listener: (message: StudioInMessage) => void): () => void
   /**

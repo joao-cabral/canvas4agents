@@ -102,10 +102,11 @@ export function designText(message: Record<string, unknown>): string {
   return `Do a ${str(message.command)} pass on ${where}. Read it with canvas_describe or canvas_read first.`
 }
 
-/** A note's text for the chat. */
+/** A note's text for the chat: the person's instruction first, when it has one. */
 export function noteText(message: Note): string {
   if (message.type === 'design') return designText(message)
-  return str(message.note?.text)
+  const instruction = str(message.instruction).trim()
+  return instruction ? `${instruction}\n\n${str(message.note?.text)}` : str(message.note?.text)
 }
 
 /** Several notes as one message. */
@@ -130,7 +131,8 @@ function fieldsOf(note: Note): Record<string, unknown> {
  * - notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, the ones
  *   sent within `batchDelay`, or while the host waits for the person to allow one, as a single
  *   message. Without `message`: into the model's context, and the status line says the agent sees
- *   it with the next message.
+ *   it with the next message. With `message`, `askInstruction`: Chat asks the person what to do
+ *   first, and the message starts with it.
  * - the selection, the comments left in the Studio, kept proposals and the last artboard moved
  *   by hand → one context block (`ui/update-model-context`), which replaces the last, once the
  *   selection settles.
@@ -263,7 +265,14 @@ export function mcpHostAdapter(app: McpHostApp, options: McpHostOptions = {}): M
     features,
     chat: features.message || features.context,
     ...(features.message
-      ? { sendNotice: `Sending to ${chatName}: allow the message if ${chatName} asks you` }
+      ? {
+          sendNotice: `Sending to ${chatName}: allow the message if ${chatName} asks you`,
+          // A message is a whole turn: Chat asks for the instruction first.
+          askInstruction: true,
+          instructionPlaceholder: features.context
+            ? `Ask the agent about this… or type in ${chatName}`
+            : 'Ask the agent about this…',
+        }
       : {}),
 
     post(message: StudioOutMessage): StudioPostResult | Promise<StudioPostResult> {

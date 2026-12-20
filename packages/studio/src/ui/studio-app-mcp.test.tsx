@@ -9,12 +9,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createStudioBackend, type StudioBackend, StudioError } from '../server/backend.js'
 import { mcpStudioApi } from './mcp-api.js'
-import { type McpHostApp, mcpHostAdapter } from './mcp-host.js'
+import { type McpHostAdapter, type McpHostApp, mcpHostAdapter } from './mcp-host.js'
 import { StudioApp } from './studio-app.js'
 
 // The Studio as an MCP App: the same StudioApp, on the server's backend through the host's tool
 // calls, with the chat as its host. It must show the project, leave the sandbox's address alone,
-// and turn "Chat" into a message the person allows, or hide it where the host takes no notes.
+// and turn "Chat" into a message the person writes and allows (never the bare selection), or hide
+// it where the host takes no notes.
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 globalThis.ResizeObserver ??= class {
@@ -76,6 +77,27 @@ const buttons = (text: string, scope: ParentNode = document) =>
     (element) => element.textContent?.trim() === text,
   )
 const status = () => document.querySelector('.c4a-studio-status')?.textContent ?? ''
+const field = () => document.querySelector<HTMLTextAreaElement>('.c4a-prompt textarea')
+const sendButton = () => document.querySelector<HTMLButtonElement>('.c4a-prompt .c4a-send')
+const type = (value: string) => {
+  const element = field()
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+  act(() => {
+    if (!element) return
+    setter?.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const key = (name: string) =>
+  act(() => {
+    field()?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+    )
+  })
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+  })
 
 describe('StudioApp in an MCP App', () => {
   let container: HTMLDivElement
@@ -103,9 +125,7 @@ describe('StudioApp in an MCP App', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  test('shows the project through the host, and sends "Chat" as a message', async () => {
-    const { app, messages } = fakeHost({ message: { text: {} }, updateModelContext: {} })
-    const host = mcpHostAdapter(app, { hostName: 'Claude', batchDelay: 10 })
+  async function renderStudio(app: ReturnType<typeof fakeHost>['app'], host: McpHostAdapter) {
     await act(async () =>
       root.render(
         <StudioApp
@@ -119,15 +139,50 @@ describe('StudioApp in an MCP App', () => {
       ),
     )
     await until(() => shown().length === 2)
+  }
+
+  test('shows the project through the host; "Chat" asks what to do, then sends one message', async () => {
+    const { app, messages } = fakeHost({ message: { text: {} }, updateModelContext: {} })
+    const host = mcpHostAdapter(app, { hostName: 'Claude', batchDelay: 10 })
+    await renderStudio(app, host)
     expect(location.pathname + location.search).toBe('/chat')
 
     const chat = buttons('Chat')
     expect(chat.length).toBeGreaterThan(0)
     await act(async () => chat[0]?.click())
+    // A field opens on the artboard; nothing is sent yet, and an empty field sends nothing.
+    expect(field()?.placeholder).toBe('Ask the agent about this… or type in Claude')
+    expect(document.querySelector('.c4a-prompt')?.textContent).toContain('Home')
+    expect(sendButton()?.disabled).toBe(true)
+    type('   ')
+    expect(sendButton()?.disabled).toBe(true)
+    key('Enter')
+    await wait(50)
+    expect(messages).toEqual([])
+    expect(field()).not.toBeNull()
+
+    type('Make the title bolder')
+    expect(sendButton()?.disabled).toBe(false)
+    key('Enter')
     await until(() => status().includes('Sent Home to the chat'))
+    expect(field()).toBeNull()
+    await wait(50)
     expect(messages).toHaveLength(1)
+    expect(messages[0]?.startsWith('Make the title bolder\n\n')).toBe(true)
     expect(messages[0]).toContain('artboard "Home"')
     expect(messages[0]).toContain('canvas_describe')
+  })
+
+  test('Escape closes the field and sends nothing', async () => {
+    const { app, messages } = fakeHost({ message: { text: {} }, updateModelContext: {} })
+    await renderStudio(app, mcpHostAdapter(app, { batchDelay: 10 }))
+    await act(async () => buttons('Chat')[0]?.click())
+    expect(field()?.placeholder).toBe('Ask the agent about this… or type in the chat')
+    type('Make it red')
+    key('Escape')
+    expect(field()).toBeNull()
+    await wait(50)
+    expect(messages).toEqual([])
   })
 
   test('hides the chat actions where the host takes no notes', async () => {

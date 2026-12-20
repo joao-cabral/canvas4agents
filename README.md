@@ -107,6 +107,23 @@ const editor = useCanvasEditor({
 />
 ```
 
+A host whose chat starts a turn with each message can ask what to do first: `prompt` opens a
+field next to the element (or the artboard) that sends only a typed text, Enter to send, Escape
+to give up:
+
+```tsx
+;<ArtboardCanvas
+  editor={editor}
+  prompt={{
+    artboardId,
+    node: selection.node,
+    placeholder: 'Ask the agent about this…',
+    onSubmit,
+    onCancel,
+  }}
+/>
+```
+
 The camera is on the editor, and the canvas has a page mode and a dotted background:
 
 ```tsx

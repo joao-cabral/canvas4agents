@@ -88,8 +88,10 @@ The person can talk to the agent from there:
 
 - **A comment that mentions `@Agent`** (or with "Send to Agent" checked), **Chat** on an element or
   an artboard, and the Design menu send a note to the chat (`ui/message`): the chat starts a turn
-  with it. Notes sent together, or while the chat waits, go as one message. Claude asks the person
-  to allow each message; the Studio says so in its status line.
+  with it. Chat first opens a field next to the element or artboard ("Ask the agent about this… or
+  type in the chat"): the message is what the person types, then what they point at; an empty
+  field sends nothing, Escape closes it. Notes sent together, or while the chat waits, go as one
+  message. Claude asks the person to allow each message; the Studio says so in its status line.
 - **The selection and the comments left on the canvas** go to the model's context
   (`ui/update-model-context`): in the person's next message, "this" is the selected element.
 - **Export** saves through the chat (`ui/download-file`) when the host offers it, else in the

@@ -180,6 +180,30 @@ describe('mcpHostAdapter', () => {
     expect(messages).toHaveLength(1)
   })
 
+  test('Chat asks for the instruction where a message starts a turn; it leads the message', async () => {
+    vi.useFakeTimers()
+    const { app, messages } = fakeApp(BOTH)
+    const host = mcpHostAdapter(app, { hostName: 'Claude' })
+    expect(host.askInstruction).toBe(true)
+    expect(host.instructionPlaceholder).toBe('Ask the agent about this… or type in Claude')
+    const sent = host.post({
+      ...selection('0.1'),
+      type: 'element',
+      instruction: 'Make it bolder',
+    })
+    await vi.advanceTimersByTimeAsync(300)
+    await expect(sent).resolves.toBe(true)
+    expect(messages).toEqual([
+      'Make it bolder\n\nSelected in artboard "Home": element nodeId "0.1"',
+    ])
+
+    // Without context, the field does not point at the host's own input.
+    const alone = mcpHostAdapter(fakeApp({ message: { text: {} } }).app)
+    expect(alone.instructionPlaceholder).toBe('Ask the agent about this…')
+    // Without ui/message, the note waits for the person's own message: no field.
+    expect(mcpHostAdapter(fakeApp({ updateModelContext: {} }).app).askInstruction).toBeUndefined()
+  })
+
   test('with neither, the Studio hides its chat actions', () => {
     const { app } = fakeApp({ openLinks: {} })
     const host = mcpHostAdapter(app)

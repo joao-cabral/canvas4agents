@@ -18,6 +18,7 @@ import {
   type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
+  type CanvasPrompt,
   CommentIcon,
   CommentsPanel,
   captureArtboardPage,
@@ -1063,13 +1064,54 @@ function StudioCanvas({
     return true
   }
 
-  const sendArtboard = (id: string) => {
+  const sendArtboard = (id: string, instruction?: string) => {
     const place = placeOf(id)
     void tell(
-      noteMessage({ type: 'artboard', ...placeItem(place) }, place),
+      {
+        ...noteMessage({ type: 'artboard', ...placeItem(place) }, place),
+        ...(instruction ? { instruction } : {}),
+      },
       `Sent ${place.name} to the chat`,
     )
   }
+  const sendElement = (instruction?: string) => {
+    const current = editor.selection
+    if (!current) return
+    const place = placeOf(current.artboardId)
+    const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
+    void tell(
+      { ...noteMessage(item, place), ...(instruction ? { instruction } : {}) },
+      `Sent <${current.node.tag}> to the chat`,
+    )
+  }
+
+  // Chat where a note starts a turn in the host's chat: a field asks what to do first, on the
+  // artboard or on the selected element (its path); the selection moving elsewhere closes it.
+  const [asking, setAsking] = useState<{ artboardId: string; path?: string }>()
+  const askingNode =
+    asking?.path !== undefined &&
+    selection?.artboardId === asking.artboardId &&
+    selection.node.path === asking.path
+      ? selection.node
+      : undefined
+  const askingLost = Boolean(asking?.path !== undefined && !askingNode)
+  useEffect(() => {
+    if (askingLost) setAsking(undefined)
+  }, [askingLost])
+  const chatPrompt: CanvasPrompt | undefined =
+    asking && !askingLost
+      ? {
+          artboardId: asking.artboardId,
+          ...(askingNode ? { node: askingNode } : {}),
+          placeholder: host?.instructionPlaceholder ?? 'Ask the agent about this…',
+          onCancel: () => setAsking(undefined),
+          onSubmit: (text) => {
+            setAsking(undefined)
+            if (askingNode) sendElement(text)
+            else sendArtboard(asking.artboardId, text)
+          },
+        }
+      : undefined
 
   const askDesign = (id: string, command: string, findings?: DesignFinding[]) => {
     const place = placeOf(id)
@@ -1233,8 +1275,14 @@ function StudioCanvas({
           <button
             aria-label="Chat"
             className="c4a-studio-action"
-            onClick={() => sendArtboard(id)}
-            title="Add this artboard to your message"
+            onClick={() =>
+              host?.askInstruction ? setAsking({ artboardId: id }) : sendArtboard(id)
+            }
+            title={
+              host?.askInstruction
+                ? 'Ask the agent about this artboard'
+                : 'Add this artboard to your message'
+            }
             type="button"
           >
             <CommentIcon className="c4a-action-icon" size={14} />
@@ -1264,12 +1312,16 @@ function StudioCanvas({
         onClick={() => {
           const current = editor.selection
           if (!current) return
-          const place = placeOf(current.artboardId)
-          const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
-          void tell(noteMessage(item, place), `Sent <${current.node.tag}> to the chat`)
+          if (host?.askInstruction) {
+            setAsking({ artboardId: current.artboardId, path: current.node.path })
+          } else sendElement()
         }}
         onPointerDown={(event) => event.stopPropagation()}
-        title="Add this element to your message"
+        title={
+          host?.askInstruction
+            ? 'Ask the agent about this element'
+            : 'Add this element to your message'
+        }
         type="button"
       >
         Chat
@@ -1565,6 +1617,7 @@ function StudioCanvas({
             }
             renderArtboardActions={artboardActions}
             {...(files.arrange && editor.editable ? { onArrange: arrangeArtboards } : {})}
+            {...(chatPrompt ? { prompt: chatPrompt } : {})}
             settingsOpen={panel === 'settings'}
             toolbarExtras={
               editor.editable ? (

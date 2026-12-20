@@ -1522,6 +1522,10 @@
     0 0 0 3px var(--c4a-accent-soft),
     var(--c4a-shadow);
 }
+/* The host's message field: room for a placeholder that names the host's chat. */
+.c4a-prompt {
+  width: 380px;
+}
 .c4a-breadcrumb {
   margin: 0;
   padding: 10px 12px 0;

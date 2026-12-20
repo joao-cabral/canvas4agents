@@ -611,6 +611,65 @@ export function CommentComposer({
   )
 }
 
+/**
+ * A field for one message to a host's chat, anchored like the composer: Enter sends the text
+ * (never an empty one), Shift+Enter breaks a line, Escape gives up.
+ */
+export function PromptComposer({
+  copy,
+  at,
+  artboardName,
+  label,
+  text,
+  placeholder,
+  onCancel,
+  onSubmit,
+}: {
+  copy: CommentsCopy
+  /** Where the element's (or the artboard's) top right corner is, in px of the canvas. */
+  at: { left: number; top: number }
+  artboardName: string
+  label?: string
+  text?: string
+  placeholder: string
+  onCancel: () => void
+  onSubmit: (text: string) => void
+}) {
+  const { root, style } = useFloatingBox(at, 380)
+  return (
+    <div
+      aria-label={placeholder}
+      className="c4a-comment-box c4a-composer c4a-prompt"
+      onPointerDown={(event) => event.stopPropagation()}
+      ref={root}
+      role="dialog"
+      style={style}
+      {...overlay}
+    >
+      {label ? (
+        <Breadcrumb artboard={artboardName} label={label} text={text} />
+      ) : (
+        <p className="c4a-breadcrumb" title={artboardName}>
+          <strong>{artboardName}</strong>
+        </p>
+      )}
+      <MessageField
+        autoFocus
+        busy={false}
+        canSendToAssistant={false}
+        copy={copy}
+        onCancel={onCancel}
+        onSubmit={(input) => {
+          onSubmit(input.body)
+          return true
+        }}
+        placeholder={placeholder}
+        showCheckbox={false}
+      />
+    </div>
+  )
+}
+
 function ReplyItem({
   reply,
   copy,

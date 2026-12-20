@@ -9,7 +9,11 @@ export {
   type AgentSessionOptions,
   useAgentSession,
 } from './agent/use-agent-session.js'
-export { ArtboardCanvas, type ArtboardCanvasProps } from './canvas/artboard-canvas.js'
+export {
+  ArtboardCanvas,
+  type ArtboardCanvasProps,
+  type CanvasPrompt,
+} from './canvas/artboard-canvas.js'
 export {
   type CanvasCamera,
   type CanvasCameraAnimation,
@@ -54,6 +58,7 @@ export {
   initialsOf,
   type LocalComments,
   MAX_COMMENT_LENGTH,
+  PromptComposer,
   useLocalComments,
 } from './comments/comments.js'
 export { DrawLayer, PenOptions } from './draw/draw-tool.js'

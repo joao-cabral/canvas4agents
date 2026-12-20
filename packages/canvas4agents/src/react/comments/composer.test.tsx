@@ -2,7 +2,13 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createCanvasCopy } from '../i18n/index.js'
-import { CommentComposer, mentionQuery, mentionValue, readMentionValue } from './comments.js'
+import {
+  CommentComposer,
+  mentionQuery,
+  mentionValue,
+  PromptComposer,
+  readMentionValue,
+} from './comments.js'
 
 // The @mention is a token at the start of the composer's text: typing it (or "@" and picking it)
 // checks "Send to", Backspace right after it removes it whole and unchecks the box, and the text
@@ -135,5 +141,45 @@ describe('CommentComposer mention token', () => {
     expect(field().value).toBe(`${token} bigger`)
     key('Enter')
     expect(onSubmit).toHaveBeenCalledWith({ body: 'bigger', sendToAssistant: true })
+  })
+})
+
+describe('PromptComposer', () => {
+  test('names the element, never sends an empty text, sends on Enter and gives up on Escape', () => {
+    const onSubmit = vi.fn()
+    const onCancel = vi.fn()
+    act(() =>
+      root.render(
+        <PromptComposer
+          artboardName="Home"
+          at={{ left: 0, top: 0 }}
+          copy={copy}
+          label="Heading"
+          onCancel={onCancel}
+          onSubmit={onSubmit}
+          placeholder="Ask the agent about this…"
+          text="Welcome"
+        />,
+      ),
+    )
+    expect(container.textContent).toContain('Home › Heading “Welcome”')
+    expect(field().placeholder).toBe('Ask the agent about this…')
+    expect(box()).toBeNull()
+    const send = container.querySelector('.c4a-send') as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    type('  ')
+    key('Enter')
+    expect(onSubmit).not.toHaveBeenCalled()
+    type('Make it bolder')
+    act(() => {
+      field().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+    key('Enter')
+    expect(onSubmit).toHaveBeenCalledWith('Make it bolder')
+    key('Escape')
+    expect(onCancel).toHaveBeenCalledOnce()
   })
 })

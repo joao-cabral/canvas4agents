@@ -60,6 +60,20 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     selected artboard's bar seemed to be, anchored to the row. The bar shows for the selected
     artboard, and for another only while its own header has the pointer or the focus.
 
+- **Fixed: Chat in a chat host sent the selection with no request.** In an MCP App whose host
+  starts a turn with each message, Chat on an artboard or an element sent only what was selected,
+  and the agent answered asking what to do. Now Chat opens a field next to it ("Ask the agent
+  about this… or type in the chat"); Enter sends one message with the text first and the
+  selection after, Shift+Enter breaks a line, Escape closes it, and an empty field sends nothing.
+  The selection still reaches the model's context, so typing in the host's own input works too.
+  The Design menu, Fix and comments for the agent send as before, and so does Chat for a host
+  that adds the note to the person's message.
+  - `@canvas4agents/studio`: `StudioHostAdapter.askInstruction` and `instructionPlaceholder`
+    (`mcpHostAdapter` sets them with `ui/message`); the `element` or `artboard` note carries the
+    text as `instruction`, and the message starts with it.
+  - `canvas4agents/react`: `ArtboardCanvas` takes `prompt` (`CanvasPrompt`), drawn with the new
+    `PromptComposer` (the comment composer's field and breadcrumb).
+
 ## 0.3.0-alpha.19
 
 - **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button

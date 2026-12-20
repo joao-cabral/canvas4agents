@@ -119,7 +119,9 @@ messages with a note for its agent, and can send `canvas` (show a project or fil
 `submitted`. With `StudioApi.arrange` (`POST /api/canvases/<file>/arrange`, the `arrange` op:
 `{ moves, baseVersion }` → `{ status, version, artboards }`, the backend of `canvas_arrange`),
 artboards are dragged by their name to arrange them; ⌘Z undoes the last move while no edit came
-after it.
+after it. A host whose chat starts a turn with each note (it cannot add the note to the person's
+own message) sets `askInstruction`: Chat then asks for the instruction in a field on the canvas
+(`instructionPlaceholder`) and the note carries it as `instruction`.
 
 `lockProject` keeps the Studio on one project: `project`, else the address's `canvas` when it
 opens, else the first the state lists. It has no project switcher, ignores a `canvas` message for
@@ -158,7 +160,9 @@ await app.connect()
   base64.
 - `mcpHostAdapter(app)` feature-detects what the host offers (`getHostCapabilities()`), never its
   name: notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, batched
-  into one message; the selection, the comments left in the Studio (`comments` message) and kept
+  into one message; with `ui/message` it sets `askInstruction`, so Chat on an element or artboard
+  first asks what to do in a field on the canvas and the message starts with that text (never the
+  bare selection); the selection, the comments left in the Studio (`comments` message) and kept
   proposals → `ui/update-model-context`, one block that replaces the last; exports →
   `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
   text; without either, `chat` is `false` and the Studio hides its chat actions.

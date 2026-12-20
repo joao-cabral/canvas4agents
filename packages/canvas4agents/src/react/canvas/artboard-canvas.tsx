@@ -10,8 +10,13 @@ import {
   useState,
 } from 'react'
 import type { ArrangeMove } from '../../agent/arrange.js'
-import type { ArtboardRect } from '../../protocol.js'
-import { CommentComposer, CommentThread, CommentToolSlot } from '../comments/comments.js'
+import type { ArtboardNode, ArtboardRect } from '../../protocol.js'
+import {
+  CommentComposer,
+  CommentThread,
+  CommentToolSlot,
+  PromptComposer,
+} from '../comments/comments.js'
 import { DrawLayer, PenOptions } from '../draw/draw-tool.js'
 import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
@@ -35,6 +40,7 @@ import {
 } from '../icons.js'
 import { insertableLabel } from '../insert/insertables.js'
 import { ColorFieldContext } from '../inspector/color-picker.js'
+import { layerName } from '../layers/layer-names.js'
 import {
   isOverlayEvent,
   MenuItem,
@@ -146,6 +152,16 @@ function fitOptions(top: number): FitOptions {
   return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
 }
 
+/** A field for one message to a host's chat, next to an element (`node`) or an artboard. */
+export type CanvasPrompt = {
+  artboardId: string
+  node?: Pick<ArtboardNode, 'path' | 'tag' | 'id' | 'marker' | 'text' | 'rect'>
+  placeholder: string
+  /** The text typed, never empty. */
+  onSubmit: (text: string) => void
+  onCancel: () => void
+}
+
 export type ArtboardCanvasProps = {
   editor: CanvasEditor
   /**
@@ -203,6 +219,8 @@ export type ArtboardCanvasProps = {
   renderBubbleMenuItems?: (selection: CanvasSelection) => readonly BubbleMenuItem[]
   /** Header buttons per artboard (after Settings). */
   renderArtboardActions?: (artboardId: string) => ReactNode
+  /** The host's message field, open (see {@link CanvasPrompt}). */
+  prompt?: CanvasPrompt
   /** A request to open an artboard's properties (from the bubble). */
   onOpenProperties?: (artboardId: string) => void
   /**
@@ -249,6 +267,7 @@ export function ArtboardCanvas({
   commentSettled,
   onHandleHover,
   renderArtboardActions,
+  prompt,
   onOpenProperties,
   page,
   onArrange,
@@ -1456,6 +1475,23 @@ export function ArtboardCanvas({
               onSubmit={(input) => void editor.submitComment(input)}
               text={commentDraft.node.text}
               typed={editor.composerTyped}
+            />
+          ) : null}
+          {prompt ? (
+            <PromptComposer
+              artboardName={artboardName(prompt.artboardId)}
+              at={canvasPointOf(
+                prompt.artboardId,
+                prompt.node?.rect ?? { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: 0 },
+              )}
+              copy={t.comments}
+              key={`${prompt.artboardId}\n${prompt.node?.path ?? ''}`}
+              {...(prompt.node
+                ? { label: layerName(prompt.node, t.layer), text: prompt.node.text }
+                : {})}
+              onCancel={prompt.onCancel}
+              onSubmit={prompt.onSubmit}
+              placeholder={prompt.placeholder}
             />
           ) : null}
           {thread && threadComment ? (

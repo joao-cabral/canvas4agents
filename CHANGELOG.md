@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.20
 
 - **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to
   bottom, with columns that line up across rows, and agents arrange them with a tool instead of
@@ -99,9 +99,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     selection bubble, or below an artboard's top (all of a short one, its first 160 px of a tall
     one), not over its header; above when there is no room below; inside the canvas without its
     bars and never wider than it (`promptPlacement`, `artboardPromptTarget`).
+
 - **Fixed: the field named a host it was not told.** The placeholder and status texts name the
   host only from its handshake (`hostInfo.name` of `ui/initialize`); without one they say "the
   chat".
+
 - **Fixed: the agent took the selection for a request.** The `ui/update-model-context` block now
   starts with "Context only, not a request: do not act on it or mention it unless the person's
   own message refers to it.", says the selection as "Currently selected (what "this" means if
@@ -109,6 +111,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   nodeId and the layoutVersion as facts, not orders. The messages the person sends are unchanged.
   `mcpHostAdapter` refuses an `element` or `artboard` note without `instruction` where Chat asks
   for one, so no caller opens an empty turn.
+
 - **Fixed: a host kept showing an old build of the View.** The View's address has a hash of its
   HTML, `ui://canvas4agents/studio-<version>-<hash>.html`, the same in `resources/list` and the
   tools' `_meta.ui.resourceUri` (`viewHash` in `@canvas4agents/mcp`); a rebuilt View with the
@@ -123,8 +126,6 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   under 260 px (760 and 600 px in the page mode bar), where items of the same name do the same
   (Chat still opens its field on the artboard). An artboard's actions stay shown while one of
   their menus is open.
-
-## 0.3.0-alpha.19
 
 - **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button
   and up to four small thumbnails on an empty box. Now every artboard of the file is drawn at one
@@ -145,22 +146,6 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     `CanvasFile.commentsSummary()` gives the comments' version and how many are open in one read.
   - `canvas4agents/react`: `ExpandIcon`.
 
-- **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
-  agent's session) can keep it there; before, the project switcher listed every folder with a
-  canvas the process knew, and the page could open them while the agent stayed on its own.
-  - `@canvas4agents/studio`: `StudioApp` (and `mountStudio`) take `lockProject`: no project
-    switcher, a host's `canvas` message for another project and later changes of the address are
-    ignored, files of the project still switch. The state is asked for that project only:
-    `StudioApi.state(project, file, { only: true })` (`StudioStateOptions`), which
-    `httpStudioApi` sends as `GET /api/state?project=<key>&scope=project`, `mcpStudioApi` as the
-    `only` argument and `memoryStudioApi` honors.
-  - `@canvas4agents/studio/server`: `createStudioHandler({ allowedProjects: (request, url) =>
-    keys })`, the limit a host relies on: the state lists only those projects, and every route of
-    another project or file key (files, artboards, comments, components, keep, restore, the
-    activity stream, stop, exports with Open and Reveal, and a message naming it) answers `403`,
-    unknown keys included. The backend's `state` op takes `only`.
-  - The MCP App View is locked on the server's project. The browser Studio (`--studio`) still
-    lists every project.
 - **Zoom keys and pinch zoom the canvas, not the whole Studio, in hosts that zoom the page.** In
   a host that zooms the whole page on Cmd/Ctrl + = / −, Cmd/Ctrl + wheel or a pinch (an app that
   embeds the page in its own browser engine), the MCP App View, inline and full screen, grew and
@@ -178,6 +163,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - The MCP App View uses it: a `srcdoc` frame of its own HTML (it works with an opaque origin),
     the App's messages relayed. At 100% it behaves as before. The browser Studio (`--studio`) is
     unchanged.
+
 - **The MCP App View fills a host's side panel.** A host that shows the View in a panel without
   full screen or dimensions got the inline Studio's fixed 640 px, with the rest of the panel
   empty. The View's height now follows the host's `containerDimensions`: a fixed `height` exactly;
@@ -185,6 +171,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   full screen without one, the frame; inline without one, 640 px or the frame when taller. The
   size it reports is never smaller than the frame, and through the page zoom shell it is rounded
   to the nearest px, so a frame that follows it never creeps.
+
 - **The Studio fits a narrow panel.** In a host's side panel (about 380 px), the switchers ran
   under the history pill, the zoom pill was pushed out and the tool dock was cut at both sides.
   Now nothing overlaps or leaves the frame, in the browser Studio and in the MCP App View, also
@@ -222,6 +209,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     scrolling. The wheel over one scrolls it and stops at its ends; it never pans or zooms the
     canvas, and a pinch over one zooms neither the page nor the canvas. The View is never taller
     than a short panel (it was at least 420 px, which hid the dock).
+
 - **canvas_capture reaches the Studio in the chat when it is slow to poll.** The App draws the
   capture when it asks for the agent's activity (every second); a host that holds the App's calls
   while the model's own call runs left it unseen for a few seconds, and the capture failed with
@@ -230,6 +218,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   conversation does not draw); a browser Studio on the live hub captures instead only when no
   Studio in the chat was seen lately. When nothing can capture, the answer says it is a limit of
   the MCP App and to call `canvas_open` (`CAPTURE_NOT_OPEN`, `captureThroughChat`).
+
 - **canvas_capture through the Studio in a chat draws the artboard in a frame of its own.** It
   used to switch the Studio to the file and send the bridge's `thumbnail` to the artboard on the
   canvas, which failed with "The artboard did not load in time" when that artboard slept as a
@@ -241,6 +230,7 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     loading the page (its frame never reported ready) or drawing it.
   - `canvas4agents/export`: `withArtboardFrame(options, use)` (the export's hidden frame, for any
     bridge command) and `ArtboardFrameError` (`step`: `load` or `render`).
+
 - **canvas_capture waits for the page's images and fonts.** A capture was measured and drawn as
   soon as the page reported ready: images still loading had no height yet, and a tall landing page
   came out up to a third shorter (its image rows missing). The bridge's `thumbnail` takes
@@ -248,6 +238,25 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   captures use it, the canvas's stills do not. Its answer also gives `fullHeight`, the page's whole
   height: a page too tall for one image (over about 10,000 px at 1024 px wide) is cropped at the
   bottom, and the tool's text now says so (`pageHeight`, `shownHeight` on `LiveCapture`).
+
+## 0.3.0-alpha.19
+
+- **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
+  agent's session) can keep it there; before, the project switcher listed every folder with a
+  canvas the process knew, and the page could open them while the agent stayed on its own.
+  - `@canvas4agents/studio`: `StudioApp` (and `mountStudio`) take `lockProject`: no project
+    switcher, a host's `canvas` message for another project and later changes of the address are
+    ignored, files of the project still switch. The state is asked for that project only:
+    `StudioApi.state(project, file, { only: true })` (`StudioStateOptions`), which
+    `httpStudioApi` sends as `GET /api/state?project=<key>&scope=project`, `mcpStudioApi` as the
+    `only` argument and `memoryStudioApi` honors.
+  - `@canvas4agents/studio/server`: `createStudioHandler({ allowedProjects: (request, url) =>
+    keys })`, the limit a host relies on: the state lists only those projects, and every route of
+    another project or file key (files, artboards, comments, components, keep, restore, the
+    activity stream, stop, exports with Open and Reveal, and a message naming it) answers `403`,
+    unknown keys included. The backend's `state` op takes `only`.
+  - The MCP App View is locked on the server's project. The browser Studio (`--studio`) still
+    lists every project.
 
 ## 0.3.0-alpha.18
 

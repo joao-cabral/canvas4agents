@@ -12,6 +12,7 @@ import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { editorOpener, openBrowser } from './open-browser.js'
+import { projectFolder } from './project-folder.js'
 import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
 import { installSkillCommand } from './skill.js'
 
@@ -27,7 +28,8 @@ Usage:
                                           copy the canvas4agents-design skill to an agent
 
 Options:
-  --project [<folder>]    Serve a project's canvas files (default: the current folder).
+  --project [<folder>]    Serve a project's canvas files (default: the current folder, or
+                          ~/canvas4agents when that is / or not writable, as in desktop apps).
   --folder <path>         The canvas folder inside the project. Default .canvas4agents.
   --studio [<folder>]     A project with the live editor and the Studio app on this machine
                           (implies --project and --live). The agent's tools give the Studio's
@@ -122,7 +124,10 @@ async function main() {
     log(`Live: waiting for the editor on ws://localhost:${live.port}`)
   }
   if (values.project) {
-    const directory = resolve(positionals[0] ?? '.')
+    const { directory, fallback } = projectFolder(positionals[0])
+    if (fallback) {
+      log(`The current folder (${process.cwd()}) cannot hold a project: using ${directory}`)
+    }
     const workspace = new Workspace(values.folder ? { folder: values.folder } : {})
     const opened = workspace.open(directory)
     await opened.sync(0)

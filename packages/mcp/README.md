@@ -31,6 +31,10 @@ Other clients with a JSON config:
 }
 ```
 
+Without a folder, `--project` and `--studio` use the current one. Desktop chat apps (Claude
+Desktop and others) start servers in `/`; then the project is `~/canvas4agents`. Pass a folder
+after the flag (`--studio ~/work/site`) to choose another.
+
 Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--no-open`, `--port`, `--allow-origin`,
 `--http`, `--allow-host`).
 

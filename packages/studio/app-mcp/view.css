@@ -6,15 +6,26 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* The scheme is the body's, not the root's: a document whose root scheme differs from its
-   frame's (the host's iframe, or the page zoom shell's) gets an opaque backdrop, which showed
-   in the card's rounded corners. */
-body {
+/* No color scheme on the root or the body: a document whose root scheme differs from its frame's
+   (the host's iframe, whose scheme we cannot know) gets an opaque backdrop, white or black. The
+   scheme (for scrollbars and form controls) is the Studio's elements'. Nothing relies on the
+   frame being see-through either: the card fills it with square corners (the host draws the
+   frame), and the body paints the canvas's ground, under the host's insets too. */
+.c4a-root {
   color-scheme: light;
 }
 
-html.c4a-dark body {
+html.c4a-dark .c4a-root {
   color-scheme: dark;
+}
+
+/* --c4a-canvas of canvas4agents/react's theme (the tokens live on .c4a-root, not here). */
+body {
+  background: #e9e9ec;
+}
+
+html.c4a-dark body {
+  background: #111113;
 }
 
 .view-studio {
@@ -38,8 +49,6 @@ html.c4a-dark body {
 .c4a-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--c4a-border);
-  border-radius: 12px;
   background-color: var(--c4a-canvas);
   background-image: radial-gradient(
     color-mix(in srgb, var(--c4a-fg) 13%, transparent) 1px,

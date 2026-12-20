@@ -112,12 +112,21 @@ export function startPageZoomInput(): () => void {
   cleanups.push(() => channel.port1.close())
 
   // The shell's frame takes this document's color scheme (else it paints an opaque backdrop).
+  // It also paints this document's ground, so a sliver the frame leaves (rounding) is not the
+  // host's backdrop.
   let scheme = ''
+  let ground = ''
   const sendScheme = () => {
     const value = getComputedStyle(document.documentElement).colorScheme || 'normal'
-    if (value === scheme) return
-    scheme = value
-    channel.port1.postMessage({ type: 'color-scheme', value })
+    if (value !== scheme) {
+      scheme = value
+      channel.port1.postMessage({ type: 'color-scheme', value })
+    }
+    const paint = document.body ? getComputedStyle(document.body).backgroundColor : ''
+    if (paint !== ground) {
+      ground = paint
+      channel.port1.postMessage({ type: 'background', value: paint })
+    }
   }
   sendScheme()
   const observer = new MutationObserver(sendScheme)

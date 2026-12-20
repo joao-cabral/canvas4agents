@@ -276,6 +276,8 @@ export function startPageZoomShell(options: PageZoomShellOptions): PageZoomShell
           if (value?.type === 'color-scheme' && typeof value.value === 'string') {
             // A frame whose color scheme differs from its element's gets an opaque backdrop.
             frame.style.colorScheme = value.value
+          } else if (value?.type === 'background' && typeof value.value === 'string') {
+            document.documentElement.style.backgroundColor = value.value
           }
         }
         connected = true

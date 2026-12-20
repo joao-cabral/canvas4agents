@@ -15,7 +15,9 @@ import { numberedName } from 'canvas4agents/export'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   exportFileOf,
+  exportFolderLeavesProject,
   listExports,
+  OutsideProjectError,
   saveExport,
   uniqueExportPath,
   writeProjectFile,
@@ -66,7 +68,7 @@ describe('writeProjectFile', () => {
     await symlink(outside, path.join(project, 'exports', 'away'))
     await expect(
       writeProjectFile(project, 'exports/away/file.png', new Uint8Array([1])),
-    ).rejects.toThrow('through a link')
+    ).rejects.toThrow(OutsideProjectError)
     expect(await readdir(outside)).toEqual([])
   })
 
@@ -192,5 +194,40 @@ describe('the export folder', () => {
     expect(await listExports(project)).toEqual([])
     expect(await exportFileOf(project, '.canvas4agents/exports/secret.png')).toBeUndefined()
     expect(await listExports(path.join(project, 'missing'))).toEqual([])
+    expect(await exportFolderLeavesProject(project)).toBe(true)
+    await expect(saveExport(project, 'a.png', new Uint8Array([1]))).rejects.toThrow(
+      OutsideProjectError,
+    )
+    expect(await readdir(outside)).toEqual(['secret.png'])
+  })
+
+  it('tells a folder that leaves the project from one not made yet', async () => {
+    const project = await temporary()
+    const outside = await temporary()
+    expect(await exportFolderLeavesProject(project)).toBe(false)
+    await mkdir(path.join(project, '.canvas4agents/exports'), { recursive: true })
+    expect(await exportFolderLeavesProject(project)).toBe(false)
+    await rm(path.join(project, '.canvas4agents'), { recursive: true })
+    // The canvas folder itself linked out, the export folder not made yet.
+    await symlink(outside, path.join(project, '.canvas4agents'))
+    expect(await exportFolderLeavesProject(project)).toBe(true)
+    await rm(path.join(project, '.canvas4agents'))
+    // A link to nothing.
+    await mkdir(path.join(project, '.canvas4agents'))
+    await symlink(path.join(outside, 'gone'), path.join(project, '.canvas4agents/exports'))
+    expect(await exportFolderLeavesProject(project)).toBe(true)
+  })
+
+  it('leaves links out of the list, wherever they point', async () => {
+    const project = await temporary()
+    const outside = await temporary()
+    await writeFile(path.join(outside, 'secret.png'), 'secret')
+    await saveExport(project, 'home.png', new Uint8Array([1]))
+    const folder = path.join(project, '.canvas4agents/exports')
+    await symlink(path.join(outside, 'secret.png'), path.join(folder, 'secret.png'))
+    await symlink(path.join(folder, 'home.png'), path.join(folder, 'again.png'))
+    expect((await listExports(project)).map((entry) => entry.name)).toEqual(['home.png'])
+    expect(await exportFileOf(project, '.canvas4agents/exports/secret.png')).toBeUndefined()
+    expect(await exportFileOf(project, '.canvas4agents/exports/again.png')).toBeUndefined()
   })
 })

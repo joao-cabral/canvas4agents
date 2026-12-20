@@ -31,6 +31,25 @@ It listens on `127.0.0.1`, refuses requests that name another host and writes fr
 and serves artboards as plain text. `routes` adds your own routes; `setOptions` swaps the options
 without closing the port; `createStudioHandler` gives the request listener for your own server.
 
+The rules of its routes (the handler applies them; a host's `routes` get the first two):
+
+- **Host**: a request naming another host than the server's `origin` is refused (`421`).
+- **Origin on every change**: `POST`, `PUT`, `PATCH` and `DELETE` (saving an export and Open /
+  Reveal included) need an `Origin` header equal to the server's own origin (`origin`, else
+  `http://<Host>`) or one of `allowedOrigins`; without one, or with another, `403`. Browsers send
+  `Origin` with all of them, so the Studio page passes and a page of another site, which can post
+  to `127.0.0.1` too, does not. A program on the machine sends the Studio's origin itself.
+- **Types a form cannot send**: JSON bodies need `content-type: application/json`, and an export's
+  bytes a type of their own (`image/png`, `application/octet-stream`…), not `text/plain`, a form's
+  type or none (`415`).
+- **Answers, never a hang**: bad JSON or a wrong shape `400`, another origin or a path out of the
+  project (an export folder that is a link to elsewhere) `403`, `404`, too large `413`, anything
+  else `500` with a short message (`onError` gets the error). The returned promise never rejects.
+
+A host whose page is served from its own address and reaches these routes through its own server
+(a proxy that keeps `Origin`) passes that address in `allowedOrigins`. A host that serves the
+Studio page from this server, in a frame or a window, passes nothing.
+
 ## App (browser)
 
 ```tsx
@@ -78,7 +97,7 @@ The top right menu lists the project's recent exports (newest first, up to 10: t
 `GET /api/exports/<project>`, and what this page saved), with Open and Reveal in folder. They
 come from the host's `openExport(item)` / `revealExport(item)`, else from the server when
 `createStudioHandler` gets `openExports: true` (the system's `open` / `open -R`, `explorer`,
-`xdg-open`; only files of the export folder), as `@canvas4agents/mcp --studio` does. An action
-nobody provides is not shown.
+`xdg-open`, started without a shell, `openerCommand`; only files of the export folder, never a
+link), as `@canvas4agents/mcp --studio` does. An action nobody provides is not shown.
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

@@ -146,13 +146,17 @@ describe('httpStudioApi', () => {
     expect(await api.exports?.('abc123')).toEqual({ exports: [{ name: 'a.png' }], open: true })
     const saved = await api.saveExport?.('abc123', 'a@2x.png', new Blob(['x']))
     expect(calls[2]?.url).toBe('/api/exports/abc123?name=a%402x.png')
+    // Never without a type: the server refuses what a form of another site could send.
+    expect(calls[2]?.headers).toEqual({ 'content-type': 'application/octet-stream' })
+    await api.saveExport?.('abc123', 'a.png', new Blob(['x'], { type: 'image/png' }))
+    expect(calls[3]?.headers).toEqual({ 'content-type': 'image/png' })
     expect(saved).toMatchObject({
       name: 'a-2.png',
       path: '.canvas4agents/exports/a-2.png',
       format: 'png',
     })
     await api.revealExport?.('abc123', '.canvas4agents/exports/a-2.png')
-    expect(calls[3]).toMatchObject({
+    expect(calls[4]).toMatchObject({
       url: '/api/exports/abc123/reveal',
       method: 'POST',
       body: JSON.stringify({ path: '.canvas4agents/exports/a-2.png' }),

@@ -28,7 +28,9 @@ export { findDesignContext } from './design-context.js'
 export {
   type ExportEntry,
   exportFileOf,
+  exportFolderLeavesProject,
   listExports,
+  OutsideProjectError,
   saveExport,
   uniqueExportPath,
   type WriteProjectFileOptions,

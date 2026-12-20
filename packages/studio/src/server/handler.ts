@@ -8,9 +8,11 @@ import {
   type CanvasFile,
   COMPONENTS_FILE,
   exportFileOf,
+  exportFolderLeavesProject,
   isArtboardId,
   isFileSlug,
   listExports,
+  OutsideProjectError,
   type Project,
   saveExport,
   serveActivity,
@@ -76,9 +78,19 @@ export type StudioHandlerOptions = {
   /**
    * The address the server answers on (`http://127.0.0.1:<port>/`): requests naming another host
    * are refused, so a site whose name resolves to this machine (DNS rebinding) cannot read the
-   * artboards. Without it, any host is accepted.
+   * artboards, and its origin is the one allowed to change things. Without it, any host is
+   * accepted and the origin allowed is `http://<Host>`.
    */
   origin?: () => string | undefined
+  /**
+   * Page origins also allowed to change things (`POST`, `PUT`, `PATCH`, `DELETE`, opening an
+   * export included), such as `http://localhost:5173`: a host whose page, served from another
+   * address, reaches these routes through its own server (a proxy that passes `Origin` on). No
+   * CORS headers are sent, so a page of another origin cannot call this server directly.
+   */
+  allowedOrigins?: readonly string[] | (() => readonly string[])
+  /** A route failed (answered `500`): for the host's log. */
+  onError?: (error: unknown, request: IncomingMessage) => void
 }
 
 const TYPES: Record<string, string> = {
@@ -91,116 +103,180 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
 }
 
-/** A request listener serving the Studio app and its API (`StudioApi` over HTTP). */
+/**
+ * A request listener serving the Studio app and its API (`StudioApi` over HTTP). It never rejects
+ * and answers every request: a route that fails answers `400` (a body that is not the JSON object
+ * expected), `403` (another origin, a path out of the project), `404`, `413` (too large), `415`
+ * (a body of the wrong type) or `500` with a short message, never a stack.
+ *
+ * Changes (any method but `GET` and `HEAD`) need an `Origin`: the Studio server's own
+ * ({@link StudioHandlerOptions.origin}, else `http://<Host>`) or one of
+ * {@link StudioHandlerOptions.allowedOrigins}. Browsers send it with every such request, so a
+ * page of another site cannot change anything, and a request without it (a program, which can
+ * reach the files anyway) is refused too, as nothing but the page needs these routes. JSON bodies
+ * need `content-type: application/json` and an export's bytes a type a form cannot send, so a
+ * browser asks first (a preflight this server never grants) before sending them from elsewhere.
+ */
 export function createStudioHandler(
   options: StudioHandlerOptions,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
   const appRoot = path.resolve(options.appRoot ?? STUDIO_APP_ROOT)
-  const { workspace } = options
-
   return async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     try {
-      const origin = options.origin?.()
-      if (origin && req.headers.host !== new URL(origin).host)
-        return json(res, 421, { error: 'host' })
-      if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) {
-        return json(res, 403, { error: 'origin' })
-      }
-      if (options.routes && (await options.routes(req, res, url))) return
-      const route = url.pathname
-
-      if (route === '/api/state' && req.method === 'GET') {
-        return json(
-          res,
-          200,
-          await state(
-            options,
-            url.searchParams.get('project') ?? url.searchParams.get('canvas'),
-            url.searchParams.get('file'),
-          ),
-        )
-      }
-      if (route === '/api/message' && req.method === 'POST') {
-        const message: unknown = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT))
-        if (!message || typeof message !== 'object' || Array.isArray(message)) {
-          return json(res, 400, { error: 'message must be an object' })
-        }
-        if (!options.onMessage) return json(res, 404, { error: 'no host' })
-        options.onMessage(message as Record<string, unknown>)
-        return void res.writeHead(204).end()
-      }
-
-      const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal))?$/.exec(route)
-      if (exported) {
-        const project = workspace.byKey(exported[1] ?? '')
-        if (!project) return drained(req, res, 404, { error: 'unknown project' })
-        return exportsRoute(options, project.directory, exported[2], req, res, url)
-      }
-
-      const match = /^\/api\/canvases\/([0-9a-f]{12})\/([a-z]+)(?:\/([^/]+))?$/.exec(route)
-      if (match) {
-        const [, key = '', action = '', rest] = match
-        const part = rest === undefined ? undefined : decodeURIComponent(rest)
-        if (action === 'files' || action === 'open' || action === 'components') {
-          const project = workspace.byKey(key)
-          if (!project) return json(res, 404, { error: 'canvas' })
-          await project.sync(0)
-          return filesRoute(project, action, part, req, res)
-        }
-        if (action === 'activity' || action === 'stop') {
-          if (!workspace.byKey(key) || !options.activity) return json(res, 404, { error: 'canvas' })
-          if (action === 'activity' && req.method === 'GET' && part === undefined) {
-            return serveActivity(options.activity, key, req, res, {
-              ...(options.drafts ? { drafts: options.drafts } : {}),
-            })
-          }
-          if (action === 'stop' && req.method === 'POST' && part === undefined) {
-            return json(res, 200, { stopped: await options.activity.stop(key) })
-          }
-          return json(res, 405, { error: 'method' })
-        }
-        const file = await fileFor(workspace, key)
-        if (!file) return json(res, 404, { error: 'canvas' })
-        if (
-          (action === 'keep' || action === 'restore') &&
-          req.method === 'POST' &&
-          part === undefined
-        ) {
-          return action === 'keep' ? keepRoute(file, req, res) : restoreRoute(file, req, res)
-        }
-        if (action === 'comments' && part === undefined) {
-          if (req.method === 'GET') return json(res, 200, { comments: await file.comments() })
-          if (req.method === 'PUT') {
-            const list = (
-              JSON.parse(await readBody(req, STUDIO_DOCUMENT_LIMIT)) as {
-                comments?: unknown
-              } | null
-            )?.comments
-            if (!Array.isArray(list)) return json(res, 400, { error: 'comments must be an array' })
-            await file.saveComments(list)
-            return void res.writeHead(204).end()
-          }
-          return json(res, 405, { error: 'method' })
-        }
-        if (action === 'artboards') {
-          if (part === undefined) {
-            if (req.method === 'POST') return createRoute(file, req, res)
-            return json(res, 405, { error: 'method' })
-          }
-          if (!isArtboardId(part)) return json(res, 404, { error: 'not found' })
-          return artboardRoute(file, part, req, res)
-        }
-        return json(res, 404, { error: 'not found' })
-      }
-
-      if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(appRoot, route, res)
-      json(res, 404, { error: 'not found' })
+      // Every route's promise is awaited here, so whatever fails is answered below.
+      await route(options, appRoot, req, res)
     } catch (error) {
-      if (!res.headersSent)
-        json(res, error instanceof SyntaxError ? 400 : 500, { error: String(error) })
+      await answerError(options, req, res, error)
     }
   }
+}
+
+async function route(
+  options: StudioHandlerOptions,
+  appRoot: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const { workspace } = options
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+  const origin = options.origin?.()
+  if (origin && req.headers.host !== new URL(origin).host) return json(res, 421, { error: 'host' })
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(options, req)) {
+    throw new HttpError(403, 'origin')
+  }
+  if (options.routes && (await options.routes(req, res, url))) return
+  const pathname = url.pathname
+
+  if (pathname === '/api/state' && req.method === 'GET') {
+    return json(
+      res,
+      200,
+      await state(
+        options,
+        url.searchParams.get('project') ?? url.searchParams.get('canvas'),
+        url.searchParams.get('file'),
+      ),
+    )
+  }
+  if (pathname === '/api/message' && req.method === 'POST') {
+    const message = await readJson(req, STUDIO_MESSAGE_LIMIT)
+    if (!options.onMessage) return json(res, 404, { error: 'no host' })
+    options.onMessage(message)
+    return void res.writeHead(204).end()
+  }
+
+  const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal))?$/.exec(pathname)
+  if (exported) {
+    const project = workspace.byKey(exported[1] ?? '')
+    if (!project) return drained(req, res, 404, { error: 'unknown project' })
+    return exportsRoute(options, project.directory, exported[2], req, res, url)
+  }
+
+  const match = /^\/api\/canvases\/([0-9a-f]{12})\/([a-z]+)(?:\/([^/]+))?$/.exec(pathname)
+  if (match) {
+    const [, key = '', action = '', rest] = match
+    const part = rest === undefined ? undefined : decodePath(rest)
+    if (action === 'files' || action === 'open' || action === 'components') {
+      const project = workspace.byKey(key)
+      if (!project) return json(res, 404, { error: 'canvas' })
+      await project.sync(0)
+      return filesRoute(project, action, part, req, res)
+    }
+    if (action === 'activity' || action === 'stop') {
+      if (!workspace.byKey(key) || !options.activity) return json(res, 404, { error: 'canvas' })
+      if (action === 'activity' && req.method === 'GET' && part === undefined) {
+        return serveActivity(options.activity, key, req, res, {
+          ...(options.drafts ? { drafts: options.drafts } : {}),
+        })
+      }
+      if (action === 'stop' && req.method === 'POST' && part === undefined) {
+        return json(res, 200, { stopped: await options.activity.stop(key) })
+      }
+      return json(res, 405, { error: 'method' })
+    }
+    const file = await fileFor(workspace, key)
+    if (!file) return json(res, 404, { error: 'canvas' })
+    if (
+      (action === 'keep' || action === 'restore') &&
+      req.method === 'POST' &&
+      part === undefined
+    ) {
+      return action === 'keep' ? keepRoute(file, req, res) : restoreRoute(file, req, res)
+    }
+    if (action === 'comments' && part === undefined) {
+      if (req.method === 'GET') return json(res, 200, { comments: await file.comments() })
+      if (req.method === 'PUT') {
+        const list = ((await readJson(req, STUDIO_DOCUMENT_LIMIT)) as { comments?: unknown })
+          .comments
+        if (!Array.isArray(list)) return json(res, 400, { error: 'comments must be an array' })
+        await file.saveComments(list)
+        return void res.writeHead(204).end()
+      }
+      return json(res, 405, { error: 'method' })
+    }
+    if (action === 'artboards') {
+      if (part === undefined) {
+        if (req.method === 'POST') return createRoute(file, req, res)
+        return json(res, 405, { error: 'method' })
+      }
+      if (!isArtboardId(part)) return json(res, 404, { error: 'not found' })
+      return artboardRoute(file, part, req, res)
+    }
+    return json(res, 404, { error: 'not found' })
+  }
+
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(appRoot, pathname, res)
+  json(res, 404, { error: 'not found' })
+}
+
+/** An answer a route gives by throwing: the status and the short message sent. */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * Answers a request whose route failed: {@link HttpError}'s status, `403` for a path out of the
+ * project, else `500` (told to `onError`). A response already started is cut, so the client sees
+ * it failed instead of waiting.
+ */
+async function answerError(
+  options: StudioHandlerOptions,
+  req: IncomingMessage,
+  res: ServerResponse,
+  error: unknown,
+): Promise<void> {
+  const outside =
+    error instanceof OutsideProjectError ||
+    (error instanceof Error && error.name === 'OutsideProjectError')
+  const status = error instanceof HttpError ? error.status : outside ? 403 : 500
+  if (status === 500) {
+    try {
+      options.onError?.(error, req)
+    } catch {}
+  }
+  if (res.headersSent) return void res.destroy()
+  // The client reads the answer once it is done sending: drop the rest of the body first.
+  if (!req.complete) await readBytes(req, 0).catch(() => {})
+  if (!req.complete) res.setHeader('connection', 'close')
+  json(res, status, { error: shortMessage(error) })
+}
+
+function decodePath(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    throw new HttpError(400, 'bad path')
+  }
+}
+
+const shortMessage = (error: unknown): string => {
+  const text = error instanceof Error ? error.message : String(error)
+  return (text.split('\n')[0] ?? '').slice(0, 200) || 'server error'
 }
 
 const fileView = (file: CanvasFile): StudioFile => ({
@@ -294,17 +370,17 @@ async function filesRoute(
   }
   if (route === 'open') {
     if (req.method !== 'PUT' || fileSlug !== undefined) return json(res, 405, { error: 'method' })
-    const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { file?: unknown } | null
+    const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { file?: unknown }
     if (!isFileSlug(body?.file)) return json(res, 400, { error: 'file is required' })
     if (!(await project.setOpen(body.file))) return json(res, 404, { error: 'not found' })
     return void res.writeHead(204).end()
   }
   if (fileSlug === undefined) {
     if (req.method !== 'POST') return json(res, 405, { error: 'method' })
-    const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as {
+    const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as {
       name?: unknown
       from?: unknown
-    } | null
+    }
     const from = typeof body?.from === 'string' ? body.from : undefined
     const source = from ? project.file(from) : undefined
     if (from && !source) return json(res, 404, { error: 'not found' })
@@ -321,7 +397,7 @@ async function filesRoute(
   }
   if (!isFileSlug(fileSlug)) return json(res, 404, { error: 'not found' })
   if (req.method === 'PATCH') {
-    const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { name?: unknown } | null
+    const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { name?: unknown }
     if (typeof body?.name !== 'string' || !body.name.trim())
       return json(res, 400, { error: 'name is required' })
     try {
@@ -346,7 +422,8 @@ async function filesRoute(
  * A project's exports: `GET` lists the export folder (`{ exports, open }`, newest first), `POST
  * ?name=<file name>` saves the body there without replacing a file (`201`, the entry; `-2`,
  * `-3`… on a repeat), and `POST open` / `POST reveal` (`{ path }`, a file of that folder) open it
- * or show it in its folder when {@link StudioHandlerOptions.openExports} allows.
+ * or show it in its folder when {@link StudioHandlerOptions.openExports} allows. An export folder
+ * that is a link out of the project is refused (`403`) for all four.
  */
 async function exportsRoute(
   options: StudioHandlerOptions,
@@ -356,7 +433,13 @@ async function exportsRoute(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
+  const leaves = async () => {
+    if (await exportFolderLeavesProject(directory)) {
+      throw new HttpError(403, 'the export folder leads out of the project')
+    }
+  }
   if (action === undefined && req.method === 'GET') {
+    await leaves()
     return json(res, 200, {
       exports: await listExports(directory, EXPORTS_LISTED),
       open: Boolean(options.openExports),
@@ -366,18 +449,25 @@ async function exportsRoute(
   if (action === undefined) {
     const name = exportFileName(url.searchParams.get('name'))
     if (!name) return drained(req, res, 400, { error: 'bad file name' })
-    const tooLarge = { error: `larger than ${STUDIO_EXPORT_LIMIT / 1024 / 1024} MB` }
-    if (Number(req.headers['content-length'] ?? 0) > STUDIO_EXPORT_LIMIT) {
-      return drained(req, res, 413, tooLarge)
+    // A form of another site can only send these types (or none) without asking first.
+    const type = mediaType(req)
+    if (!type || FORM_TYPES.includes(type)) {
+      throw new HttpError(415, 'content-type must be the type of the file')
     }
+    const tooLarge = `larger than ${STUDIO_EXPORT_LIMIT / 1024 / 1024} MB`
+    if (Number(req.headers['content-length'] ?? 0) > STUDIO_EXPORT_LIMIT) {
+      throw new HttpError(413, tooLarge)
+    }
+    await leaves()
     const data = await readBytes(req, STUDIO_EXPORT_LIMIT)
-    if (!data) return json(res, 413, tooLarge)
+    if (!data) return json(res, 413, { error: tooLarge })
     return json(res, 201, await saveExport(directory, name, data))
   }
-  const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { path?: unknown } | null
   const opener = options.openExports
-  if (!opener) return json(res, 404, { error: 'opening exports is off' })
-  const file = await exportFileOf(directory, body?.path)
+  if (!opener) return drained(req, res, 404, { error: 'opening exports is off' })
+  const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { path?: unknown }
+  await leaves()
+  const file = await exportFileOf(directory, body.path)
   if (!file) return json(res, 404, { error: 'not an export of the project' })
   const how = action === 'reveal' ? 'reveal' : 'open'
   await (opener === true ? openOnThisMachine(file, how) : opener(file, how))
@@ -387,24 +477,68 @@ async function exportsRoute(
 /** How many exports `GET /api/exports/<project>` lists. */
 const EXPORTS_LISTED = 30
 
+/** The content types an HTML form sends: a browser sends them anywhere without asking first. */
+const FORM_TYPES = ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']
+
+/** The program that opens a file or shows it in its folder, and its arguments. */
+export type OpenerCommand = {
+  command: string
+  args: string[]
+  /** Passed as written (`windowsVerbatimArguments`): Windows only, explorer reads its own line. */
+  verbatim?: boolean
+}
+
+/**
+ * How {@link openOnThisMachine} opens `file` (an absolute path) or shows it in its folder: `open`
+ * (`-R` to reveal) on macOS, `explorer.exe` on Windows, `xdg-open` elsewhere (on the folder, to
+ * reveal). No shell runs, and a path never reads as an option.
+ */
+export function openerCommand(
+  file: string,
+  how: 'open' | 'reveal',
+  platform: NodeJS.Platform = process.platform,
+): OpenerCommand {
+  if (platform === 'win32') {
+    // explorer.exe parses its own command line, not as programs usually do: Node's quoting of
+    // `/select,C:\a b\c.png` as one quoted argument opens Documents instead. It wants the switch
+    // bare and the path in quotes (commas inside them too), written as is. Windows names never
+    // hold `"`.
+    if (!path.win32.isAbsolute(file) || file.includes('"')) {
+      throw new Error(`Cannot open "${file}": not an absolute Windows path.`)
+    }
+    const quoted = `"${file}"`
+    return {
+      command: 'explorer.exe',
+      args: [how === 'reveal' ? `/select,${quoted}` : quoted],
+      verbatim: true,
+    }
+  }
+  if (!path.posix.isAbsolute(file)) throw new Error(`Cannot open "${file}": not an absolute path.`)
+  if (platform === 'darwin') {
+    return { command: 'open', args: how === 'reveal' ? ['-R', '--', file] : ['--', file] }
+  }
+  // xdg-open takes exactly one argument and no `--`; an absolute path never starts with `-`.
+  return { command: 'xdg-open', args: [how === 'reveal' ? path.posix.dirname(file) : file] }
+}
+
 /**
  * Opens a file in its default app, or shows it in its folder, with the system's opener (found on
- * `PATH`). Resolves once the opener started.
+ * `PATH`, {@link openerCommand}). Resolves once the opener started; rejects when there is none.
  */
 export function openOnThisMachine(file: string, how: 'open' | 'reveal'): Promise<void> {
-  const [command, args] =
-    process.platform === 'darwin'
-      ? ['open', how === 'reveal' ? ['-R', file] : [file]]
-      : process.platform === 'win32'
-        ? ['explorer', how === 'reveal' ? [`/select,${file}`] : [file]]
-        : ['xdg-open', [how === 'reveal' ? path.dirname(file) : file]]
+  const { command, args, verbatim } = openerCommand(file, how)
   return new Promise((resolve, reject) => {
-    const child = spawn(command as string, args as string[], {
+    const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
+      ...(verbatim ? { windowsVerbatimArguments: true } : {}),
     })
-    child.once('error', reject)
+    child.once('error', (error: NodeJS.ErrnoException) => {
+      reject(
+        error.code === 'ENOENT' ? new Error(`No ${command} on this machine to open files.`) : error,
+      )
+    })
     child.once('spawn', () => {
       child.unref()
       resolve()
@@ -414,7 +548,7 @@ export function openOnThisMachine(file: string, how: 'open' | 'reveal'): Promise
 
 /** "Keep this" (`{ id }`): the rest of the group goes to the trash; `restore` puts it back. */
 async function keepRoute(file: CanvasFile, req: IncomingMessage, res: ServerResponse) {
-  const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { id?: unknown } | null
+  const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { id?: unknown }
   if (!isArtboardId(body?.id)) return json(res, 404, { error: 'not a proposal' })
   const result = await file.keep(body.id)
   if (!result.ok) {
@@ -430,7 +564,7 @@ async function keepRoute(file: CanvasFile, req: IncomingMessage, res: ServerResp
 }
 
 async function restoreRoute(file: CanvasFile, req: IncomingMessage, res: ServerResponse) {
-  const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { trash?: unknown } | null
+  const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { trash?: unknown }
   const restored = typeof body?.trash === 'string' ? await file.restore(body.trash) : undefined
   if (!restored) return json(res, 404, { error: 'nothing to restore' })
   json(res, 200, { restored })
@@ -456,11 +590,11 @@ async function artboardRoute(
     return void res.end(document.html)
   }
   if (req.method === 'PUT') {
-    const body = JSON.parse(await readBody(req, STUDIO_DOCUMENT_LIMIT)) as {
+    const body = (await readJson(req, STUDIO_DOCUMENT_LIMIT)) as {
       html?: unknown
       baseVersion?: unknown
       seen?: unknown
-    } | null
+    }
     if (typeof body?.html !== 'string' || typeof body.baseVersion !== 'string') {
       return json(res, 400, { error: 'html and baseVersion are required' })
     }
@@ -477,7 +611,7 @@ async function artboardRoute(
     return json(res, 409, { version: result.current.version, html: result.current.html })
   }
   if (req.method === 'PATCH') {
-    const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { name?: unknown } | null
+    const body = (await readJson(req, STUDIO_MESSAGE_LIMIT)) as { name?: unknown }
     if (typeof body?.name !== 'string' || !body.name.trim())
       return json(res, 400, { error: 'name is required' })
     const renamed = await file.rename(id, body.name.slice(0, 200))
@@ -494,11 +628,11 @@ async function artboardRoute(
 
 /** A new artboard: a blank one, the given HTML, or a copy of `from` placed right after it. */
 async function createRoute(file: CanvasFile, req: IncomingMessage, res: ServerResponse) {
-  const body = JSON.parse(await readBody(req, STUDIO_DOCUMENT_LIMIT)) as {
+  const body = (await readJson(req, STUDIO_DOCUMENT_LIMIT)) as {
     name?: unknown
     html?: unknown
     from?: unknown
-  } | null
+  }
   await file.sync(0)
   const from = isArtboardId(body?.from) ? file.get(body.from) : undefined
   if (body?.from !== undefined && !from) return json(res, 404, { error: 'not found' })
@@ -521,7 +655,7 @@ async function createRoute(file: CanvasFile, req: IncomingMessage, res: ServerRe
 }
 
 async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<void> {
-  const relative = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1))
+  const relative = pathname === '/' ? 'index.html' : decodePath(pathname.slice(1))
   const file = path.resolve(root, relative)
   if (
     !file.startsWith(root + path.sep) ||
@@ -553,26 +687,55 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 }
 
 async function readBody(req: IncomingMessage, limit: number): Promise<string> {
-  let size = 0
-  const chunks: Buffer[] = []
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length
-    if (size > limit) throw new Error('body too large')
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks).toString('utf8')
+  const bytes = await readBytes(req, limit)
+  if (!bytes) throw new HttpError(413, 'body too large')
+  return Buffer.from(bytes).toString('utf8')
 }
 
-/** The body as bytes, or undefined past `limit` (the rest is read and dropped). */
+/** The request's media type, lower case, without its parameters (`charset`…). */
+function mediaType(req: IncomingMessage): string {
+  return (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+}
+
+/**
+ * A body that must be a JSON object: `415` without `content-type: application/json` (which a page
+ * of another site cannot send without asking first), `413` past `limit`, `400` when it is not
+ * JSON or not an object.
+ */
+async function readJson(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
+  if (mediaType(req) !== 'application/json') {
+    throw new HttpError(415, 'content-type must be application/json')
+  }
+  let body: unknown
+  const text = await readBody(req, limit)
+  try {
+    body = JSON.parse(text)
+  } catch {
+    throw new HttpError(400, 'invalid JSON')
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'the body must be a JSON object')
+  }
+  return body as Record<string, unknown>
+}
+
+/**
+ * The body as bytes, or undefined past `limit`: the rest is read and dropped, so the client is
+ * done sending and reads the answer, up to {@link DRAIN_LIMIT} (then the connection is cut).
+ */
 async function readBytes(req: IncomingMessage, limit: number): Promise<Uint8Array | undefined> {
   let size = 0
   const chunks: Buffer[] = []
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length
     if (size <= limit) chunks.push(chunk)
+    else if (size > DRAIN_LIMIT) break
   }
   return size > limit ? undefined : new Uint8Array(Buffer.concat(chunks))
 }
+
+/** How much of a refused body is read and dropped before the connection is cut. */
+const DRAIN_LIMIT = 2 * STUDIO_EXPORT_LIMIT
 
 /** Answers once the body is read and dropped, so the client is done sending and reads it. */
 async function drained(
@@ -581,17 +744,31 @@ async function drained(
   status: number,
   body: unknown,
 ): Promise<void> {
-  for await (const _ of req as AsyncIterable<Buffer>) {
-  }
+  await readBytes(req, 0)
   json(res, status, body)
 }
 
 /**
- * Only the Studio page itself may change anything: a page on another site could otherwise reach
- * this loopback port and overwrite artboards. Requests without `Origin` come from programs on this
- * machine, which can reach the files anyway.
+ * Only the Studio page itself (or a page the host allows) may change anything: a page on another
+ * site could otherwise reach this loopback port, overwrite artboards or start a program. Browsers
+ * send `Origin` with every request that changes something, so one without it is refused too.
  */
-function sameOrigin(req: IncomingMessage): boolean {
+function allowedOrigin(options: StudioHandlerOptions, req: IncomingMessage): boolean {
   const origin = req.headers.origin
-  return origin === undefined || origin === `http://${req.headers.host}`
+  if (!origin) return false
+  const own = options.origin?.()
+  if (origin === (own ? originOf(own) : `http://${req.headers.host}`)) return true
+  const extra =
+    typeof options.allowedOrigins === 'function' ? options.allowedOrigins() : options.allowedOrigins
+  return (extra ?? []).some((allowed) => originOf(allowed) === origin)
+}
+
+/** `scheme://host[:port]` of an address, or undefined when it is not one. */
+function originOf(address: string): string | undefined {
+  try {
+    const { origin } = new URL(address)
+    return origin === 'null' ? undefined : origin
+  } catch {
+    return undefined
+  }
 }

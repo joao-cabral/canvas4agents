@@ -1,12 +1,12 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Workspace } from '@canvas4agents/workspace'
 import { ActivityHub, DesignFindings } from 'canvas4agents/agent'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type StudioServer, startStudioServer, studioUrl } from './index.js'
+import { openerCommand, type StudioServer, startStudioServer, studioUrl } from './index.js'
 
 // The Studio server is how a person's edits reach the project's files: it must never overwrite a
 // change it has not seen, must refuse other sites (it has no login), and must answer the routes
@@ -51,10 +51,15 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+// As the Studio page sends them: its own origin, and JSON.
 const call = (route: string, init: RequestInit = {}) =>
   fetch(new URL(route, studio.url), {
     ...init,
-    headers: { 'content-type': 'application/json', ...init.headers },
+    headers: {
+      'content-type': 'application/json',
+      origin: new URL(studio.url).origin,
+      ...init.headers,
+    },
   })
 
 async function shown() {
@@ -233,11 +238,11 @@ describe('Studio server', () => {
   it('saves exports in the project without replacing one, lists them, opens and reveals them', async () => {
     const { project } = await shown()
     const route = `/api/exports/${project.key}`
-    const save = (name: string, body: string, origin?: string) =>
+    const save = (name: string, body: string, origin = new URL(studio.url).origin) =>
       fetch(new URL(`${route}?name=${encodeURIComponent(name)}`, studio.url), {
         method: 'POST',
         body,
-        ...(origin ? { headers: { origin } } : {}),
+        headers: { origin, 'content-type': 'image/png' },
       })
     const first = await save('home@2x.png', 'one')
     expect(first.status).toBe(201)
@@ -314,5 +319,269 @@ describe('Studio server', () => {
     } finally {
       process.env.PATH = before
     }
+  })
+})
+
+// A route's failure used to escape the handler as a rejected promise: the request hung and Node
+// stopped the process (an unhandled rejection). Each must be answered, and the server go on.
+describe('Studio server failures', () => {
+  const rejections: unknown[] = []
+  const onRejection = (error: unknown) => rejections.push(error)
+  beforeEach(() => {
+    rejections.length = 0
+    process.on('unhandledRejection', onRejection)
+  })
+  afterEach(() => {
+    process.off('unhandledRejection', onRejection)
+    expect(rejections).toEqual([])
+  })
+
+  const stillServing = async () => expect((await call('/api/state')).status).toBe(200)
+
+  it('answers a body that is not the JSON expected with 400, 413 or 415', async () => {
+    const { project, file } = await shown()
+    studio.setOptions({ workspace, appRoot: app, openExports: () => {} })
+    const routes: [string, string][] = [
+      ['PUT', `/api/canvases/${file}/comments`],
+      ['POST', `/api/canvases/${file}/keep`],
+      ['POST', `/api/canvases/${file}/restore`],
+      ['POST', `/api/canvases/${file}/artboards`],
+      ['PUT', `/api/canvases/${file}/artboards/home`],
+      ['PATCH', `/api/canvases/${file}/artboards/home`],
+      ['POST', `/api/canvases/${project.key}/files`],
+      ['PATCH', `/api/canvases/${project.key}/files/main`],
+      ['PUT', `/api/canvases/${project.key}/open`],
+      ['POST', `/api/exports/${project.key}/open`],
+      ['POST', `/api/exports/${project.key}/reveal`],
+    ]
+    for (const [method, route] of routes) {
+      for (const body of ['{oops', '[1]', 'null', '']) {
+        const answer = await call(route, { method, body })
+        expect([route, body, answer.status]).toEqual([route, body, 400])
+        expect(((await answer.json()) as { error: string }).error).toMatch(/JSON/)
+      }
+      const plain = await call(route, {
+        method,
+        body: '{}',
+        headers: { 'content-type': 'text/plain' },
+      })
+      expect([route, plain.status]).toEqual([route, 415])
+    }
+    const large = await call('/api/message', {
+      method: 'POST',
+      body: JSON.stringify({ text: 'x'.repeat(2_000_000) }),
+    })
+    expect(large.status).toBe(413)
+    expect((await call(`/api/canvases/${file}/artboards/%E0%A4%A`)).status).toBe(400)
+    await stillServing()
+  })
+
+  it('answers a failing route with a short 500 and tells the host', async () => {
+    const errors: string[] = []
+    const failing = {
+      workspace,
+      appRoot: app,
+      routes: async (_request: unknown, _response: unknown, url: URL) => {
+        if (url.pathname !== '/api/boom') return false
+        throw new Error('broken\n    at somewhere (file.js:1:1)')
+      },
+      onError: (error: unknown) => errors.push(String(error)),
+    }
+    studio.setOptions(failing)
+    const answer = await call('/api/boom')
+    expect(answer.status).toBe(500)
+    expect(await answer.json()).toEqual({ error: 'broken' })
+    expect(errors).toHaveLength(1)
+    await stillServing()
+  })
+
+  it('answers 500 when the machine has no program to open files', async () => {
+    const { project } = await shown()
+    await call(`/api/exports/${project.key}?name=a.png`, {
+      method: 'POST',
+      body: 'x',
+      headers: { 'content-type': 'image/png' },
+    })
+    const empty = path.join(dir, 'empty-bin')
+    await mkdir(empty)
+    const before = process.env.PATH
+    process.env.PATH = empty
+    try {
+      studio.setOptions({ workspace, appRoot: app, openExports: true })
+      for (const how of ['open', 'reveal']) {
+        const answer = await call(`/api/exports/${project.key}/${how}`, {
+          method: 'POST',
+          body: JSON.stringify({ path: '.canvas4agents/exports/a.png' }),
+        })
+        expect(answer.status).toBe(500)
+        const { error } = (await answer.json()) as { error: string }
+        expect(error).toMatch(/^No (open|xdg-open|explorer\.exe) on this machine/)
+        expect(error).not.toContain(' at ')
+      }
+    } finally {
+      process.env.PATH = before
+    }
+    await stillServing()
+  })
+
+  it('refuses an export folder that links out of the project: save, list, open, reveal', async () => {
+    const { project } = await shown()
+    const outside = path.join(dir, 'outside')
+    await mkdir(outside)
+    await writeFile(path.join(outside, 'secret.png'), 'secret')
+    await symlink(outside, path.join(dir, 'site/.canvas4agents/exports'))
+    studio.setOptions({ workspace, appRoot: app, openExports: () => {} })
+    const route = `/api/exports/${project.key}`
+    const answers = [
+      await call(route),
+      await call(`${route}?name=a.png`, {
+        method: 'POST',
+        body: 'x',
+        headers: { 'content-type': 'image/png' },
+      }),
+      ...(await Promise.all(
+        ['open', 'reveal'].map((how) =>
+          call(`${route}/${how}`, {
+            method: 'POST',
+            body: JSON.stringify({ path: '.canvas4agents/exports/secret.png' }),
+          }),
+        ),
+      )),
+    ]
+    expect(answers.map((answer) => answer.status)).toEqual([403, 403, 403, 403])
+    expect(await readdir(outside)).toEqual(['secret.png'])
+    await stillServing()
+  })
+
+  it('lists no link of the export folder, even one pointing inside', async () => {
+    const { project } = await shown()
+    const route = `/api/exports/${project.key}`
+    await call(`${route}?name=home.png`, {
+      method: 'POST',
+      body: 'x',
+      headers: { 'content-type': 'image/png' },
+    })
+    const folder = path.join(dir, 'site/.canvas4agents/exports')
+    await writeFile(path.join(dir, 'secret.png'), 'secret')
+    await symlink(path.join(dir, 'secret.png'), path.join(folder, 'secret.png'))
+    await symlink(path.join(folder, 'home.png'), path.join(folder, 'again.png'))
+    const listed = (await (await call(route)).json()) as { exports: { name: string }[] }
+    expect(listed.exports.map((item) => item.name)).toEqual(['home.png'])
+  })
+})
+
+// Only the Studio page (or a page the host allows) may change anything: a page of another site
+// can POST to 127.0.0.1 too, with a form's types and no preflight, and Open starts a program.
+describe('Studio server origins', () => {
+  it('refuses changes without the Studio’s own Origin, or from a form', async () => {
+    const { file, project } = await shown()
+    const opened: string[] = []
+    studio.setOptions({
+      workspace,
+      appRoot: app,
+      openExports: (where) => void opened.push(where),
+    })
+    await call(`/api/exports/${project.key}?name=a.png`, {
+      method: 'POST',
+      body: 'x',
+      headers: { 'content-type': 'image/png' },
+    })
+    const open = (how: string, headers: Record<string, string>) =>
+      fetch(new URL(`/api/exports/${project.key}/${how}`, studio.url), {
+        method: 'POST',
+        body: JSON.stringify({ path: '.canvas4agents/exports/a.png' }),
+        headers: { 'content-type': 'application/json', ...headers },
+      })
+    for (const how of ['open', 'reveal']) {
+      expect((await open(how, {})).status).toBe(403)
+      expect((await open(how, { origin: 'https://example.com' })).status).toBe(403)
+      expect((await open(how, { origin: 'null' })).status).toBe(403)
+      expect((await open(how, { origin: `http://localhost:${studio.port}` })).status).toBe(403)
+    }
+    expect(opened).toEqual([])
+    expect((await open('open', { origin: new URL(studio.url).origin })).status).toBe(204)
+    expect(opened).toHaveLength(1)
+
+    // Any other change: no Origin, another one, or a form's content type.
+    const withoutOrigin = await fetch(new URL(`/api/canvases/${file}/artboards/home`, studio.url), {
+      method: 'DELETE',
+    })
+    expect(withoutOrigin.status).toBe(403)
+    const form = await call('/api/message', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'choice' }),
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
+    })
+    expect(form.status).toBe(415)
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', '']) {
+      const saved = await call(`/api/exports/${project.key}?name=b.png`, {
+        method: 'POST',
+        body: 'x',
+        headers: type ? { 'content-type': type } : { 'content-type': '' },
+      })
+      expect([type, saved.status]).toEqual([type, 415])
+    }
+    expect(messages).toEqual([])
+    expect((await call(`/api/canvases/${file}/artboards/home`)).status).toBe(200)
+  })
+
+  it('accepts the origins the host allows', async () => {
+    const { file } = await shown()
+    studio.setOptions({
+      workspace,
+      appRoot: app,
+      allowedOrigins: () => ['http://localhost:5173/'],
+    })
+    const rename = (origin: string) =>
+      call(`/api/canvases/${file}/artboards/home`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'Start' }),
+        headers: { origin },
+      })
+    expect((await rename('http://localhost:5173')).status).toBe(200)
+    expect((await rename('http://localhost:5174')).status).toBe(403)
+    expect((await rename(new URL(studio.url).origin)).status).toBe(200)
+  })
+})
+
+describe('openerCommand', () => {
+  // Not run on a real Windows here: the command line explorer.exe gets is checked as written.
+  it('gives explorer the switch bare and the path quoted, as one verbatim argument', () => {
+    for (const file of [
+      'C:\\Users\\Ana\\My exports\\home.png',
+      'C:\\work\\a, b\\home,2x.png',
+      'C:\\Users\\José\\Área de trabalho\\ação 日本.png',
+      '\\\\server\\share\\out\\a b.png',
+    ]) {
+      expect(openerCommand(file, 'reveal', 'win32')).toEqual({
+        command: 'explorer.exe',
+        args: [`/select,"${file}"`],
+        verbatim: true,
+      })
+      expect(openerCommand(file, 'open', 'win32')).toEqual({
+        command: 'explorer.exe',
+        args: [`"${file}"`],
+        verbatim: true,
+      })
+    }
+    // Windows names cannot hold a quote; one would end the quoted path early.
+    expect(() => openerCommand('C:\\a"b\\c.png', 'reveal', 'win32')).toThrow()
+    expect(() => openerCommand('relative\\c.png', 'open', 'win32')).toThrow()
+  })
+
+  it('ends the options of open and gives xdg-open one absolute path', () => {
+    const file = '/Users/ana/a, b/-x "quoted" ação.png'
+    expect(openerCommand(file, 'reveal', 'darwin')).toEqual({
+      command: 'open',
+      args: ['-R', '--', file],
+    })
+    expect(openerCommand(file, 'open', 'darwin')).toEqual({ command: 'open', args: ['--', file] })
+    expect(openerCommand(file, 'open', 'linux')).toEqual({ command: 'xdg-open', args: [file] })
+    expect(openerCommand(file, 'reveal', 'linux')).toEqual({
+      command: 'xdg-open',
+      args: ['/Users/ana/a, b'],
+    })
+    expect(() => openerCommand('-x.png', 'open', 'linux')).toThrow()
+    expect(() => openerCommand('-R', 'open', 'darwin')).toThrow()
   })
 })

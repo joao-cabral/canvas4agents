@@ -1,5 +1,5 @@
 import type { FileHandle } from 'node:fs/promises'
-import { mkdir, open, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   DEFAULT_EXPORT_FOLDER,
@@ -12,6 +12,14 @@ import { atomicWrite } from './canvas-file.js'
 export type WriteProjectFileOptions = {
   /** Replace a file of that name. Default: keep it and add `-2`, `-3`… before the extension. */
   overwrite?: boolean
+}
+
+/**
+ * A path outside the project folder, or one that leads out of it through a link: a host answers
+ * it as forbidden (the Studio server's `403`), not as a failure.
+ */
+export class OutsideProjectError extends Error {
+  override name = 'OutsideProjectError'
 }
 
 /** How many numbered names to try before giving up. */
@@ -41,7 +49,7 @@ export async function uniqueExportPath(
 /**
  * Writes an exported file at `relative` (`/` between folders) inside `directory`, making its
  * folders. Refuses a path that leaves the folder, by `..`, by being absolute, or through a link
- * that points outside. Never replaces a file unless `overwrite`: the name gets `-2`, `-3`…
+ * that points outside ({@link OutsideProjectError}). Never replaces a file unless `overwrite`: the name gets `-2`, `-3`…
  * ({@link uniqueExportPath}). Returns the path written, relative to `directory`.
  */
 export async function writeProjectFile(
@@ -57,12 +65,14 @@ export async function writeProjectFile(
   }
   const target = path.resolve(root, ...parts)
   const inside = (where: string) => where === root || where.startsWith(root + path.sep)
-  if (!inside(target)) throw new Error(`The path "${relative}" is not inside the project.`)
+  if (!inside(target)) {
+    throw new OutsideProjectError(`The path "${relative}" is not inside the project.`)
+  }
   const folder = path.dirname(target)
   await mkdir(folder, { recursive: true })
   // A folder on the way may be a link to elsewhere: the real place must be inside too.
   if (!inside(await realpath(folder))) {
-    throw new Error(`The path "${relative}" leads out of the project through a link.`)
+    throw new OutsideProjectError(`The path "${relative}" leads out of the project through a link.`)
   }
   const shown = (file: string) => path.relative(root, file).split(path.sep).join('/')
   if (options.overwrite) {
@@ -123,8 +133,9 @@ const entryOf = (relative: string, time: number, size: number): ExportEntry => {
 
 /**
  * The files in a project's export folder, newest first (at most `limit`, default 50): exports of
- * the Studio and of canvas_export. Hidden and half-written files are left out. Empty when the
- * folder does not exist or leads out of the project.
+ * the Studio and of canvas_export. Hidden and half-written files and links are left out (a link
+ * may point anywhere, and {@link exportFileOf} refuses it). Empty when the folder does not exist
+ * or leads out of the project ({@link exportFolderLeavesProject} tells the two apart).
  */
 export async function listExports(directory: string, limit = 50): Promise<ExportEntry[]> {
   const root = await realpath(path.resolve(directory)).catch(() => undefined)
@@ -138,11 +149,30 @@ export async function listExports(directory: string, limit = 50): Promise<Export
     if (name.startsWith('.')) continue
     const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
     if (!(EXPORT_EXTENSIONS as readonly string[]).includes(extension)) continue
-    const info = await stat(path.join(real, name)).catch(() => undefined)
+    const info = await lstat(path.join(real, name)).catch(() => undefined)
     if (!info?.isFile()) continue
     entries.push(entryOf(`${DEFAULT_EXPORT_FOLDER}/${name}`, info.mtimeMs, info.size))
   }
   return entries.sort((a, b) => b.time - a.time || a.name.localeCompare(b.name)).slice(0, limit)
+}
+
+/**
+ * Whether the project's export folder, or a folder on its way, is a link to a place outside the
+ * project (or to nothing): exports are then neither saved, listed nor opened there. A folder not
+ * made yet does not leave.
+ */
+export async function exportFolderLeavesProject(directory: string): Promise<boolean> {
+  const root = await realpath(path.resolve(directory)).catch(() => undefined)
+  if (!root) return false
+  const inside = (where: string) => where === root || where.startsWith(root + path.sep)
+  let where = path.join(root, ...DEFAULT_EXPORT_FOLDER.split('/'))
+  while (where !== root && inside(where)) {
+    const real = await realpath(where).catch(() => undefined)
+    if (real) return !inside(real)
+    if ((await lstat(where).catch(() => undefined))?.isSymbolicLink()) return true
+    where = path.dirname(where)
+  }
+  return false
 }
 
 /**

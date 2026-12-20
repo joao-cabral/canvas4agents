@@ -200,6 +200,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
     async saveExport(project, name, blob) {
       const res = await request(`${exportsPath(project)}?name=${encodeURIComponent(name)}`, {
         method: 'POST',
+        // The server refuses a body without a type, or with a type a form could send.
+        headers: { 'content-type': blob.type || 'application/octet-stream' },
         body: blob,
       })
       const answer = (await res.json().catch(() => ({}))) as Partial<StudioExport> & {

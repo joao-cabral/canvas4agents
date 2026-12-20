@@ -152,6 +152,8 @@ async function main() {
         ...(live ? { activity: live.activity } : {}),
         // The server runs on the person's machine: the Export menu's Open and Reveal work here.
         openExports: true,
+        onError: (error, request) =>
+          log(`Studio: ${request.method} ${request.url} failed: ${String(error)}`),
       })
       log(`Studio: ${studioUrl(studio.url, opened.key)}`)
       const urlOf = (file?: string) => studioUrl(studio.url, opened.key, file)
@@ -243,6 +245,12 @@ async function main() {
   process.on('SIGTERM', () => void stop())
   if (!values.http) process.stdin.on('close', () => void stop())
 }
+
+// A promise nobody waited for that fails (in a host's route, a library) is logged: it must not
+// stop the server the agent is talking to, which Node does by default.
+process.on('unhandledRejection', (error: unknown) => {
+  log(`Unhandled error: ${error instanceof Error ? error.message : String(error)}`)
+})
 
 main().catch((error: unknown) => {
   log(error instanceof Error ? error.message : String(error))

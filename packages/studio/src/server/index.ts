@@ -10,6 +10,8 @@ import { createStudioHandler, type StudioHandlerOptions } from './handler.js'
 export { BLANK_ARTBOARD, BLANK_ARTBOARD_HEIGHT } from '../api.js'
 export {
   createStudioHandler,
+  type OpenerCommand,
+  openerCommand,
   openOnThisMachine,
   STUDIO_APP_ROOT,
   type StudioHandlerOptions,
@@ -40,8 +42,25 @@ export type StudioServer = {
 export async function startStudioServer(options: StudioServerOptions): Promise<StudioServer> {
   const { port = 0, host = '127.0.0.1', log, ...rest } = options
   let url = ''
-  let handle = createStudioHandler({ ...rest, origin: () => url })
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => void handle(req, res))
+  const handler = (next: Omit<StudioHandlerOptions, 'origin'>) =>
+    createStudioHandler({
+      ...(log
+        ? {
+            onError: (error: unknown, request: IncomingMessage) =>
+              log(`${request.method} ${request.url} failed: ${String(error)}`),
+          }
+        : {}),
+      ...next,
+      origin: () => url,
+    })
+  let handle = handler(rest)
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    // The handler answers its own failures; this only guards against one in that answer.
+    handle(req, res).catch(() => {
+      if (res.headersSent) res.destroy()
+      else res.writeHead(500).end()
+    })
+  })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => resolve())
@@ -54,7 +73,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     port: bound,
     server,
     setOptions(next) {
-      handle = createStudioHandler({ ...next, origin: () => url })
+      handle = handler(next)
     },
     close: () =>
       new Promise<void>((resolve) => {

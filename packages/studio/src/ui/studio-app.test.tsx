@@ -341,6 +341,66 @@ describe('StudioApp', () => {
     await until(() => calls.includes('reveal demo .canvas4agents/exports/agent.png'))
   })
 
+  test("shows the agent's reply written on the server, and keeps it when the page saves", async () => {
+    const comment = {
+      id: 'c1',
+      artboardId: 'home',
+      path: '0',
+      target: { tag: 'h1', text: 'Home', label: 'Heading' },
+      rect: { x: 0, y: 0, width: 100, height: 40 },
+      body: 'Make it bigger',
+      authorName: 'You',
+      createdAt: new Date().toISOString(),
+      sentToAssistant: true,
+      resolvedAt: null,
+    }
+    const api = memoryStudioApi({
+      projects: [
+        {
+          key: 'demo',
+          name: 'Demo',
+          files: [
+            {
+              name: 'Main',
+              artboards: [{ id: 'home', name: 'Home', html: '<h1>Home</h1>' }],
+              comments: [comment],
+            },
+          ],
+        },
+      ],
+    })
+    await act(async () => root.render(<StudioApp api={api} pollInterval={20} />))
+    await until(() => shown().length === 1)
+    const options = document.querySelector<HTMLButtonElement>('[aria-label="Comment options"]')
+    act(() => options?.click())
+    const all = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((item) =>
+      item.textContent?.includes('All comments'),
+    )
+    act(() => all?.click())
+    await until(() => Boolean(document.querySelector('.c4a-comment-item')))
+    expect(document.querySelector('.c4a-comment-item')?.textContent).not.toContain('1 reply')
+
+    // The agent replies on disk (canvas_reply_comment with no live editor).
+    const reply = {
+      id: 'r1',
+      author: 'assistant',
+      authorName: null,
+      body: 'Done: 64px.',
+      createdAt: new Date().toISOString(),
+    }
+    const fileKey = (await api.state('demo')).projects[0]?.file.key ?? ''
+    await api.saveComments(fileKey, [{ ...comment, replies: [reply] }])
+    await until(() =>
+      Boolean(document.querySelector('.c4a-comment-item')?.textContent?.includes('1 reply')),
+    )
+    // Read, not saved back over a newer list.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+    })
+    const saved = (await api.comments(fileKey)) as { replies?: unknown[] }[]
+    expect(saved[0]?.replies).toHaveLength(1)
+  })
+
   test('has no Chat actions without a host', async () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => shown().length === 2)

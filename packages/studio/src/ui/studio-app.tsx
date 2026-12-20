@@ -4,12 +4,15 @@ import {
   AgentPresenceLayer,
   type AgentSession,
   ArtboardCanvas,
+  awaitingAssistant,
+  type BubbleMenuItem,
   type CanvasComment,
   type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
   CommentIcon,
   CommentsPanel,
+  captureArtboard,
   createCanvasCopy,
   exportEditorArtboards,
   Inspector,
@@ -18,6 +21,7 @@ import {
   PrototypeView,
   SidePanel,
   TrashIcon,
+  UploadIcon,
   useAgentSession,
   useCanvasEditor,
   useKeepProposal,
@@ -48,6 +52,7 @@ import type {
   StudioFile,
   StudioHostAdapter,
   StudioOutMessage,
+  StudioPostResult,
   StudioProject,
   StudioState,
 } from '../api.js'
@@ -60,6 +65,7 @@ import {
   StatusLine,
   type Switchers,
 } from './chrome.js'
+import { assistantSettled, mergeComments } from './comments-sync.js'
 import {
   DESIGN_COMMANDS,
   DesignFindingsButton,
@@ -69,12 +75,14 @@ import {
 import {
   type ExportList,
   ExportMenu,
+  ExportMenuItems,
   type ExportRequest,
   type ExportScopes,
   exportedStatus,
   saveExported,
 } from './export.js'
 import {
+  commentItem,
   elementItem,
   isTextField,
   type NotePlace,
@@ -106,6 +114,13 @@ export type StudioAppProps = {
   designCommands?: readonly StudioDesignCommand[]
   /** The live agent session's URL. Default: the hub of the state (`ws://127.0.0.1:<hubPort>`). */
   liveUrl?: string
+  /**
+   * Keeps `?canvas=<project>&file=<slug>` in the page's address. Default `true`; `false` for a
+   * page whose address is not its own (an MCP App's sandbox).
+   */
+  syncAddress?: boolean
+  /** Stills of the artboards off screen (`ArtboardCanvas`'s `stills`). Default `true`. */
+  stills?: boolean
   /** How often the state is read, in ms. Default 1000. */
   pollInterval?: number
   /**
@@ -130,6 +145,8 @@ export type StudioView = {
 }
 
 const POLL_MS = 1000
+/** How many comments left here go to the host's context at most. */
+const NOTED_COMMENTS = 10
 const COMMENTS_SAVE_DELAY_MS = 500
 /** The selection goes to the host once it held this long (a drag selects many on the way). */
 const SELECTION_DELAY_MS = 150
@@ -137,6 +154,8 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
+/** How long a capture for the chat waits for the Studio to show its file and artboard. */
+const CAPTURE_WAIT_MS = 10_000
 const EMPTY_HINT =
   'No artboards yet. Ask the agent for a page or a component, or for a few variations of one.'
 const USER = 'You'
@@ -151,6 +170,7 @@ function queryParam(name: string): string | null {
 /** Keeps `?canvas=<project>&file=<slug>` in the address, so a reload shows the same file. */
 function replaceQuery(project: string, file: string | null) {
   if (typeof location === 'undefined' || typeof history === 'undefined') return
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return
   try {
     const params = new URLSearchParams(location.search)
     params.set('canvas', project)
@@ -167,11 +187,15 @@ type StatusEntry = { value: Status; at: number }
  * the agent's live session and presence, comments, "Keep this", the Insert panel and page mode.
  */
 export function StudioApp(props: StudioAppProps) {
-  const { api, host, pollInterval = POLL_MS } = props
+  const { api, host, pollInterval = POLL_MS, syncAddress = true } = props
   const [state, setState] = useState<StudioState>()
   const [error, setError] = useState<string>()
-  const [projectKey, setProjectKey] = useState(() => props.project ?? queryParam('canvas'))
-  const [fileSlug, setFileSlug] = useState(() => props.file ?? queryParam('file'))
+  const [projectKey, setProjectKey] = useState(
+    () => props.project ?? (syncAddress ? queryParam('canvas') : null),
+  )
+  const [fileSlug, setFileSlug] = useState(
+    () => props.file ?? (syncAddress ? queryParam('file') : null),
+  )
   const [tick, refresh] = useReducer((count: number) => count + 1, 0)
   const [submittedAt, setSubmittedAt] = useState<number>()
   // Here, so a status (such as Undo) outlasts a switch of file for the rest of its time.
@@ -216,11 +240,14 @@ export function StudioApp(props: StudioAppProps) {
     ).catch(() => {})
   }, [project])
 
-  const switchProject = useCallback((key: string, slug: string | null = null) => {
-    setProjectKey(key)
-    setFileSlug(slug)
-    replaceQuery(key, slug)
-  }, [])
+  const switchProject = useCallback(
+    (key: string, slug: string | null = null) => {
+      setProjectKey(key)
+      setFileSlug(slug)
+      if (syncAddress) replaceQuery(key, slug)
+    },
+    [syncAddress],
+  )
   const switchFile = useCallback(
     (key: string, slug: string) => {
       switchProject(key, slug)
@@ -333,6 +360,7 @@ function StudioCanvas({
   renderArtboardActions,
   designCommands = DESIGN_COMMANDS,
   liveUrl,
+  stills = true,
   canvasHost,
   onViewChange,
 }: CanvasProps & { initialComments: CanvasComment[] }) {
@@ -356,7 +384,7 @@ function StudioCanvas({
   })
 
   const post = useCallback(
-    async (outgoing: StudioOutMessage) => {
+    async (outgoing: StudioOutMessage): Promise<StudioPostResult> => {
       if (!host) return false
       try {
         return await host.post(outgoing)
@@ -366,11 +394,17 @@ function StudioCanvas({
     },
     [host],
   )
+  /** Sends a note for the chat; the status line says what became of it. */
   const tell = useCallback(
-    async (outgoing: StudioOutMessage, done: string) =>
-      setStatus((await post(outgoing)) ? done : 'Could not send it to the chat'),
-    [post, setStatus],
+    async (outgoing: StudioOutMessage, done: string) => {
+      if (host?.sendNotice) setStatus(host.sendNotice)
+      const told = await post(outgoing)
+      setStatus(typeof told === 'string' ? told : told ? done : 'Could not send it to the chat')
+    },
+    [host, post, setStatus],
   )
+  // The Chat, "Send to the agent" and Design actions: only for a host that passes notes on.
+  const chat = Boolean(host) && host?.chat !== false
   const attempt = (action: () => Promise<void>, failed: string) =>
     void action().catch((cause) => setStatus(`${failed}: ${message(cause)}`))
 
@@ -393,16 +427,10 @@ function StudioCanvas({
   const askAssistant = useCallback(
     (comment: CanvasComment, text: string) => {
       const place = placeOf(comment.artboardId)
-      const item: ContextItem = {
-        type: 'comment',
-        ...placeItem(place),
-        commentId: comment.id,
-        message: text,
-        nodeId: comment.path,
-        tag: comment.target.tag,
-        text: comment.target.text,
-      }
-      void tell(noteMessage(item, place), 'Sent the comment to the chat')
+      void tell(
+        noteMessage(commentItem(place, comment, text), place),
+        'Sent the comment to the chat',
+      )
     },
     [placeOf, tell],
   )
@@ -501,7 +529,7 @@ function StudioCanvas({
     currentUserName: USER,
     insertables,
     keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
-    ...(host ? { onAskAssistant: askAssistant } : {}),
+    ...(chat ? { onAskAssistant: askAssistant } : {}),
   })
 
   const url = liveUrl ?? (hubPort ? `ws://127.0.0.1:${hubPort}` : undefined)
@@ -524,11 +552,14 @@ function StudioCanvas({
   // Comments are saved with the file, a moment after they change.
   const commentList = comments.comments
   const firstComments = useRef(true)
+  // What was read from the server last: no need to save it back.
+  const loadedComments = useRef<readonly CanvasComment[] | null>(null)
   useEffect(() => {
     if (firstComments.current) {
       firstComments.current = false
       return
     }
+    if (commentList === loadedComments.current) return
     const timer = setTimeout(() => {
       void api
         .saveComments(file.key, commentList)
@@ -536,6 +567,81 @@ function StudioCanvas({
     }, COMMENTS_SAVE_DELAY_MS)
     return () => clearTimeout(timer)
   }, [commentList, file.key, api, setStatus])
+
+  // The saved comments changed (the agent replied on disk, another page saved): read them again
+  // and add what this page lacks.
+  const knownComments = useRef(new Set<string>())
+  for (const comment of commentList) knownComments.current.add(comment.id)
+  const commentsRef = useRef(comments)
+  commentsRef.current = comments
+  const commentsVersion = project.commentsVersion
+  const firstVersion = useRef(commentsVersion)
+  useEffect(() => {
+    if (commentsVersion === undefined || commentsVersion === firstVersion.current) return
+    firstVersion.current = commentsVersion
+    let stopped = false
+    api
+      .comments(file.key)
+      .then((saved) => {
+        if (stopped) return
+        const current = commentsRef.current
+        const merged = mergeComments(
+          current.comments,
+          (saved as CanvasComment[]).filter(
+            (comment) =>
+              comment && typeof comment.id === 'string' && typeof comment.artboardId === 'string',
+          ),
+          knownComments.current,
+        )
+        if (!merged) return
+        loadedComments.current = merged
+        current.load(merged)
+      })
+      .catch(() => {})
+    return () => {
+      stopped = true
+    }
+  }, [commentsVersion, api, file.key])
+
+  // The agent's captures when the server cannot reach this page (the Studio in a chat): the page
+  // goes to the file, waits for the artboard and draws it as the live session would.
+  const captureRefs = useRef({ editor, file: file.slug, onSwitchFile })
+  captureRefs.current = { editor, file: file.slug, onSwitchFile }
+  useEffect(
+    () =>
+      api.onCaptureRequest?.(project.key, async (request) => {
+        const refs = captureRefs.current
+        if (refs.file !== request.file) refs.onSwitchFile(request.file)
+        const until = Date.now() + CAPTURE_WAIT_MS
+        const ready = () =>
+          captureRefs.current.file === request.file &&
+          captureRefs.current.editor.artboards.some((artboard) => artboard.id === request.id)
+        while (!ready()) {
+          if (Date.now() > until) {
+            throw new Error(
+              captureRefs.current.file === request.file
+                ? `The Studio in the chat has no artboard "${request.id}".`
+                : `The Studio in the chat could not open the file "${request.file}".`,
+            )
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250))
+        }
+        return captureArtboard(() => captureRefs.current.editor, request.id, {
+          ...(request.rect ? { rect: request.rect } : {}),
+          ...(request.width ? { width: request.width } : {}),
+        })
+      }),
+    [api, project.key],
+  )
+
+  // A comment sent to the agent that it did not answer: "working on it" until its turn is over.
+  const [now, setNow] = useState(() => Date.now())
+  const waitingOnAgent = commentList.some((comment) => awaitingAssistant(comment))
+  useEffect(() => {
+    if (!waitingOnAgent) return
+    const timer = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [waitingOnAgent])
 
   // The host's zoom and view commands (keys its window keeps for itself).
   const live = useRef({ editor, view })
@@ -579,6 +685,44 @@ function StudioCanvas({
     const timer = setTimeout(() => reportSelection.current(), SELECTION_DELAY_MS)
     return () => clearTimeout(timer)
   }, [selected, hasHost])
+
+  // The comments left here since the Studio opened, still open and not sent: a host may keep them
+  // in the agent's context, so a pin the person just left is known without a message.
+  const openedAt = useRef(new Date().toISOString())
+  const leftHere = useMemo(
+    () =>
+      commentList
+        .filter(
+          (comment) =>
+            comment.createdAt >= openedAt.current &&
+            !comment.resolvedAt &&
+            !comment.sentToAssistant &&
+            !comment.replies?.some((reply) => reply.author === 'assistant'),
+        )
+        .slice(-NOTED_COMMENTS),
+    [commentList],
+  )
+  const leftSignature = leftHere.map((comment) => `${comment.id}\n${comment.body}`).join('\n')
+  const firstLeft = useRef(true)
+  const leftRef = useRef(leftHere)
+  leftRef.current = leftHere
+  useEffect(() => {
+    void leftSignature
+    if (firstLeft.current) {
+      firstLeft.current = false
+      if (!leftRef.current.length) return
+    }
+    if (!hasHost) return
+    void post({
+      type: 'comments',
+      project: project.key,
+      file: file.slug,
+      comments: leftRef.current.map((comment) => {
+        const place = placeOf(comment.artboardId)
+        return noteMessage(commentItem(place, comment, comment.body), place)
+      }),
+    })
+  }, [leftSignature, hasHost, post, project.key, file.slug, placeOf])
 
   // The host's index of the project follows files and artboards made, renamed or deleted.
   const filesSignature = JSON.stringify([
@@ -871,10 +1015,10 @@ function StudioCanvas({
             onFocus={(finding) => {
               if (finding.nodeId) void editor.selectNode(id, finding.nodeId, 'path')
             }}
-            {...(host ? { onFix: () => askDesign(id, 'fix', findings) } : {})}
+            {...(chat ? { onFix: () => askDesign(id, 'fix', findings) } : {})}
           />
         ) : null}
-        {host && designCommands.length ? (
+        {chat && designCommands.length ? (
           <DesignMenu commands={designCommands} onCommand={(command) => askDesign(id, command)} />
         ) : null}
         <KeepProposalButton artboardId={id} editor={editor} state={keep} />
@@ -884,7 +1028,7 @@ function StudioCanvas({
           scopes={{ artboard: nameOf(id) }}
           trigger="action"
         />
-        {host ? (
+        {chat ? (
           <button
             aria-label="Chat"
             className="c4a-studio-action"
@@ -911,33 +1055,41 @@ function StudioCanvas({
     )
   }
 
-  const bubbleActions = () => (
-    <>
-      <ExportMenu
-        busy={exporting}
-        onExport={runExport}
-        scopes={{ element: editor.selection ? `<${editor.selection.node.tag}>` : '' }}
-        trigger="bubble"
-      />
-      {host ? (
-        <button
-          className="c4a-bubble-button c4a-studio-bubble-chat"
-          onClick={() => {
-            const current = editor.selection
-            if (!current) return
-            const place = placeOf(current.artboardId)
-            const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
-            void tell(noteMessage(item, place), `Sent <${current.node.tag}> to the chat`)
+  // The bubble keeps its essential actions: Chat. Export (its formats) is in its ⋯ menu.
+  const bubbleActions = () =>
+    chat ? (
+      <button
+        className="c4a-bubble-button c4a-studio-bubble-chat"
+        onClick={() => {
+          const current = editor.selection
+          if (!current) return
+          const place = placeOf(current.artboardId)
+          const item = elementItem(place, editor.htmlOf(current.artboardId), current.node)
+          void tell(noteMessage(item, place), `Sent <${current.node.tag}> to the chat`)
+        }}
+        onPointerDown={(event) => event.stopPropagation()}
+        title="Add this element to your message"
+        type="button"
+      >
+        Chat
+      </button>
+    ) : null
+  const bubbleMenuItems = (): BubbleMenuItem[] => [
+    {
+      label: 'Export',
+      icon: <UploadIcon size={14} />,
+      submenu: (close) => (
+        <ExportMenuItems
+          busy={exporting}
+          onExport={(request) => {
+            close()
+            runExport(request)
           }}
-          onPointerDown={(event) => event.stopPropagation()}
-          title="Add this element to your message"
-          type="button"
-        >
-          Chat
-        </button>
-      ) : null}
-    </>
-  )
+          scopes={{ element: editor.selection ? `<${editor.selection.node.tag}>` : '' }}
+        />
+      ),
+    },
+  ]
 
   const fileName = (slug: string) =>
     project.files.find((entry) => entry.slug === slug)?.name ?? slug
@@ -1060,6 +1212,7 @@ function StudioCanvas({
           <ArtboardCanvas
             background="dots"
             canvasId={file.key}
+            stills={stills}
             commentsPanelOpen={panel === 'comments'}
             editor={editor}
             onOpenProperties={() => {
@@ -1088,6 +1241,8 @@ function StudioCanvas({
             toolbarHistory="none"
             {...(page ? { page } : {})}
             renderBubbleActions={bubbleActions}
+            renderBubbleMenuItems={bubbleMenuItems}
+            commentSettled={(comment) => assistantSettled(comment, activity, now)}
           />
           <InsertPanel
             editor={editor}

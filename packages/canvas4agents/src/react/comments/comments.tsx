@@ -1,5 +1,4 @@
 import {
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -53,7 +52,7 @@ export function assistantReplied(comment: Pick<CanvasComment, 'replies'>) {
 }
 
 /** Sent to the assistant and the last word is still the person's: it is working on it. */
-function awaitingAssistant(comment: Pick<CanvasComment, 'replies' | 'sentToAssistant'>) {
+export function awaitingAssistant(comment: Pick<CanvasComment, 'replies' | 'sentToAssistant'>) {
   const last = comment.replies?.at(-1)
   return last
     ? last.author === 'user' && Boolean(last.sentToAssistant)
@@ -272,8 +271,52 @@ function mentionPattern(name: string) {
 export type ComposerTyped = { tick: number; take: () => string }
 
 /**
- * Text field with "Send to …": typing `@name` turns into a chip and checks the box; Backspace at
- * the start removes the chip. Enter sends, Shift+Enter breaks a line, Escape gives up.
+ * The text of a field that starts with the mention: `token` then a space. `prefix` is how many
+ * characters of the value the token takes (the space included).
+ */
+export function mentionValue(token: string, on: boolean, body: string) {
+  const prefix = on ? token.length + 1 : 0
+  return { value: on ? `${token} ${body}` : body, prefix }
+}
+
+/**
+ * A change of the field's text, with the mention as a token at its start: what the body and the
+ * "Send to" box become. A token cut short turns the box off (its rest stays as text); `@name`
+ * typed anywhere becomes the token.
+ */
+export function readMentionValue(
+  value: string,
+  token: string,
+  on: boolean,
+  pattern: RegExp,
+  allowed: boolean,
+): { on: boolean; body: string } {
+  if (on) {
+    if (value.startsWith(`${token} `)) return { on: true, body: value.slice(token.length + 1) }
+    if (value.startsWith(token)) return { on: true, body: value.slice(token.length).trimStart() }
+    return { on: false, body: value }
+  }
+  if (allowed && pattern.test(value)) {
+    return { on: true, body: value.replace(pattern, '$1').replace(/^\s+/, '') }
+  }
+  return { on: false, body: value }
+}
+
+/** The `@…` being typed before the caret when it could become the mention (`@`, `@ag`…). */
+export function mentionQuery(text: string, caret: number, name: string): string | undefined {
+  const match = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret))
+  if (!match) return undefined
+  const typed = (match[2] ?? '').toLowerCase()
+  const plain = name.replace(/\s+/g, '').toLowerCase()
+  return plain.startsWith(typed) && typed.length < plain.length ? `@${match[2] ?? ''}` : undefined
+}
+
+/**
+ * Text field with "Send to …": the mention (`@name`) is a token at the start of the text, drawn
+ * as a pill behind the field's own letters (a mirror under a transparent textarea), so it never
+ * covers the text. Typing `@name`, or `@` and picking the name, makes it and checks the box;
+ * Backspace right after it removes it whole. Enter sends, Shift+Enter breaks a line, Escape gives
+ * up.
  */
 function MessageField({
   copy,
@@ -308,23 +351,51 @@ function MessageField({
   }, [typed])
   const [toAssistant, setToAssistant] = useState(initialToAssistant && canSendToAssistant)
   const input = useRef<HTMLTextAreaElement>(null)
-  const pill = useRef<HTMLSpanElement>(null)
-  const [pillWidth, setPillWidth] = useState(0)
-  // The mention sits at the start of the field's first line: the text's first line is indented by
-  // its width (text-indent moves the caret and the placeholder with it).
-  useLayoutEffect(() => {
-    void copy.mention
-    setPillWidth(toAssistant && pill.current ? Math.ceil(pill.current.offsetWidth) : 0)
-  }, [toAssistant, copy.mention])
+  const token = copy.mention
   const mention = useMemo(() => mentionPattern(copy.assistantName), [copy.assistantName])
+  const { value, prefix } = mentionValue(token, toAssistant, body)
+  // Where the caret goes after React writes the value (a token added or removed).
+  const caretAfter = useRef<number | null>(null)
+  // The box scrolls (not the textarea, as tall as its text): keep the end in view while writing it.
+  const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    void body
-    void pillWidth
+    void value
     const element = input.current
     if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${Math.min(element.scrollHeight, 132)}px`
-  }, [body, pillWidth])
+    if (caretAfter.current !== null) {
+      element.setSelectionRange(caretAfter.current, caretAfter.current)
+      caretAfter.current = null
+    }
+    const box = scroller.current
+    if (box && element.selectionEnd === element.value.length) box.scrollTop = box.scrollHeight
+  }, [value])
+  const [query, setQuery] = useState<string>()
+  const readQuery = () => {
+    const element = input.current
+    if (!element || toAssistant || !canSendToAssistant) return setQuery(undefined)
+    setQuery(mentionQuery(element.value, element.selectionStart ?? 0, copy.assistantName))
+  }
+  const setMention = (on: boolean, nextBody: string, caret: number) => {
+    caretAfter.current = caret
+    setToAssistant(on)
+    setBody(nextBody)
+  }
+  /** Turns the `@…` before the caret into the token. */
+  const pickMention = () => {
+    const element = input.current
+    if (!element || !query) return
+    const caret = element.selectionStart ?? 0
+    const before = element.value.slice(0, caret - query.length).replace(/\s+$/, '')
+    const rest = `${before}${before && element.value.slice(caret) ? ' ' : ''}${element.value.slice(caret)}`
+    setQuery(undefined)
+    setMention(true, rest.replace(/^\s+/, ''), token.length + 1 + before.length)
+    element.focus()
+  }
+  const toggle = (on: boolean) => {
+    setMention(on, body, on ? value.length - prefix + token.length + 1 : body.length)
+    input.current?.focus()
+  }
+
   const canSubmit = body.trim().length > 0 && !busy
   const lastSent = useRef<{ body: string; at: number } | null>(null)
   const submit = () => {
@@ -341,59 +412,88 @@ function MessageField({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // The canvas and the bridge have key shortcuts (Delete, Escape, ⌘Z): the field keeps its keys.
     event.stopPropagation()
-    if (event.key === 'Escape') {
+    const { selectionStart: start, selectionEnd: end } = event.currentTarget
+    if (query && (event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey) {
       event.preventDefault()
-      onCancel()
+      pickMention()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      if (query) setQuery(undefined)
+      else onCancel()
     } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
     } else if (
-      event.key === 'Backspace' &&
       toAssistant &&
-      event.currentTarget.selectionStart === 0 &&
-      event.currentTarget.selectionEnd === 0
+      (event.key === 'Backspace' || event.key === 'Delete') &&
+      start === end &&
+      (event.key === 'Backspace' ? start > 0 && start <= prefix : start < prefix)
     ) {
+      // The token goes whole, and the box with it.
       event.preventDefault()
-      setToAssistant(false)
+      setMention(false, body, 0)
     }
   }
   return (
     <>
       <div className="c4a-message">
-        <div
-          className="c4a-message-input"
-          data-mention={toAssistant || undefined}
-          style={
-            pillWidth
-              ? ({ '--c4a-mention-width': `${pillWidth + 4}px` } as CSSProperties)
-              : undefined
-          }
-        >
-          {toAssistant ? (
-            <span className="c4a-mention" ref={pill}>
-              {copy.mention}
-            </span>
-          ) : null}
-          <textarea
-            aria-label={placeholder}
-            // biome-ignore lint/a11y/noAutofocus: the box opens from a click on the element or the pin; writing is the next step.
-            autoFocus={autoFocus}
-            maxLength={MAX_COMMENT_LENGTH}
-            onChange={(event) => {
-              const next = event.target.value
-              if (canSendToAssistant && mention.test(next)) {
-                setToAssistant(true)
-                setBody(next.replace(mention, '$1'))
-              } else {
-                setBody(next)
-              }
-            }}
-            onKeyDown={onKeyDown}
-            placeholder={toAssistant && assistantPlaceholder ? assistantPlaceholder : placeholder}
-            ref={input}
-            rows={1}
-            value={body}
-          />
+        <div className="c4a-message-input" data-mention={toAssistant || undefined} ref={scroller}>
+          <div className="c4a-message-layers">
+            <div className="c4a-message-mirror" aria-hidden="true">
+              {toAssistant ? <span className="c4a-mention-token">{token}</span> : null}
+              {toAssistant ? ' ' : ''}
+              {toAssistant && !body && assistantPlaceholder ? (
+                <span className="c4a-message-hint">{assistantPlaceholder}</span>
+              ) : (
+                body
+              )}
+              {/* A last empty line still takes its height. */}
+              {'\u200b'}
+            </div>
+            <textarea
+              aria-label={toAssistant ? `${placeholder} (${token})` : placeholder}
+              // biome-ignore lint/a11y/noAutofocus: the box opens from a click on the element or the pin; writing is the next step.
+              autoFocus={autoFocus}
+              maxLength={MAX_COMMENT_LENGTH + prefix}
+              onChange={(event) => {
+                const element = event.target
+                const next = readMentionValue(
+                  element.value,
+                  token,
+                  toAssistant,
+                  mention,
+                  canSendToAssistant,
+                )
+                if (next.on !== toAssistant) {
+                  caretAfter.current = next.on
+                    ? mentionValue(token, true, next.body).value.length
+                    : element.selectionStart
+                }
+                setToAssistant(next.on)
+                setBody(next.body)
+                readQuery()
+              }}
+              onKeyDown={onKeyDown}
+              onKeyUp={readQuery}
+              onSelect={(event) => {
+                // The caret never stops inside the token.
+                const element = event.currentTarget
+                if (
+                  toAssistant &&
+                  element.selectionStart === element.selectionEnd &&
+                  element.selectionStart < prefix
+                ) {
+                  element.setSelectionRange(prefix, prefix)
+                }
+              }}
+              onBlur={() => setQuery(undefined)}
+              placeholder={toAssistant ? undefined : placeholder}
+              ref={input}
+              rows={1}
+              spellCheck={!toAssistant || body.length > 0}
+              value={value}
+            />
+          </div>
         </div>
         <button
           aria-label={copy.send}
@@ -406,13 +506,29 @@ function MessageField({
           <ArrowUpIcon />
         </button>
       </div>
+      {query ? (
+        <div className="c4a-mention-suggest" role="listbox" aria-label={copy.sendToAssistant}>
+          <button
+            aria-selected="true"
+            className="c4a-mention-option"
+            onMouseDown={(event) => {
+              event.preventDefault()
+              pickMention()
+            }}
+            role="option"
+            type="button"
+          >
+            <span className="c4a-mention">{token}</span>
+            <span className="c4a-mention-option-hint">{copy.sendToAssistant}</span>
+          </button>
+        </div>
+      ) : null}
       {showCheckbox && canSendToAssistant ? (
         <label className="c4a-message-option">
           <input
             checked={toAssistant}
             onChange={(event) => {
-              setToAssistant(event.target.checked)
-              input.current?.focus()
+              toggle(event.target.checked)
             }}
             type="checkbox"
           />
@@ -617,6 +733,7 @@ export function CommentThread({
   onEdit,
   onReply,
   openRequest,
+  settled,
 }: {
   copy: CommentsCopy
   comment: CanvasComment
@@ -631,6 +748,11 @@ export function CommentThread({
   onReply: (input: { body: string; sendToAssistant: boolean }) => void
   /** Changes on every opening: the thread expands again and scrolls to the end. */
   openRequest?: unknown
+  /**
+   * The assistant is done with it although it did not reply (its turn ended): no "working on
+   * it" line.
+   */
+  settled?: boolean
 }) {
   const { root, style } = useFloatingBox(at, 320)
   const [editing, setEditing] = useState<string | null>(null)
@@ -648,7 +770,7 @@ export function CommentThread({
     void openRequest
     setCollapsed(false)
   }, [openRequest])
-  const waiting = awaitingAssistant(comment)
+  const waiting = !settled && awaitingAssistant(comment)
   const formatDate = useCommentDate()
   const repliesText = replyCount
     ? replyCount === 1
@@ -920,6 +1042,8 @@ function randomId() {
 /** In-memory comments, plus a way to post the assistant's answers into a thread. */
 export type LocalComments = CanvasCommentsAdapter & {
   replyAsAssistant: (commentId: string, body: string) => void
+  /** Replaces the list (comments read again from where they are saved). */
+  load: (comments: readonly CanvasComment[]) => void
 }
 
 /**
@@ -994,6 +1118,7 @@ export function useLocalComments({
             },
           ],
         })),
+      load: (list) => setComments(list),
     }),
     [comments, authorName, update],
   )

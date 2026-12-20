@@ -44,6 +44,23 @@ export function placeItem(place: NotePlace) {
   }
 }
 
+/** A comment (or a reply's `text`) on an artboard as a `comment` item. */
+export function commentItem(
+  place: NotePlace,
+  comment: { id: string; path: string; target: { tag: string; text: string } },
+  text: string,
+): ContextItem {
+  return {
+    type: 'comment',
+    ...placeItem(place),
+    commentId: comment.id,
+    message: text,
+    nodeId: comment.path,
+    tag: comment.target.tag,
+    text: comment.target.text,
+  }
+}
+
 /** The element at `path` of an artboard as an `element` item. */
 export function elementItem(
   place: NotePlace,

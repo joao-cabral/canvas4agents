@@ -102,7 +102,11 @@ export type ArtboardStructure = {
 export type ArtboardBridgeMode = 'canvas' | 'prototype'
 
 export type ArtboardBridgeConfig = {
-  /** Origin of the host app: the bridge only posts to it (`targetOrigin`). */
+  /**
+   * Origin of the host app: the bridge only posts to it (`targetOrigin`). An opaque origin
+   * (`"null"`, a host page in a sandbox without `allow-same-origin`, as chat clients serve MCP
+   * Apps) cannot be a target: the bridge then posts with `"*"`, still only to its parent.
+   */
   origin: string
   /** `canvas` = editing (default); `prototype` = navigation only (anchors scroll, Escape exits). */
   mode?: ArtboardBridgeMode
@@ -257,7 +261,7 @@ export function createArtboardSrcDoc(html: string, config: ArtboardBridgeConfig)
   const iconsLoaded = icons ? (icons.detect ? icons.detect(html) : !icons.selector) : false
   const regenerate = config.regenerateOnDuplicate
   const bridgeConfig = {
-    origin: config.origin,
+    origin: bridgeTargetOrigin(config.origin),
     mode: config.mode ?? 'canvas',
     viewportHeight: config.viewportHeight ?? 900,
     scroll: config.scroll === true,
@@ -298,4 +302,14 @@ export function createArtboardSrcDoc(html: string, config: ArtboardBridgeConfig)
   if (at < 0) return `${injected}${isolated}`
   const end = at + meta.length
   return `${isolated.slice(0, end)}${injected}${isolated.slice(end)}`
+}
+
+/**
+ * The `targetOrigin` the bridge posts to its host with: the host's origin, or `"*"` when it has
+ * none a browser takes (`"null"`, the opaque origin of a sandboxed host page, which
+ * `postMessage` refuses with a SyntaxError). The message still goes to the parent window only,
+ * and the host checks that it comes from its own artboard frame.
+ */
+export function bridgeTargetOrigin(origin: string | undefined): string {
+  return origin && origin !== 'null' ? origin : '*'
 }

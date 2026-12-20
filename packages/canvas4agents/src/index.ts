@@ -62,6 +62,7 @@ export {
   type ArtboardKind,
   type ArtboardStructure,
   artboardGuides,
+  bridgeTargetOrigin,
   createArtboardSrcDoc,
   DEFAULT_COLORS,
   DEFAULT_CSP,

@@ -48,11 +48,11 @@ describe('agent cursor motion', () => {
     expect(anchorOf({ x: 100, y: 200, width: 100, height: 40 })).toEqual({ x: 160, y: 222 })
   })
 
-  test('pans only to reach a point outside the view, centering it', () => {
+  test('pans only to reach a point outside the view, by the least that brings it in', () => {
     const size = { width: 800, height: 600 }
     expect(panToShow({ x: 400, y: 300 }, size)).toBeUndefined()
-    expect(panToShow({ x: 1400, y: 300 }, size)).toEqual({ x: 1000, y: 0 })
-    expect(panToShow({ x: 20, y: -100 }, size)).toEqual({ x: -380, y: -400 })
+    expect(panToShow({ x: 1400, y: 300 }, size)).toEqual({ x: 648, y: 0 })
+    expect(panToShow({ x: 20, y: -100 }, size)).toEqual({ x: -28, y: -148 })
   })
 })
 

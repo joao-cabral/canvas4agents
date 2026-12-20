@@ -37,6 +37,7 @@ import {
   type StudioSaveResult,
   type StudioState,
 } from '../api.js'
+import type { CaptureQueue, CaptureRequest } from './captures.js'
 import { openOnThisMachine } from './opener.js'
 
 export type StudioBackendOptions = {
@@ -57,6 +58,11 @@ export type StudioBackendOptions = {
   designFindings?: DesignFindings
   /** A message from the page for the host (the `message` op). */
   onMessage?: (message: Record<string, unknown>) => void
+  /**
+   * Captures for a page the server cannot reach (the Studio in a chat): handed out with the
+   * activity, answered with the `captured` op.
+   */
+  captures?: CaptureQueue
   /**
    * Opening an export, or showing it in its folder, on this machine (`openExport`,
    * `revealExport`; files of the project's export folder only): `true` runs the system's opener
@@ -89,6 +95,9 @@ export const STUDIO_ERROR_STATUS: Readonly<Record<StudioErrorCode, number>> = {
   too_large: 413,
 }
 
+/** Largest image a page sends for a capture (base64 characters, about 12 MB of PNG). */
+const CAPTURE_BASE64_LIMIT = 16 * 1024 * 1024
+
 /** The agent's activity on a project now: what the activity stream sends first. */
 export type StudioActivity = {
   status: AgentStatus
@@ -96,6 +105,8 @@ export type StudioActivity = {
   drafts: Draft[]
   /** Recent events after `since` (none without it). */
   events: AgentEvent[]
+  /** Images the agent waits for (`canvas_capture`): draw them and answer with `captured`. */
+  captures?: CaptureRequest[]
 }
 
 /**
@@ -157,6 +168,16 @@ export type StudioOps = {
   activity: { args: { project: string; since?: number }; result: StudioActivity }
   /** Stops the agent's running turns on a project. */
   stop: { args: { project: string }; result: { stopped: number } }
+  /** The image of a capture handed out with the activity, or why there is none. */
+  captured: {
+    args: {
+      project: string
+      requestId: number
+      capture?: { data: string; mimeType: string; width: number; height: number }
+      error?: string
+    }
+    result: undefined
+  }
   /** A message from the page for the host. */
   message: { args: { message: Record<string, unknown> }; result: undefined }
 }
@@ -187,6 +208,7 @@ export const STUDIO_OPS = [
   'openExport',
   'revealExport',
   'activity',
+  'captured',
   'stop',
   'message',
 ] as const satisfies readonly StudioOp[]
@@ -287,6 +309,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             file: fileView(file),
             files,
             artboards: await file.state(),
+            commentsVersion: await file.commentsVersion(),
             ...(Object.keys(findings).length ? { findings } : {}),
           }
         }),
@@ -458,7 +481,8 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       if (bytes(JSON.stringify(args.comments)) > STUDIO_DOCUMENT_LIMIT) {
         throw new StudioError('too_large', 'comments too large')
       }
-      await file.saveComments(args.comments)
+      // A page that saves its list must not drop a reply the agent wrote since it read it.
+      await file.saveComments(keepAssistantReplies(args.comments, await file.comments()))
       return undefined
     },
 
@@ -513,7 +537,38 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         status: options.activity.status(project.key),
         drafts: options.drafts?.of(project.key) ?? [],
         events: since ? options.activity.since(project.key, args.since as number) : [],
+        ...(options.captures ? { captures: options.captures.take(project.key) } : {}),
       }
+    },
+
+    async captured(args) {
+      const project = projectOf(args.project)
+      if (!options.captures) throw notFound('capture')
+      if (typeof args.requestId !== 'number') throw badInput('requestId must be a number')
+      const capture = args.capture
+      const valid =
+        capture &&
+        typeof capture.data === 'string' &&
+        capture.data.length <= CAPTURE_BASE64_LIMIT &&
+        typeof capture.mimeType === 'string' &&
+        /^image\//.test(capture.mimeType) &&
+        Number.isFinite(capture.width) &&
+        Number.isFinite(capture.height)
+      const answered = options.captures.answer(
+        project.key,
+        args.requestId,
+        valid
+          ? { ok: true, capture }
+          : {
+              ok: false,
+              error:
+                typeof args.error === 'string'
+                  ? args.error.slice(0, 500)
+                  : 'The Studio sent no image.',
+            },
+      )
+      if (!answered) throw notFound('no such capture')
+      return undefined
     },
 
     async stop(args) {
@@ -569,4 +624,39 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
   }
 
   return { ...ops, run } as StudioBackend
+}
+
+type SavedReply = { id?: unknown; author?: unknown }
+type SavedComment = { id?: unknown; replies?: SavedReply[] }
+
+/**
+ * The comments a page saves, with the assistant's replies of the saved ones it lacks (by id), in
+ * their place by date. A page saves its whole list a moment after a change; the agent's reply may
+ * have been written in between.
+ */
+export function keepAssistantReplies(
+  incoming: readonly unknown[],
+  saved: readonly unknown[],
+): unknown[] {
+  const savedById = new Map<unknown, SavedComment>()
+  for (const comment of saved as SavedComment[]) {
+    if (comment && typeof comment === 'object') savedById.set(comment.id, comment)
+  }
+  return incoming.map((entry) => {
+    const comment = entry as SavedComment
+    const before = comment && typeof comment === 'object' ? savedById.get(comment.id) : undefined
+    if (!before || !Array.isArray(before.replies)) return entry
+    const replies = Array.isArray(comment.replies) ? comment.replies : []
+    const ids = new Set(replies.map((reply) => reply?.id))
+    const missing = before.replies.filter(
+      (reply) => reply && reply.author === 'assistant' && !ids.has(reply.id),
+    )
+    if (!missing.length) return entry
+    const merged = [...replies, ...missing].sort((a, b) =>
+      String((a as { createdAt?: unknown }).createdAt ?? '').localeCompare(
+        String((b as { createdAt?: unknown }).createdAt ?? ''),
+      ),
+    )
+    return { ...comment, replies: merged }
+  })
 }

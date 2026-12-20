@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 // The Studio as an MCP App View (dist/mcp-app/studio.html, `STUDIO_MCP_APP_HTML`): one HTML file
@@ -22,6 +23,12 @@ function singleFile(): Plugin {
       )
       if (page?.type !== 'asset') return this.error('No HTML page in the build.')
       let html = String(page.source)
+      const chunks = Object.values(bundle).filter((file) => file.type === 'chunk')
+      if (chunks.length !== 1) {
+        return this.error(
+          `${chunks.length} chunks (${chunks.map((file) => file.fileName).join(', ')}): a dynamic import would load a file.`,
+        )
+      }
       for (const file of Object.values(bundle)) {
         const name = file.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         if (file.type === 'chunk') {
@@ -40,8 +47,14 @@ function singleFile(): Plugin {
           delete bundle[file.fileName]
         }
       }
-      if (/<script[^>]+\bsrc=|<link[^>]+\bhref=/i.test(html)) {
-        return this.error('studio.html still loads a file: hosts would block it.')
+      // Tags in the page itself (not the text of the inline scripts and styles).
+      const tags = html.replace(
+        /(<script[^>]*>)[\s\S]*?<\/script>|(<style[^>]*>)[\s\S]*?<\/style>/gi,
+        '$1$2',
+      )
+      const found = tags.match(/<script[^>]+\bsrc=[^>]*>|<link[^>]+\bhref=[^>]*>/i)?.[0]
+      if (found) {
+        return this.error(`studio.html still loads a file (${found}): hosts would block it.`)
       }
       page.source = html
     },
@@ -52,7 +65,7 @@ export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
   define: { __STUDIO_VERSION__: JSON.stringify(version) },
-  plugins: [singleFile()],
+  plugins: [react(), singleFile()],
   build: {
     outDir: fileURLToPath(new URL('../dist/mcp-app', import.meta.url)),
     emptyOutDir: true,

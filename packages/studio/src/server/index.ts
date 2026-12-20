@@ -30,6 +30,11 @@ export {
   type StudioOps,
 } from './backend.js'
 export {
+  CAPTURE_NOT_OPEN,
+  CaptureQueue,
+  type CaptureRequest,
+} from './captures.js'
+export {
   createStudioHandler,
   STUDIO_APP_ROOT,
   STUDIO_MCP_APP_HTML,

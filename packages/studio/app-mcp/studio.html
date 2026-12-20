@@ -1,28 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="c4a-dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>canvas4agents Studio</title>
-    <link rel="stylesheet" href="./view.css" />
   </head>
   <body>
-    <main id="root" class="view">
-      <header class="head">
-        <strong>canvas4agents Studio</strong>
-        <span id="status" class="status">Connecting to the chat…</span>
-      </header>
-      <p class="lead">
-        The Studio opens here in the next version. For now this preview shows the project the agent
-        works on, read through the Studio's app tool.
-      </p>
-      <section id="project" class="project" hidden></section>
-      <div class="actions">
-        <button id="refresh" type="button" disabled>Refresh</button>
-        <button id="mode" type="button" hidden></button>
-      </div>
-      <footer id="host" class="host"></footer>
-    </main>
-    <script type="module" src="./main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>

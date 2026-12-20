@@ -151,6 +151,8 @@
 export const BRIDGE_SOURCE = String.raw`(function () {
   'use strict';
   var CONFIG = __CONFIG__;
+  // An opaque host (origin "null") cannot be a postMessage target: post to the parent with "*".
+  var TARGET = CONFIG.origin && CONFIG.origin !== 'null' ? CONFIG.origin : '*';
   var P = 'data-' + CONFIG.prefix;
   var NODE = P + '-node';
   var EDITING = P + '-editing';
@@ -813,7 +815,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
   function post(type, fields) {
     var message = fields || {};
     message.__c4aEvent = type;
-    try { parentWindow.postMessage(message, CONFIG.origin); } catch (error) { /* host closed */ }
+    try { parentWindow.postMessage(message, TARGET); } catch (error) { /* host closed */ }
   }
 
   function assignIds(root) {

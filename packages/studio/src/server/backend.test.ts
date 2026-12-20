@@ -15,6 +15,7 @@ import {
   StudioError,
   type StudioErrorCode,
 } from './backend.js'
+import { CaptureQueue } from './captures.js'
 
 // The backend is what the Studio's HTTP routes and its app tool both call: each op, without a
 // transport, must give the values of `StudioApi` and refuse with a typed error.
@@ -24,6 +25,7 @@ let workspace: Workspace
 let backend: StudioBackend
 let project: string
 let file: string
+let mainFile: { replyComment(commentId: string, body: string): Promise<boolean> }
 const messages: Record<string, unknown>[] = []
 
 const make = (options: Partial<StudioBackendOptions> = {}) =>
@@ -44,6 +46,7 @@ beforeEach(async () => {
   )
   project = site.key
   file = main.key
+  mainFile = main
   messages.length = 0
   backend = make()
 })
@@ -220,6 +223,28 @@ describe('Studio backend', () => {
     )
   })
 
+  it("versions the comments and keeps the agent's reply a page did not see", async () => {
+    const version = async () => (await backend.state({ project })).projects[0]?.commentsVersion
+    expect(await version()).toBe('')
+    const comment = { id: 'c1', body: 'Bigger', replies: [] }
+    await backend.saveComments({ file, comments: [comment] })
+    const saved = await version()
+    expect(saved).toMatch(/^[0-9a-f]{12}$/)
+    // The agent replies on disk (no live editor): the version changes.
+    expect(await mainFile.replyComment('c1', 'Done')).toBe(true)
+    expect(await version()).not.toBe(saved)
+    // The page saves its list from before the reply (an edit of the body): the reply stays.
+    await backend.saveComments({ file, comments: [{ ...comment, body: 'Much bigger' }] })
+    const [after] = (await backend.comments({ file })).comments as {
+      body: string
+      replies: { author: string; body: string }[]
+    }[]
+    expect(after?.body).toBe('Much bigger')
+    expect(after?.replies.map((reply) => [reply.author, reply.body])).toEqual([
+      ['assistant', 'Done'],
+    ])
+  })
+
   it('lists the components with their styles', async () => {
     expect(await backend.components({ project })).toMatchObject({ file: null, components: [] })
     const site = workspace.byKey(project)
@@ -318,6 +343,34 @@ describe('Studio backend', () => {
     activity.touch(project, 'session')
     activity.execution('session', true)
     expect(await backend.stop({ project })).toEqual({ stopped: 1 })
+  })
+
+  it("hands the agent's captures out with the activity and takes the View's image", async () => {
+    const activity = new ActivityHub()
+    const captures = new CaptureQueue()
+    backend = make({ activity, captures })
+    await refused(
+      backend.captured({ project, requestId: 1, error: 'x' }),
+      'not_found',
+      'no such capture',
+    )
+    expect((await backend.activity({ project })).captures).toEqual([])
+    const pending = captures.request(project, { file: 'main', id: 'home' })
+    const [request] = (await backend.activity({ project })).captures ?? []
+    expect(request).toMatchObject({ file: 'main', id: 'home' })
+    const image = { data: 'iVBORw0KGgo=', mimeType: 'image/png', width: 4, height: 2 }
+    await backend.captured({ project, requestId: request?.requestId ?? 0, capture: image })
+    await expect(pending).resolves.toEqual(image)
+
+    // Not an image: the agent gets the reason.
+    const refusedCapture = captures.request(project, { file: 'main', id: 'home' })
+    const [next] = (await backend.activity({ project })).captures ?? []
+    await backend.captured({
+      project,
+      requestId: next?.requestId ?? 0,
+      capture: { ...image, mimeType: 'text/html' },
+    })
+    await expect(refusedCapture).rejects.toThrow('The Studio sent no image.')
   })
 
   it('passes a message to the host', async () => {

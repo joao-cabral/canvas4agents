@@ -58,6 +58,7 @@ export const SlidersIcon = icon(
   <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4" />,
 )
 export const ChevronDownIcon = icon(<path d="M6 9l6 6 6-6" />)
+export const ChevronLeftIcon = icon(<path d="M15 6l-6 6 6 6" />)
 export const ChevronRightIcon = icon(<path d="M9 6l6 6-6 6" />)
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />)
 export const MinusIcon = icon(<path d="M5 12h14" />)

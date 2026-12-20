@@ -3,6 +3,14 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## 0.3.0-alpha.13
+
+- `@canvas4agents/mcp`: `--project` / `--studio` without a folder no longer fail in desktop chat
+  apps. They start MCP servers in `/`, so the project was `/.canvas4agents` and `canvas_create`
+  failed with `ENOENT`. When the current folder is the file system's root or not writable, the
+  project is `~/canvas4agents` (created if missing, and logged). A folder given on the command line
+  is used as is, with a leading `~` expanded (JSON configs pass arguments without a shell).
+
 ## 0.3.0-alpha.12
 
 Export: artboards, one element or a whole file as PNG, SVG, PDF or HTML, from the Studio's

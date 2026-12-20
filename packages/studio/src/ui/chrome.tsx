@@ -5,14 +5,28 @@
 import {
   ArrowLeftIcon,
   type CanvasViewport,
+  MenuItem,
+  MenuSeparator,
   MonitorIcon,
+  MoreIcon,
   PhoneIcon,
   PlusIcon,
+  Popover,
   RedoIcon,
   SlidersIcon,
   UndoIcon,
+  UploadIcon,
+  type usePopover,
 } from 'canvas4agents/react'
-import { type ReactNode, type RefObject, useEffect, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -86,21 +100,28 @@ function ProjectAndFile({
 
 const SEPARATOR = <span className="c4a-toolbar-separator" />
 
+const pillWidth = (maxWidth: number | undefined): CSSProperties | undefined =>
+  maxWidth === undefined ? undefined : { maxWidth }
+
 /** Top left on an empty file: the switchers, the agent's status and a way to make an artboard. */
 export function EmptyPill({
   status,
   folder,
   switchers,
+  maxWidth,
 }: {
   status: AgentBadgeStatus
   folder: string
   switchers: Switchers
+  /** The room it has (a narrow Studio): the names shorten to fit. */
+  maxWidth?: number
 }) {
   return (
     <div
       aria-label="Canvas"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-left"
       role="toolbar"
+      style={pillWidth(maxWidth)}
     >
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
       {status === 'off' ? null : (
@@ -134,22 +155,42 @@ export function CanvasPill({
   switchers,
   mode,
   onModeChange,
+  maxWidth,
+  viewToggle = true,
+  more,
 }: {
   switchers: Switchers
   mode: ViewMode
   onModeChange: (mode: ViewMode) => void
+  /** The room it has (a narrow Studio): the names shorten to fit. */
+  maxWidth?: number
+  /** False in a narrow Studio: the toggle is in the "⋯" menu. */
+  viewToggle?: boolean
+  /** A narrow Studio's "⋯" (`MoreMenu`), at the end: the pill is then the only one on top. */
+  more?: ReactNode
 }) {
   return (
     <div
       aria-label="Artboards and view"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-left"
       role="toolbar"
+      style={pillWidth(maxWidth)}
     >
       <ProjectAndFile divider={SEPARATOR} switchers={switchers} />
       {SEPARATOR}
       <Switcher {...switchers.artboards} />
-      {SEPARATOR}
-      <ViewToggle mode={mode} onChange={onModeChange} />
+      {viewToggle ? (
+        <>
+          {SEPARATOR}
+          <ViewToggle mode={mode} onChange={onModeChange} />
+        </>
+      ) : null}
+      {more ? (
+        <>
+          {SEPARATOR}
+          {more}
+        </>
+      ) : null}
     </div>
   )
 }
@@ -161,6 +202,137 @@ export type HistoryControls = {
   onStep: (direction: 'undo' | 'redo') => void
 }
 
+/**
+ * The "⋯" button and its menu (a narrow Studio): `items`, an **Export…** row that opens
+ * `exportItems` in place (with a way back), then the agent's status. `menu` is the Export menu's
+ * popover, so ⇧⌘E opens it.
+ */
+export function MoreMenu({
+  menu,
+  items,
+  exportItems,
+  status,
+  folder,
+}: {
+  menu: ReturnType<typeof usePopover>
+  items: ReactNode
+  /** The Export menu's items, shown in place of `items` from the Export… row. */
+  exportItems?: ReactNode
+  status: AgentBadgeStatus
+  folder: string
+}) {
+  const [inExport, setInExport] = useState(false)
+  const setMenuOpen = menu.setOpen
+  const setOpen = (open: boolean) => {
+    setMenuOpen(open)
+    if (!open) setInExport(false)
+  }
+  return (
+    <>
+      <button
+        aria-expanded={menu.open}
+        aria-haspopup="menu"
+        aria-label="More"
+        className="c4a-tool"
+        data-c4a-more=""
+        data-tooltip="More"
+        onClick={() => setOpen(!menu.open)}
+        ref={menu.anchor as RefObject<HTMLButtonElement | null>}
+        type="button"
+      >
+        <MoreIcon size={15} />
+      </button>
+      <Popover
+        align="end"
+        anchor={menu.anchor}
+        className="c4a-studio-more-menu"
+        label="More"
+        onOpenChange={setOpen}
+        open={menu.open}
+        role="menu"
+      >
+        {inExport && exportItems ? (
+          <>
+            <MenuItem icon={<ChevronLeftIcon />} onSelect={() => setInExport(false)}>
+              Export
+            </MenuItem>
+            <MenuSeparator />
+            {exportItems}
+          </>
+        ) : (
+          <>
+            {items}
+            {exportItems ? (
+              <MenuItem icon={<UploadIcon />} onSelect={() => setInExport(true)} shortcut="›">
+                Export…
+              </MenuItem>
+            ) : null}
+            {status === 'off' ? null : (
+              <p className="c4a-studio-more-agent">
+                <AgentBadge folder={folder} status={status} />
+              </p>
+            )}
+          </>
+        )}
+      </Popover>
+    </>
+  )
+}
+
+/** A row of small buttons in a menu (zoom, view, history): one line instead of a row each. */
+export function MenuRow({
+  label,
+  title = label,
+  shortcut,
+  children,
+}: {
+  label: string
+  /** What the row shows on its left (default `label`), such as the zoom's %. */
+  title?: ReactNode
+  shortcut?: string
+  children: ReactNode
+}) {
+  return (
+    <fieldset aria-label={label} className="c4a-studio-menu-row">
+      <span className="c4a-studio-menu-row-label">{title}</span>
+      <span className="c4a-studio-menu-row-buttons">{children}</span>
+      {shortcut ? <span className="c4a-menu-shortcut">{shortcut}</span> : null}
+    </fieldset>
+  )
+}
+
+/** A button of a {@link MenuRow}: a menu item to the keyboard (arrows reach it). */
+export function MenuChip({
+  label,
+  onSelect,
+  pressed,
+  disabled,
+  children,
+}: {
+  label: string
+  onSelect: () => void
+  pressed?: boolean
+  disabled?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      aria-label={label}
+      className="c4a-studio-menu-chip"
+      data-tooltip={label}
+      disabled={disabled}
+      onClick={onSelect}
+      tabIndex={-1}
+      type="button"
+      {...(pressed === undefined
+        ? { role: 'menuitem' }
+        : { role: 'menuitemradio', 'aria-checked': pressed })}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** Top right, left of the canvas's zoom pill: undo and redo, the agent's status and export. */
 export function ActionsPill({
   main,
@@ -169,22 +341,51 @@ export function ActionsPill({
   exportMenu,
   sidePanel,
   history,
+  more,
+  onLeftChange,
 }: {
   main: RefObject<HTMLElement | null>
   /** The side panel on screen, if any: opening one moves the zoom pill. */
   sidePanel: string | null
   status: AgentBadgeStatus
   folder: string
-  /** The Export menu's trigger (`ExportMenu`). */
+  /** The Export menu's trigger (`ExportMenu`); not shown with `more`. */
   exportMenu: ReactNode
   /** Null when the canvas is read-only. */
   history: HistoryControls | null
+  /**
+   * A narrow Studio: a "⋯" button instead of the agent's status and Export, opening `menu` (the
+   * Export menu's popover, so ⇧⌘E opens it) with `items`.
+   */
+  more?:
+    | { menu: ReturnType<typeof usePopover>; items: ReactNode; exportItems?: ReactNode }
+    | undefined
+  /** Its left edge in the Studio's px, as it moves (the switchers' pill stops short of it). */
+  onLeftChange?: (left: number) => void
 }) {
   const right = useViewBarRight(main, sidePanel)
+  const pill = useRef<HTMLDivElement>(null)
+  const leftChange = useRef(onLeftChange)
+  leftChange.current = onLeftChange
+  useLayoutEffect(() => {
+    const element = pill.current
+    const report = () => {
+      const box = main.current?.getBoundingClientRect()
+      const rect = element?.getBoundingClientRect()
+      if (box && rect?.width) leftChange.current?.(Math.round(rect.left - box.left))
+    }
+    report()
+    if (!element || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(report)
+    observer.observe(element)
+    if (main.current) observer.observe(main.current)
+    return () => observer.disconnect()
+  })
   return (
     <div
       aria-label="History, agent and export"
       className="c4a-root c4a-toolbar c4a-studio-pill c4a-studio-pill-right"
+      ref={pill}
       role="toolbar"
       style={{ right }}
     >
@@ -215,15 +416,27 @@ export function ActionsPill({
           {SEPARATOR}
         </>
       ) : null}
-      {status === 'off' ? null : (
+      {more ? (
+        <MoreMenu
+          exportItems={more.exportItems}
+          folder={folder}
+          items={more.items}
+          menu={more.menu}
+          status={status}
+        />
+      ) : (
         <>
-          <span className="c4a-studio-pill-text">
-            <AgentBadge compact folder={folder} status={status} />
-          </span>
-          {SEPARATOR}
+          {status === 'off' ? null : (
+            <>
+              <span className="c4a-studio-pill-text">
+                <AgentBadge compact folder={folder} status={status} />
+              </span>
+              {SEPARATOR}
+            </>
+          )}
+          {exportMenu}
         </>
       )}
-      {exportMenu}
     </div>
   )
 }

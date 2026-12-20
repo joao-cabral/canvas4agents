@@ -5,6 +5,25 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## 0.3.0-alpha.19
 
+- **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button
+  and up to four small thumbnails on an empty box. Now every artboard of the file is drawn at one
+  scale on the Studio's dotted ground, legible for the one edited last (the row starts there and
+  scrolls sideways: wheel, trackpad or drag), with a peek of the next one; a tall page is cut at
+  the card with a fade, and an artboard too small to see at the shared scale gets a size of its
+  own. Floating pills give the file (a menu of the others when there are several) and its count,
+  **Open**, and "Agent edited Home · 2 min ago" or "Agent is writing Checkout…", with the open
+  comments. A click on an artboard (or Enter on it) opens the Studio on it. The card is 280 px tall
+  (260 in a narrow chat), follows the host's light or dark theme, and loads only the artboards
+  near the view.
+  - `@canvas4agents/studio`: `StudioApp` takes `artboard` (selected and fitted once it is on the
+    canvas). The state gives each artboard `updatedAt` and `editedBy`, and each project
+    `openComments` (when some are open) and `agent` (`busy`, `writing`) when the server tracks the
+    agent, for a page that does not read the activity. The card's layout is a pure function
+    (`card-layout.ts`).
+  - `@canvas4agents/workspace`: `ArtboardState` has `updatedAt` and `editedBy`;
+    `CanvasFile.commentsSummary()` gives the comments' version and how many are open in one read.
+  - `canvas4agents/react`: `ExpandIcon`.
+
 - **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
   agent's session) can keep it there; before, the project switcher listed every folder with a
   canvas the process knew, and the page could open them while the agent stayed on its own.
@@ -21,6 +40,93 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     unknown keys included. The backend's `state` op takes `only`.
   - The MCP App View is locked on the server's project. The browser Studio (`--studio`) still
     lists every project.
+- **Zoom keys and pinch zoom the canvas, not the whole Studio, in hosts that zoom the page.** In
+  a host that zooms the whole page on Cmd/Ctrl + = / −, Cmd/Ctrl + wheel or a pinch (an app that
+  embeds the page in its own browser engine), the MCP App View, inline and full screen, grew and
+  shrank as a whole; only the toolbar and the % menu zoomed the canvas.
+  - `@canvas4agents/studio`: a page zoom shell, opt-in. `mountStudio(element, { …, pageZoom:
+    true })`, or the parts (`startPageZoomShell`, `startPageZoomInput`, `isPageZoomFrame`,
+    `pageZoomSrcdoc`): the top document holds the Studio in a frame that stays at 100% (sized
+    `100vw * zoom` with CSS `zoom: 1 / zoom`), and each page zoom step zooms the canvas by the
+    same ratio around the pointer; a jump back to 100% is the canvas's 100%. The zoom is read from
+    `devicePixelRatio` only, never from the host's name; storage is optional. With `relay: true`
+    the shell passes an MCP App's JSON-RPC messages between the host and the frame, with
+    `containerDimensions`, `safeAreaInsets` and `size-changed` in the right px. The math is
+    exported as pure functions (`snapZoom`, `guessBase`, `changeOf`, `stepOf`…). `StudioApp`
+    takes `onPageZoomStep` to skip a step.
+  - The MCP App View uses it: a `srcdoc` frame of its own HTML (it works with an opaque origin),
+    the App's messages relayed. At 100% it behaves as before. The browser Studio (`--studio`) is
+    unchanged.
+- **The MCP App View fills a host's side panel.** A host that shows the View in a panel without
+  full screen or dimensions got the inline Studio's fixed 640 px, with the rest of the panel
+  empty. The View's height now follows the host's `containerDimensions`: a fixed `height` exactly;
+  a `maxHeight` up to it, or the frame when taller (a huge one, such as 5000, is no limit); in
+  full screen without one, the frame; inline without one, 640 px or the frame when taller. The
+  size it reports is never smaller than the frame, and through the page zoom shell it is rounded
+  to the nearest px, so a frame that follows it never creeps.
+- **The Studio fits a narrow panel.** In a host's side panel (about 380 px), the switchers ran
+  under the history pill, the zoom pill was pushed out and the tool dock was cut at both sides.
+  Now nothing overlaps or leaves the frame, in the browser Studio and in the MCP App View, also
+  at a page zoom of 125%.
+  - `@canvas4agents/studio`: below 600 px wide, Preview, Settings, Export and the agent's status
+    go into a "⋯" menu next to undo and redo (⇧⌘E opens it). Below 480 px the top is one pill on
+    one row: the switchers and "⋯", which also holds undo and redo, the zoom (its % and zoom in,
+    out, to fit and to 100%) and the view (canvas or page), each as one row of small buttons,
+    then Preview, Settings and **Export…**, a submenu with a way back; the keys work as before. The inspector
+    and the comments cover the canvas instead of squeezing it, and the switchers' names shorten
+    to fit. The breakpoints are pure functions (`chrome-layout.ts`).
+  - `canvas4agents/react`: the tool dock folds its insert tools into one **Insert** menu when it
+    does not fit the canvas, and scrolls sideways if it still does not; `ArtboardCanvas` takes
+    `topInset` (the room over the canvas for a host's bars, default 56) and `viewBar: 'none'`
+    (no zoom pill, for a host with the zoom in a menu of its own). A popover that fits
+    neither below nor above its trigger stays in the frame and scrolls.
+  - The camera fits the frame it ends up in. A host's frame often settles after the first paint
+    (a chat card that becomes a side panel); a camera that a program had placed meanwhile (kept
+    still while the agent adds artboards, an artboard shown, the agent's cursor followed) stayed
+    fitted to the old size, so a page started halfway down the panel and ran off its right edge.
+    Until the person moves the camera (wheel, pinch, drag, zoom keys or menu), it is refitted on
+    every resize, with what the program did kept; then it stays theirs, only kept in view
+    (`camera-fit.ts`, pure). `editor.camera.pin`, `panBy` and `focusArtboard` now follow the
+    canvas size; `set`, `zoomAt` and `animateTo` stop it, as before.
+  - The tool dock folds below its full width plus 24 px a side (was 8), measured from its items
+    (the comment tool's menu button included) and again when one changes size: a frame a few px
+    wider than what the host shows no longer cuts its last button.
+  - Down to about 200 px (a chat's side panel next to a wide conversation): the dock puts the
+    hand and the pen into its Insert menu too and drops its separators (`dockLevel`: `full`,
+    `compact`, `tiny`). Menus are never wider than the frame, and the status line goes above the
+    dock.
+  - Menus and popovers fit a short frame: they open on the side of their trigger with room (or
+    the one with more), measured by their whole height, are capped there and scroll (a thin
+    scrollbar). Before, a menu taller than the frame below its trigger ran off the bottom without
+    scrolling. The wheel over one scrolls it and stops at its ends; it never pans or zooms the
+    canvas, and a pinch over one zooms neither the page nor the canvas. The View is never taller
+    than a short panel (it was at least 420 px, which hid the dock).
+- **canvas_capture reaches the Studio in the chat when it is slow to poll.** The App draws the
+  capture when it asks for the agent's activity (every second); a host that holds the App's calls
+  while the model's own call runs left it unseen for a few seconds, and the capture failed with
+  "the Studio is not connected … with its live session on". Now a Studio in the chat seen in the
+  last 10 minutes gets 10 s to take it, whatever the host's display mode (only the card in the
+  conversation does not draw); a browser Studio on the live hub captures instead only when no
+  Studio in the chat was seen lately. When nothing can capture, the answer says it is a limit of
+  the MCP App and to call `canvas_open` (`CAPTURE_NOT_OPEN`, `captureThroughChat`).
+- **canvas_capture through the Studio in a chat draws the artboard in a frame of its own.** It
+  used to switch the Studio to the file and send the bridge's `thumbnail` to the artboard on the
+  canvas, which failed with "The artboard did not load in time" when that artboard slept as a
+  still (any narrow panel: the canvas is zoomed out below 45%, where artboards are stills) and
+  with "could not open the file" for another file. Now the View reads the page (the canvas's HTML
+  when it shows that file, else the backend's) and draws it in a throwaway hidden frame with the
+  canvas's sandbox, CSP and bridge, as an export does: the canvas does not switch or move.
+  - `canvas4agents/react`: `captureArtboardPage(page, { rect, width })`. Its errors name the step:
+    loading the page (its frame never reported ready) or drawing it.
+  - `canvas4agents/export`: `withArtboardFrame(options, use)` (the export's hidden frame, for any
+    bridge command) and `ArtboardFrameError` (`step`: `load` or `render`).
+- **canvas_capture waits for the page's images and fonts.** A capture was measured and drawn as
+  soon as the page reported ready: images still loading had no height yet, and a tall landing page
+  came out up to a third shorter (its image rows missing). The bridge's `thumbnail` takes
+  `settle: true`, which first waits for the images and web fonts (at most 8 s, as an export);
+  captures use it, the canvas's stills do not. Its answer also gives `fullHeight`, the page's whole
+  height: a page too tall for one image (over about 10,000 px at 1024 px wide) is cropped at the
+  bottom, and the tool's text now says so (`pageHeight`, `shownHeight` on `LiveCapture`).
 
 ## 0.3.0-alpha.18
 

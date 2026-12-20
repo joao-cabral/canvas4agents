@@ -7,6 +7,7 @@ import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   CaptureQueue,
+  captureThroughChat,
   createStudioBackend,
   STUDIO_MCP_APP_HTML,
   startStudioServer,
@@ -195,11 +196,15 @@ async function main() {
       // canvas_capture through the Studio in the chat (it draws the artboard and sends it back).
       const captures = new CaptureQueue()
       const key = opened.key
+      // The Studio in the chat whenever it is shown, whatever the host's display mode; a browser
+      // Studio on the live hub only when no Studio in the chat was seen lately.
       appCapture = (file, id, options) =>
-        // With a live hub, a browser Studio may capture instead when the chat's is closed.
-        live && !captures.watching(key)
-          ? Promise.resolve(undefined)
-          : captures.request(key, { file: file.slug, id, ...options })
+        captureThroughChat(
+          captures,
+          key,
+          { file: file.slug, id, ...options },
+          Boolean(live?.connected),
+        )
       app = {
         backend: createStudioBackend({
           workspace,

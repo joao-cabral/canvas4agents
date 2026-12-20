@@ -252,9 +252,11 @@ export type ArtboardCommand =
   | { type: 'snapshot'; nodeId: string }
   /**
    * Low-resolution image of the whole artboard: `width` px wide and at most `maxHeight` px tall.
-   * Lets the host replace an idle iframe by an image. Answers `thumbnail`.
+   * Lets the host replace an idle iframe by an image. Answers `thumbnail`. `settle` first waits
+   * (a few seconds at most) for the page's images and web fonts, as an export does: a capture
+   * measures and draws the page as it ends up, not half loaded.
    */
-  | { type: 'thumbnail'; width?: number; maxHeight?: number }
+  | { type: 'thumbnail'; width?: number; maxHeight?: number; settle?: boolean }
   /**
    * Copy of the page for an export (`inlineSnapshot` in `canvas4agents/export` makes it an SVG):
    * its body as XHTML, its style sheets, its size; with `path`, the box of that element, and with
@@ -367,7 +369,8 @@ export type ArtboardSnapshot = {
 
 /**
  * Image of the artboard (`thumbnail` command): the image, its size in px and the part of the page
- * it covers (`pageWidth` × `pageHeight`, from the top; the rest was left out).
+ * it covers (`pageWidth` × `pageHeight`, from the top; the rest was left out). `fullHeight` is the
+ * page's whole height, when the bridge reports it: more than `pageHeight` means a cropped image.
  */
 export type ArtboardThumbnail = {
   blob: Blob
@@ -375,6 +378,7 @@ export type ArtboardThumbnail = {
   height: number
   pageWidth: number
   pageHeight: number
+  fullHeight?: number
 }
 
 export type ArtboardResult = {
@@ -886,7 +890,15 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
       pageWidth &&
       pageHeight
     ) {
-      result.thumbnail = { blob, width, height, pageWidth, pageHeight }
+      const fullHeight = inRange(item?.fullHeight, COORDINATE_LIMIT)
+      result.thumbnail = {
+        blob,
+        width,
+        height,
+        pageWidth,
+        pageHeight,
+        ...(fullHeight && fullHeight >= pageHeight ? { fullHeight } : {}),
+      }
     }
   }
   if ('exportSnapshot' in raw) {

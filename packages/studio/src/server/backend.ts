@@ -30,6 +30,7 @@ import {
   STUDIO_EXPORT_LIMIT,
   STUDIO_MESSAGE_LIMIT,
   type StudioArtboard,
+  type StudioCapture,
   type StudioComponent,
   type StudioExport,
   type StudioFile,
@@ -179,7 +180,7 @@ export type StudioOps = {
     args: {
       project: string
       requestId: number
-      capture?: { data: string; mimeType: string; width: number; height: number }
+      capture?: StudioCapture
       error?: string
     }
     result: undefined
@@ -267,6 +268,16 @@ export async function assertExportFolder(directory: string): Promise<void> {
   }
 }
 
+/** The image the Studio sent, with only the fields a capture has (sizes as finite numbers). */
+function cleanCapture(capture: StudioCapture): StudioCapture {
+  const { data, mimeType, width, height, pageHeight, shownHeight } = capture
+  const cropped =
+    Number.isFinite(pageHeight) && Number.isFinite(shownHeight)
+      ? { pageHeight: pageHeight as number, shownHeight: shownHeight as number }
+      : {}
+  return { data, mimeType, width, height, ...cropped }
+}
+
 /** The Studio's backend over a `Workspace`: what its HTTP routes and app tools call. */
 export function createStudioBackend(options: StudioBackendOptions): StudioBackend {
   const { workspace } = options
@@ -290,6 +301,21 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
   }
   const listed = async (file: CanvasFile, id: string | undefined) =>
     (await file.state()).find((artboard) => artboard.id === id)
+  /** The comments' version and, when some are open, how many (one read of the file). */
+  const commentsOf = async (file: CanvasFile) => {
+    const { version, open } = await file.commentsSummary()
+    return { commentsVersion: version, ...(open ? { openComments: open } : {}) }
+  }
+  /** The agent's status on a project and the artboard it is writing, when the server tracks it. */
+  const agentOn = (project: string) => {
+    if (!options.activity) return {}
+    const busy = options.activity.status(project).busy
+    const writing = options.drafts
+      ?.of(project)
+      .flatMap((draft) => draft.artboards.filter((artboard) => !artboard.done))
+      .at(-1)?.name
+    return { agent: { busy: busy || Boolean(writing), ...(writing ? { writing } : {}) } }
+  }
 
   const ops: { [K in StudioOp]: (args: StudioOpArgs<K>) => Promise<StudioOpResult<K>> } = {
     async state({ project: shown = null, slug: requested = null, only = false }) {
@@ -318,7 +344,8 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             file: fileView(file),
             files,
             artboards: await file.state(),
-            commentsVersion: await file.commentsVersion(),
+            ...(await commentsOf(file)),
+            ...agentOn(project.key),
             ...(Object.keys(findings).length ? { findings } : {}),
           }
         }),
@@ -568,7 +595,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         project.key,
         args.requestId,
         valid
-          ? { ok: true, capture }
+          ? { ok: true, capture: cleanCapture(capture) }
           : {
               ok: false,
               error:

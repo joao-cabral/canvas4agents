@@ -43,19 +43,47 @@ const NestedPopovers = createContext<((content: HTMLElement) => () => void) | nu
 type Side = 'top' | 'bottom'
 type Align = 'start' | 'center' | 'end'
 
-function place(anchor: DOMRect, content: DOMRect, side: Side, align: Align): CSSProperties {
-  const below = anchor.bottom + GAP
-  const above = anchor.top - GAP - content.height
-  const fitsBelow = below + content.height <= window.innerHeight - MARGIN
-  const fitsAbove = above >= MARGIN
-  const top =
-    side === 'top'
-      ? fitsAbove || !fitsBelow
-        ? above
-        : below
-      : fitsBelow || !fitsAbove
-        ? below
-        : above
+/** Below this much room on either side, a popover uses the whole frame's height instead. */
+const MIN_ROOM = 160
+
+/**
+ * Where a popover goes: on `side` of its trigger when it fits there, else on the side with more
+ * room, never past the frame. `content.height` is its natural height (all of it, not capped):
+ * taller than the room it gets, it is capped there and scrolls.
+ */
+function place(
+  anchor: DOMRect,
+  content: { width: number; height: number },
+  side: Side,
+  align: Align,
+): CSSProperties {
+  const roomBelow = window.innerHeight - MARGIN - (anchor.bottom + GAP)
+  const roomAbove = anchor.top - GAP - MARGIN
+  const fitsBelow = content.height <= roomBelow
+  const fitsAbove = content.height <= roomAbove
+  const preferred = side === 'top' ? 'above' : 'below'
+  const chosen = (preferred === 'above' ? fitsAbove : fitsBelow)
+    ? preferred
+    : (preferred === 'above' ? fitsBelow : fitsAbove)
+      ? preferred === 'above'
+        ? 'below'
+        : 'above'
+      : roomBelow >= roomAbove
+        ? 'below'
+        : 'above'
+  const whole = Math.max(0, window.innerHeight - 2 * MARGIN)
+  const room = chosen === 'below' ? roomBelow : roomAbove
+  let maxHeight = Math.max(0, room)
+  let top: number
+  if (room < MIN_ROOM && content.height > room) {
+    // A short frame: the whole height, over the trigger if it must.
+    maxHeight = whole
+    const height = Math.min(content.height, whole)
+    top = Math.min(Math.max(MARGIN, anchor.bottom + GAP), window.innerHeight - MARGIN - height)
+  } else {
+    const height = Math.min(content.height, maxHeight)
+    top = chosen === 'below' ? anchor.bottom + GAP : anchor.top - GAP - height
+  }
   let left =
     align === 'start'
       ? anchor.left
@@ -63,8 +91,17 @@ function place(anchor: DOMRect, content: DOMRect, side: Side, align: Align): CSS
         ? anchor.right - content.width
         : anchor.left + anchor.width / 2 - content.width / 2
   left = Math.min(Math.max(MARGIN, left), window.innerWidth - MARGIN - content.width)
-  return { position: 'fixed', top: Math.max(MARGIN, top), left }
+  return {
+    position: 'fixed',
+    top: Math.max(MARGIN, top),
+    left: Math.max(MARGIN, left),
+    maxHeight,
+    overflowY: 'auto',
+  }
 }
+
+/** Where a popover goes (exported for tests). */
+export const placePopover = place
 
 export type PopoverProps = {
   open: boolean
@@ -123,14 +160,30 @@ export function Popover({
 
   useLayoutEffect(() => {
     if (!open) return
+    const element = content.current
+    let last = ''
     const measure = () => {
       const trigger = anchor.current?.getBoundingClientRect()
-      const box = content.current?.getBoundingClientRect()
-      if (trigger && box) setStyle(place(trigger, box, side, align))
+      const box = element?.getBoundingClientRect()
+      if (!trigger || !box || !element) return
+      // Its whole height, not the capped one: the content may have grown (a submenu).
+      const height = element.scrollHeight + element.offsetHeight - element.clientHeight
+      const next = place(trigger, { width: box.width, height }, side, align)
+      const key = JSON.stringify(next)
+      if (key === last) return
+      last = key
+      setStyle(next)
     }
     measure()
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    // Content that changes (a submenu in place of the items) is placed again.
+    const observer =
+      element && typeof MutationObserver === 'function' ? new MutationObserver(measure) : undefined
+    if (element) observer?.observe(element, { childList: true, subtree: true })
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
   }, [open, anchor, side, align])
 
   useEffect(() => {
@@ -193,6 +246,8 @@ export function Popover({
       aria-label={label}
       className={['c4a-root c4a-popover', className].filter(Boolean).join(' ')}
       onKeyDown={onKeyDown}
+      // The wheel over a menu scrolls it: nothing behind it (the canvas) pans or zooms.
+      onWheel={(event) => event.stopPropagation()}
       ref={content}
       role={role}
       style={style}

@@ -24,8 +24,24 @@ export type ExportFrameOptions = {
 
 const MAX_HEIGHT = 20_000
 
-/** Loads the page in a hidden artboard iframe and asks its bridge for an export snapshot. */
-export async function captureExportSnapshot(options: ExportFrameOptions): Promise<ExportSnapshot> {
+/** Why a page in a throwaway frame failed, by step (so a caller can say where it stopped). */
+export class ArtboardFrameError extends Error {
+  readonly step: 'load' | 'render'
+  constructor(step: 'load' | 'render', message: string) {
+    super(message)
+    this.name = 'ArtboardFrameError'
+    this.step = step
+  }
+}
+
+/**
+ * Loads the page in a hidden artboard iframe (on screen, invisible), lets its height settle (web
+ * fonts, images) and runs `use` with its bridge; the frame goes away after.
+ */
+export async function withArtboardFrame<T>(
+  options: ExportFrameOptions,
+  use: (channel: ArtboardChannel) => Promise<T>,
+): Promise<T> {
   const viewportHeight = options.viewportHeight ?? 900
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
@@ -74,13 +90,33 @@ export async function captureExportSnapshot(options: ExportFrameOptions): Promis
     await Promise.race([
       loaded,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The page did not load in time.')), deadline)
+        timer = setTimeout(
+          () =>
+            reject(
+              new ArtboardFrameError(
+                'load',
+                `The page did not load in time: its frame did not report ready in ${Math.round(deadline / 1000)} s.`,
+              ),
+            ),
+          deadline,
+        )
       }),
     ])
     // Let the height settle (web fonts, images that change the layout) before copying.
     for (let waited = 0; waited < 3000 && Date.now() - lastSize < 300; waited += 100) {
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
+    return await use(channel)
+  } finally {
+    clearTimeout(timer)
+    channel.dispose()
+    frame.remove()
+  }
+}
+
+/** Loads the page in a hidden artboard iframe and asks its bridge for an export snapshot. */
+export async function captureExportSnapshot(options: ExportFrameOptions): Promise<ExportSnapshot> {
+  return withArtboardFrame(options, async (channel) => {
     const result = await channel.send({
       type: 'exportSnapshot',
       ...(options.path !== undefined ? { path: options.path } : {}),
@@ -96,9 +132,5 @@ export async function captureExportSnapshot(options: ExportFrameOptions): Promis
       )
     }
     return result.exportSnapshot
-  } finally {
-    clearTimeout(timer)
-    channel.dispose()
-    frame.remove()
-  }
+  })
 }

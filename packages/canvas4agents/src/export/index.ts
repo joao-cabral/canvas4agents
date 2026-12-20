@@ -29,7 +29,12 @@ export {
   numberedName,
   uniqueNames,
 } from './files.js'
-export { captureExportSnapshot, type ExportFrameOptions } from './frame.js'
+export {
+  ArtboardFrameError,
+  captureExportSnapshot,
+  type ExportFrameOptions,
+  withArtboardFrame,
+} from './frame.js'
 export { elementDocument } from './html.js'
 export {
   createPdf,

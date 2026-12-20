@@ -3,7 +3,7 @@
  * stills, selection with a bubble, an inspector, layers, comments and a preview mode. Import the
  * default theme once: `import 'canvas4agents/react/styles.css'`.
  */
-export { captureArtboard } from './agent/capture-artboard.js'
+export { captureArtboard, captureArtboardPage } from './agent/capture-artboard.js'
 export {
   type AgentSession,
   type AgentSessionOptions,

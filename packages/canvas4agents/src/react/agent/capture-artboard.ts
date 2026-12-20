@@ -1,4 +1,10 @@
 import { type LiveCapture, type LiveRect, toBase64 } from '../../agent/live.js'
+import {
+  ArtboardFrameError,
+  type ExportFrameOptions,
+  withArtboardFrame,
+} from '../../export/frame.js'
+import type { ArtboardThumbnail } from '../../protocol.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -36,9 +42,19 @@ export async function captureArtboard(
     type: 'thumbnail',
     width: width ?? 1024,
     maxHeight: 4096,
+    settle: true,
   })
-  const thumbnail = result.thumbnail
-  if (!thumbnail) throw new Error('The artboard sent no image.')
+  if (!result.thumbnail) throw new Error('The artboard sent no image.')
+  return toCapture(result.thumbnail, rect)
+}
+
+/**
+ * The bridge's image as a capture, cropped to `rect` (page px) when given. Exported for tests.
+ */
+export async function toCapture(
+  thumbnail: ArtboardThumbnail,
+  rect?: LiveRect,
+): Promise<LiveCapture> {
   let blob = thumbnail.blob
   let size = { width: thumbnail.width, height: thumbnail.height }
   if (rect) {
@@ -61,9 +77,49 @@ export async function captureArtboard(
     )
     size = { width: sw, height: sh }
   }
+  // Too tall for one image: the page's top only. Said in the result, so a caller knows.
+  const cropped =
+    !rect && thumbnail.fullHeight !== undefined && thumbnail.fullHeight > thumbnail.pageHeight + 1
   return {
     data: toBase64(new Uint8Array(await blob.arrayBuffer())),
     mimeType: blob.type || 'image/png',
     ...size,
+    ...(cropped ? { pageHeight: thumbnail.fullHeight, shownHeight: thumbnail.pageHeight } : {}),
+  }
+}
+
+/**
+ * An image of an artboard's page drawn in a throwaway hidden frame (the canvas's sandbox, CSP and
+ * bridge): what `canvas_capture` returns, whatever the canvas shows (another file, an artboard
+ * asleep as a still or off screen). `page.width` is the page's width in px; `width` the image's
+ * (default 1024). The error says the step that failed: loading the page or drawing it.
+ */
+export async function captureArtboardPage(
+  page: Pick<ExportFrameOptions, 'html' | 'width' | 'viewportHeight' | 'bridge' | 'timeoutMs'>,
+  { rect, width }: { rect?: LiveRect; width?: number } = {},
+): Promise<LiveCapture> {
+  try {
+    return await withArtboardFrame(page, async (channel) => {
+      const result = await channel.send({
+        type: 'thumbnail',
+        width: width ?? 1024,
+        maxHeight: 4096,
+        settle: true,
+      })
+      if (!result.ok || !result.thumbnail) {
+        throw new ArtboardFrameError(
+          'render',
+          `The page loaded but could not be drawn (${result.error ?? 'no image'}): web fonts or images it uses may be blocked in this host.`,
+        )
+      }
+      return toCapture(result.thumbnail, rect)
+    })
+  } catch (error) {
+    if (error instanceof ArtboardFrameError && error.step === 'load') {
+      throw new Error(
+        `Capture failed while loading the artboard's page: ${error.message} Its HTML may not run in this host's sandbox.`,
+      )
+    }
+    throw error
   }
 }

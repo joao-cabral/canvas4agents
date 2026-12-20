@@ -52,6 +52,46 @@ export {
   type MemoryStudioOptions,
   memoryStudioApi,
 } from './ui/memory-api.js'
-export { type MountStudioOptions, mountStudio } from './ui/mount.js'
+export { type MountedStudio, type MountStudioOptions, mountStudio } from './ui/mount.js'
+export {
+  onPageZoomChange,
+  onPageZoomStep,
+  PAGE_ZOOM_CHANGE_EVENT,
+  PAGE_ZOOM_STEP_EVENT,
+  pageZoomNow,
+  startPageZoomInput,
+  zoomCanvasBy,
+} from './ui/page-zoom-input.js'
+export {
+  changeOf,
+  guessBase,
+  isZoomLevel,
+  PAGE_ZOOM_LEVELS,
+  type PageZoomBase,
+  type PageZoomHints,
+  type PageZoomSample,
+  type PageZoomStep,
+  snapZoom,
+  stepOf,
+  wheelDeltaFor,
+  zoomOf,
+} from './ui/page-zoom-levels.js'
+export {
+  createPageZoomRelay,
+  type PageZoomRelay,
+  type PageZoomRelayOptions,
+  scaleHostContext,
+  scaleViewSize,
+} from './ui/page-zoom-relay.js'
+export {
+  isPageZoomFrame,
+  PAGE_ZOOM_FRAME_NAME,
+  type PageZoomShell,
+  type PageZoomShellOptions,
+  type PageZoomState,
+  type PageZoomStorage,
+  pageZoomSrcdoc,
+  startPageZoomShell,
+} from './ui/page-zoom-shell.js'
 export { StudioApp, type StudioAppProps, type StudioView } from './ui/studio-app.js'
 export { type StudioArtboards, useStudioArtboards } from './ui/use-studio-artboards.js'

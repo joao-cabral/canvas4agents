@@ -148,3 +148,5 @@ export const TextCenterIcon = icon(<path d="M4 6h16M7 12h10M5 18h14" />)
 export const TextRightIcon = icon(<path d="M4 6h16M10 12h10M6 18h14" />)
 export const TextJustifyIcon = icon(<path d="M4 6h16M4 12h16M4 18h16" />)
 export const UploadIcon = icon(<path d="M12 16V4M7 9l5-5 5 5M4 20h16" />)
+/** Two corners pulled apart: open in a larger view. */
+export const ExpandIcon = icon(<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />)

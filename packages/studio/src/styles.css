@@ -156,6 +156,101 @@
   color: var(--c4a-danger);
 }
 
+/* A narrow Studio (chrome-layout.ts). The switchers' pill gets a max width up to the pills on
+   its right: the names shorten, the buttons keep their size. */
+.c4a-studio-pill-left > * {
+  flex-shrink: 0;
+}
+.c4a-studio-pill-left > .c4a-studio-switcher-trigger,
+.c4a-studio-pill-left .c4a-studio-switcher-trigger {
+  flex-shrink: 1;
+  min-width: 0;
+}
+/* One pill (a chat's side panel): the switchers and "⋯" alone on top. The status line goes
+   above the dock and the agent's pill, which take the whole width. */
+.c4a-studio-main[data-one-pill] .c4a-studio-status {
+  bottom: 108px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+}
+/* The inspector and the comments cover the canvas instead of squeezing it to nothing. */
+.c4a-studio-main[data-one-pill] .c4a-side-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: min(300px, 100%);
+  box-shadow: var(--c4a-shadow);
+}
+.c4a-studio-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 34px;
+  margin: 0;
+  padding: 2px 6px 2px 8px;
+  border: 0;
+}
+.c4a-studio-menu-row-label {
+  min-width: 36px;
+  flex-shrink: 0;
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+}
+.c4a-studio-menu-row-buttons {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.c4a-studio-menu-row-value {
+  color: var(--c4a-fg);
+  font-variant-numeric: tabular-nums;
+}
+.c4a-studio-menu-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--c4a-radius-sm);
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.c4a-studio-menu-chip:hover,
+.c4a-studio-menu-chip:focus-visible {
+  background: var(--c4a-hover);
+  outline: none;
+}
+.c4a-studio-menu-chip[aria-checked="true"] {
+  background: var(--c4a-accent);
+  color: var(--c4a-accent-fg);
+}
+.c4a-studio-menu-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+.c4a-studio-more-menu {
+  min-width: min(220px, 100vw - 26px);
+}
+.c4a-studio-more-agent {
+  margin: 4px 0 0;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--c4a-border);
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+}
+
 /* Switchers: projects, files and artboards. */
 .c4a-studio-switcher-trigger {
   gap: 4px;
@@ -179,7 +274,7 @@
   font-weight: 600;
 }
 .c4a-studio-switcher-menu {
-  min-width: 240px;
+  min-width: min(240px, 100vw - 26px);
   max-width: 360px;
 }
 .c4a-studio-switcher-row {

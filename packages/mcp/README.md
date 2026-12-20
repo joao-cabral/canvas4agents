@@ -74,8 +74,10 @@ With `--project` or `--studio`, the server also offers the Studio as an
   It is marked app-only, so hosts that honor that keep it from the model.
 - `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
 
-**The View is the Studio.** In the chat it is a card with the file and a few of its artboards,
-and an **Open the Studio** button. In full screen (Claude Desktop's side panel, a host's full
+**The View is the Studio.** In the chat it is a card that is a piece of the canvas: every artboard
+of the file at one scale, in a row that scrolls sideways and starts at the one edited last, with
+the file (a menu of the others), **Open**, and what the agent did last (or is doing) as floating
+pills. A click on an artboard opens the Studio on it. In full screen (Claude Desktop's side panel, a host's full
 view) it is the whole Studio: pages, the inspector, comments, "Keep this", Export. Edits are saved
 in the project through `canvas_studio`, with the same version check as the browser Studio, so an
 edit never overwrites a change the agent made in the meantime.
@@ -93,6 +95,13 @@ The person can talk to the agent from there:
 
 Each of these is used only when the host offers it. Without `ui/message`, a note waits in the
 context for the next message; without either, the Studio hides its chat actions.
+
+**Zoom keys and pinch zoom the canvas.** A host that zooms the whole View on Cmd/Ctrl + = / −,
+Cmd/Ctrl + wheel or a pinch (an app that embeds it in its own browser engine) would make the whole
+Studio bigger or smaller. The View undoes that page zoom: the Studio stays at 100% and the canvas
+zooms by the same step instead, around the pointer (see the page zoom shell in
+`@canvas4agents/studio`). It needs nothing from the host and changes nothing while the page is
+at 100%.
 
 The agent's activity (what it is creating or editing) shows on the canvas: the View reads it
 every second. With it come the agent's **captures**: `canvas_capture` works while the Studio is

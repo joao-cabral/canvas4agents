@@ -252,6 +252,13 @@ export type ExportInput = {
 }
 
 /** Validates canvas_export's input beyond its schema (and the folder: inside the project). */
+/** canvas_capture's text: the image's size, and when the page was too tall, what it leaves out. */
+export function captureText(ref: string, image: LiveCapture): string {
+  const size = `${ref}: ${image.width}x${image.height} px`
+  if (image.pageHeight === undefined || image.shownHeight === undefined) return size
+  return `${size}. Cropped: the page is ${Math.round(image.pageHeight)} px tall and the image shows its top ${Math.round(image.shownHeight)} px; the rest (such as a footer) is not in it.`
+}
+
 export function parseExportInput(input: unknown): ExportInput {
   const raw = (input ?? {}) as Record<string, unknown>
   const format = raw.format
@@ -801,9 +808,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           const options = { ...(rect ? { rect } : {}), ...(width ? { width } : {}) }
           if (deps.capture && !(await liveStore(file))) {
             const image = await deps.capture(file, id, options)
-            if (image) {
-              return { text: `${qualified(file, id)}: ${image.width}x${image.height} px`, image }
-            }
+            if (image) return { text: captureText(qualified(file, id), image), image }
           }
           const editors = await liveOn(file)
           if (!editors.capabilities.capture) {
@@ -815,10 +820,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
               : qualifyId(file.slug, id)
             : qualifyId(liveRef(file), id)
           const image = await editors.capture(ref, options)
-          return {
-            text: `${qualified(file, id)}: ${image.width}x${image.height} px`,
-            image,
-          }
+          return { text: captureText(qualified(file, id), image), image }
         },
       )
     },

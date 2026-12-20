@@ -48,7 +48,7 @@ export const FolderIcon = icon(
 export const PencilIcon = icon(<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />)
 export const ChevronLeftIcon = icon(<path d="M15 6l-6 6 6 6" />)
 export const ChevronRightIcon = icon(<path d="M9 6l6 6-6 6" />)
-const GridIcon = icon(
+export const GridIcon = icon(
   <>
     <rect height="7" rx="1.5" width="7" x="3.5" y="3.5" />
     <rect height="7" rx="1.5" width="7" x="13.5" y="3.5" />
@@ -56,7 +56,7 @@ const GridIcon = icon(
     <rect height="7" rx="1.5" width="7" x="13.5" y="13.5" />
   </>,
 )
-const SquareIcon = icon(<rect height="16" rx="2" width="16" x="4" y="4" />)
+export const SquareIcon = icon(<rect height="16" rx="2" width="16" x="4" y="4" />)
 
 export type ViewMode = 'canvas' | 'page'
 

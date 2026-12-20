@@ -12,21 +12,31 @@ import {
   type CanvasLocale,
   CommentIcon,
   CommentsPanel,
-  captureArtboard,
+  captureArtboardPage,
   createCanvasCopy,
   exportEditorArtboards,
+  FitIcon,
   Inspector,
   KeepProposalButton,
   LayersPanel,
+  MenuItem,
+  MenuSeparator,
+  MinusIcon,
+  PlayIcon,
+  PlusIcon,
   PrototypeView,
+  RedoIcon,
   SidePanel,
+  SlidersIcon,
   TrashIcon,
+  UndoIcon,
   UploadIcon,
   useAgentSession,
   useCanvasEditor,
   useKeepProposal,
   useLocalComments,
   usePopover,
+  viewHeight,
 } from 'canvas4agents/react'
 import {
   InsertButton,
@@ -56,15 +66,20 @@ import type {
   StudioProject,
   StudioState,
 } from '../api.js'
+import { capturePage } from './capture-page.js'
 import {
   ActionsPill,
   CanvasPill,
   EmptyPill,
+  MenuChip,
+  MenuRow,
+  MoreMenu,
   PageHeader,
   type Status,
   StatusLine,
   type Switchers,
 } from './chrome.js'
+import { chromeLayout, switcherRoom } from './chrome-layout.js'
 import { assistantSettled, mergeComments } from './comments-sync.js'
 import {
   DESIGN_COMMANDS,
@@ -90,6 +105,9 @@ import {
   placeItem,
   zoomKey,
 } from './host-notes.js'
+import { onPageZoomStep, zoomCanvasBy } from './page-zoom-input.js'
+import type { PageZoomStep } from './page-zoom-levels.js'
+import { GridIcon, SquareIcon } from './switcher.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
 
@@ -101,6 +119,11 @@ export type StudioAppProps = {
   project?: string
   /** The file shown first (its slug). Default: the URL's `file`, else the project's own. */
   file?: string
+  /**
+   * An artboard of that file to open on: once it is on the canvas, it is selected and the camera
+   * fits its width at the top (an inline card's click on it).
+   */
+  artboard?: string
   /**
    * Stays on one project: `project`, else the URL's `canvas` when it opens, else the first the
    * state lists. No project switcher, a host's `canvas` message for another project and later
@@ -139,6 +162,12 @@ export type StudioAppProps = {
   canvasHost?: Omit<CanvasHost, 'assistant'>
   /** The file and artboard shown, and the agent session's status, as they change. */
   onViewChange?: (view: StudioView) => void
+  /**
+   * Inside a page zoom shell (`startPageZoomShell`), each page zoom step the shell undid zooms
+   * the canvas by the same ratio, or back to 100%. Return `false` to skip one (the host zoomed
+   * the canvas for the same key already).
+   */
+  onPageZoomStep?: (step: PageZoomStep) => unknown
 }
 
 /** What the Studio shows, for the page around it (an export button, a connect button). */
@@ -163,8 +192,6 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
-/** How long a capture for the chat waits for the Studio to show its file and artboard. */
-const CAPTURE_WAIT_MS = 10_000
 const EMPTY_HINT =
   'No artboards yet. Ask the agent for a page or a component, or for a few variations of one.'
 const USER = 'You'
@@ -388,6 +415,8 @@ function StudioCanvas({
   stills = true,
   canvasHost,
   onViewChange,
+  onPageZoomStep: claimPageZoomStep,
+  artboard: openOn,
 }: CanvasProps & { initialComments: CanvasComment[] }) {
   const file = project.file
   const copy = useMemo(
@@ -555,7 +584,25 @@ function StudioCanvas({
     insertables,
     keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
     ...(chat ? { onAskAssistant: askAssistant } : {}),
-  })
+  }) // The artboard to open on: selected and focused once the canvas has laid it out (a few frames).
+  const openedOn = useRef(false)
+  const hasOpenOn = Boolean(openOn && files.artboards.some((entry) => entry.id === openOn))
+  useEffect(() => {
+    if (!openOn || !hasOpenOn || openedOn.current) return
+    let frame = 0
+    let tries = 0
+    const attempt = () => {
+      if (editor.camera.artboardRect(openOn)) {
+        openedOn.current = true
+        editor.selectArtboard(openOn)
+        editor.camera.focusArtboard(openOn)
+        return
+      }
+      if (++tries < 120) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
+  }, [openOn, hasOpenOn, editor])
 
   const url = liveUrl ?? (hubPort ? `ws://127.0.0.1:${hubPort}` : undefined)
   const agent = useAgentSession({
@@ -628,33 +675,27 @@ function StudioCanvas({
     }
   }, [commentsVersion, api, file.key])
 
-  // The agent's captures when the server cannot reach this page (the Studio in a chat): the page
-  // goes to the file, waits for the artboard and draws it as the live session would.
-  const captureRefs = useRef({ editor, file: file.slug, onSwitchFile })
-  captureRefs.current = { editor, file: file.slug, onSwitchFile }
+  // The agent's captures when the server cannot reach this page (the Studio in a chat): drawn in
+  // a hidden frame of their own, whatever the canvas shows (another file, an artboard asleep as a
+  // still or off screen); the canvas does not move.
+  const captureRefs = useRef({ editor, file: file.slug })
+  captureRefs.current = { editor, file: file.slug }
   useEffect(
     () =>
       api.onCaptureRequest?.(project.key, async (request) => {
-        const refs = captureRefs.current
-        if (refs.file !== request.file) refs.onSwitchFile(request.file)
-        const until = Date.now() + CAPTURE_WAIT_MS
-        const ready = () =>
-          captureRefs.current.file === request.file &&
-          captureRefs.current.editor.artboards.some((artboard) => artboard.id === request.id)
-        while (!ready()) {
-          if (Date.now() > until) {
-            throw new Error(
-              captureRefs.current.file === request.file
-                ? `The Studio in the chat has no artboard "${request.id}".`
-                : `The Studio in the chat could not open the file "${request.file}".`,
-            )
-          }
-          await new Promise((resolve) => setTimeout(resolve, 250))
-        }
-        return captureArtboard(() => captureRefs.current.editor, request.id, {
-          ...(request.rect ? { rect: request.rect } : {}),
-          ...(request.width ? { width: request.width } : {}),
-        })
+        const { editor: current, file: shownFile } = captureRefs.current
+        const page = await capturePage(api, project.key, current, shownFile, request)
+        return captureArtboardPage(
+          {
+            ...page,
+            viewportHeight: viewHeight(current.viewport),
+            ...(current.bridge ? { bridge: current.bridge } : {}),
+          },
+          {
+            ...(request.rect ? { rect: request.rect } : {}),
+            ...(request.width ? { width: request.width } : {}),
+          },
+        )
       }),
     [api, project.key],
   )
@@ -669,8 +710,21 @@ function StudioCanvas({
   }, [waitingOnAgent])
 
   // The host's zoom and view commands (keys its window keeps for itself).
-  const live = useRef({ editor, view })
-  live.current = { editor, view }
+  const live = useRef({ editor, view, claimPageZoomStep })
+  live.current = { editor, view, claimPageZoomStep }
+  // A page zoom the shell undid zooms the canvas instead (page-zoom-shell.ts).
+  useEffect(
+    () =>
+      onPageZoomStep((step) => {
+        if (live.current.claimPageZoomStep?.(step) === false) return
+        if (step.kind === 'ratio') zoomCanvasBy(step.ratio)
+        else {
+          const key = zoomKey('reset')
+          if (key) live.current.editor.handleKey(key)
+        }
+      }),
+    [],
+  )
   useEffect(
     () =>
       host?.onMessage?.((incoming) => {
@@ -1208,7 +1262,131 @@ function StudioCanvas({
   }
 
   const main = useRef<HTMLElement>(null)
+  // The chrome fits the Studio's width (a chat's side panel is narrow): chrome-layout.ts.
+  const [mainWidth, setMainWidth] = useState(0)
+  useEffect(() => {
+    const element = main.current
+    if (!element || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setMainWidth(Math.round(entry.contentRect.width))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const layout = chromeLayout(mainWidth)
+  const [rightPillsLeft, setRightPillsLeft] = useState<number>()
+  const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
+  // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
+  const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
+  useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
+  const canStep = (direction: 'undo' | 'redo') =>
+    Boolean(active && editor.documents.read(active)?.[direction].length)
+  const zoomBy = (action: 'in' | 'out' | 'fit' | 'reset') => {
+    const key = zoomKey(action)
+    if (key) editor.handleKey(key)
+  }
+  // The "⋯" menu of a narrow Studio: compact rows, then Preview, Settings and Export… (a
+  // submenu), so it stays short in a short panel.
+  const moreItems = (
+    <>
+      {layout.more.includes('history') && editor.editable ? (
+        <MenuRow label="History" shortcut="⌘Z">
+          <MenuChip
+            disabled={!canStep('undo')}
+            label="Undo (⌘Z)"
+            onSelect={() => {
+              if (active) editor.stepFromBar(active, 'undo')
+            }}
+          >
+            <UndoIcon size={15} />
+          </MenuChip>
+          <MenuChip
+            disabled={!canStep('redo')}
+            label="Redo (⇧⌘Z)"
+            onSelect={() => {
+              if (active) editor.stepFromBar(active, 'redo')
+            }}
+          >
+            <RedoIcon size={15} />
+          </MenuChip>
+        </MenuRow>
+      ) : null}
+      {layout.more.includes('zoom') ? (
+        <MenuRow
+          label="Zoom"
+          title={<span className="c4a-studio-menu-row-value">{Math.round(zoom * 100)}%</span>}
+        >
+          <MenuChip label={`${copy.zoomOut} (⌘−)`} onSelect={() => zoomBy('out')}>
+            <MinusIcon size={14} />
+          </MenuChip>
+          <MenuChip label={`${copy.zoomIn} (⌘+)`} onSelect={() => zoomBy('in')}>
+            <PlusIcon size={14} />
+          </MenuChip>
+          <MenuChip label={`${copy.zoomFit} (⇧1)`} onSelect={() => zoomBy('fit')}>
+            <FitIcon size={14} />
+          </MenuChip>
+          <MenuChip label="Zoom to 100% (⇧0)" onSelect={() => zoomBy('reset')}>
+            1:1
+          </MenuChip>
+        </MenuRow>
+      ) : null}
+      {layout.more.includes('view') ? (
+        <MenuRow label="View" shortcut="⇧2">
+          <MenuChip
+            label="Canvas: every artboard"
+            onSelect={() => view.setMode('canvas')}
+            pressed={view.mode === 'canvas'}
+          >
+            <GridIcon size={15} />
+          </MenuChip>
+          <MenuChip
+            label="Page: one at a time"
+            onSelect={() => view.setMode('page')}
+            pressed={view.mode === 'page'}
+          >
+            <SquareIcon size={15} />
+          </MenuChip>
+        </MenuRow>
+      ) : null}
+      {layout.more.some((item) => item === 'history' || item === 'zoom' || item === 'view') ? (
+        <MenuSeparator />
+      ) : null}
+      <MenuItem
+        disabled={!active}
+        icon={<PlayIcon />}
+        onSelect={() => {
+          exportMenu.setOpen(false)
+          if (active) setPreview(active)
+        }}
+      >
+        {copy.play}
+      </MenuItem>
+      <MenuItem
+        checked={panel === 'settings'}
+        disabled={!active}
+        icon={<SlidersIcon />}
+        onSelect={() => {
+          exportMenu.setOpen(false)
+          setPanel((current) => (current === 'settings' ? null : 'settings'))
+        }}
+      >
+        {copy.settings}
+      </MenuItem>
+    </>
+  )
+  const moreExport = (
+    <ExportMenuItems
+      busy={exporting}
+      onExport={(request) => {
+        exportMenu.setOpen(false)
+        runExport(request)
+      }}
+      recent={recentExports()}
+      scopes={exportScopes()}
+    />
+  )
+
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
   const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
   const page = view.mode === 'page' ? view.page : undefined
@@ -1232,7 +1410,12 @@ function StudioCanvas({
   return (
     <CanvasHostProvider {...canvasHost} assistant={assistant}>
       <div className="c4a-root c4a-studio">
-        <main className="c4a-studio-main" data-view={view.mode} ref={main}>
+        <main
+          className="c4a-studio-main"
+          data-one-pill={layout.onePill ? '' : undefined}
+          data-view={view.mode}
+          ref={main}
+        >
           {empty ? <p className="c4a-studio-hint">{EMPTY_HINT}</p> : null}
           <ArtboardCanvas
             background="dots"
@@ -1244,11 +1427,15 @@ function StudioCanvas({
               setPanel('settings')
               setPropertiesRequest((count) => count + 1)
             }}
-            onOpenSettings={(id) => {
-              editor.selectArtboard(id)
-              setPanel((current) => (current === 'settings' ? null : 'settings'))
-            }}
-            onPlay={setPreview}
+            {...(layout.more.length
+              ? {}
+              : {
+                  onOpenSettings: (id: string) => {
+                    editor.selectArtboard(id)
+                    setPanel((current) => (current === 'settings' ? null : 'settings'))
+                  },
+                  onPlay: setPreview,
+                })}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }
@@ -1264,6 +1451,7 @@ function StudioCanvas({
               ) : null
             }
             toolbarHistory="none"
+            viewBar={layout.onePill ? 'none' : 'show'}
             {...(page ? { page } : {})}
             renderBubbleActions={bubbleActions}
             renderBubbleMenuItems={bubbleMenuItems}
@@ -1309,11 +1497,33 @@ function StudioCanvas({
               viewport={editor.viewport}
             />
           ) : files.artboards.length ? (
-            <CanvasPill mode={view.mode} onModeChange={view.setMode} switchers={switchers} />
+            <CanvasPill
+              maxWidth={room}
+              viewToggle={!layout.more.includes('view')}
+              more={
+                layout.onePill ? (
+                  <MoreMenu
+                    exportItems={moreExport}
+                    folder={project.directory}
+                    items={moreItems}
+                    menu={exportMenu}
+                    status={agent.status}
+                  />
+                ) : undefined
+              }
+              mode={view.mode}
+              onModeChange={view.setMode}
+              switchers={switchers}
+            />
           ) : empty ? (
-            <EmptyPill folder={project.directory} status={agent.status} switchers={switchers} />
+            <EmptyPill
+              folder={project.directory}
+              maxWidth={room}
+              status={agent.status}
+              switchers={switchers}
+            />
           ) : null}
-          {files.artboards.length ? (
+          {files.artboards.length && !layout.onePill ? (
             <ActionsPill
               exportMenu={
                 <ExportMenu
@@ -1338,6 +1548,12 @@ function StudioCanvas({
                   : null
               }
               main={main}
+              more={
+                layout.more.length && !layout.onePill
+                  ? { menu: exportMenu, items: moreItems, exportItems: moreExport }
+                  : undefined
+              }
+              onLeftChange={setRightPillsLeft}
               sidePanel={panel}
               status={agent.status}
             />

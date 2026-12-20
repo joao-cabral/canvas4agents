@@ -329,6 +329,39 @@ describe('Studio backend', () => {
     expect(await readdir(outside)).toEqual(['secret.png'])
   })
 
+  // The inline card reads only the state: what changed last and by whom, the open comments and
+  // whether the agent works must be in it (and small: no text of the comments).
+  it('gives each artboard its last change, the open comments and the agent', async () => {
+    const before = (await backend.state({ project })).projects[0]
+    expect(before?.agent).toBeUndefined()
+    expect(before?.openComments).toBeUndefined()
+    const home = before?.artboards.find((artboard) => artboard.id === 'home')
+    // Made through the workspace as an agent does.
+    expect(home).toMatchObject({ editedBy: 'agent', updatedAt: expect.any(Number) })
+    const baseVersion = home?.version ?? ''
+    await backend.saveArtboard({ file, id: 'home', html: '<h1>Mine</h1>', baseVersion })
+    const after = (await backend.state({ project })).projects[0]
+    expect(after?.artboards.find((artboard) => artboard.id === 'home')?.editedBy).toBe('human')
+
+    const comment = (id: string, resolved = false) => ({
+      id,
+      artboardId: 'home',
+      path: '0',
+      body: 'Bigger?',
+      createdAt: new Date().toISOString(),
+      ...(resolved ? { resolvedAt: new Date().toISOString() } : {}),
+    })
+    await backend.saveComments({ file, comments: [comment('a'), comment('b'), comment('c', true)] })
+    const activity = new ActivityHub()
+    backend = make({ activity, drafts: new DraftTracker((draft) => activity.draft(draft)) })
+    const idle = (await backend.state({ project })).projects[0]
+    expect(idle?.openComments).toBe(2)
+    expect(idle?.agent).toEqual({ busy: false })
+    activity.touch(project, 'session')
+    activity.execution('session', true)
+    expect((await backend.state({ project })).projects[0]?.agent).toEqual({ busy: true })
+  })
+
   it('gives the activity and stops the agent', async () => {
     await refused(backend.activity({ project }), 'not_found')
     await refused(backend.stop({ project }), 'not_found')
@@ -371,6 +404,16 @@ describe('Studio backend', () => {
       capture: { ...image, mimeType: 'text/html' },
     })
     await expect(refusedCapture).rejects.toThrow('The Studio sent no image.')
+
+    // A cropped image keeps its page's height (the agent is told); other fields are dropped.
+    const cropped = captures.request(project, { file: 'main', id: 'home' })
+    const [third] = (await backend.activity({ project })).captures ?? []
+    await backend.captured({
+      project,
+      requestId: third?.requestId ?? 0,
+      capture: { ...image, pageHeight: 14_000, shownHeight: 10_230, extra: 'x' } as typeof image,
+    })
+    await expect(cropped).resolves.toEqual({ ...image, pageHeight: 14_000, shownHeight: 10_230 })
   })
 
   it('passes a message to the host', async () => {

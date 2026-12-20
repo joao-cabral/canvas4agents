@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,6 +46,15 @@ import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bub
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasComment, CanvasViewport } from '../types.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
+import {
+  type CameraHold,
+  FIT,
+  type FitOptions,
+  panHold,
+  pinHold,
+  resolveCamera,
+} from './camera-fit.js'
+import { type DockWidths, dockLevel } from './dock.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -87,15 +97,37 @@ function clampZoom(zoom: number) {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
 }
 
-/** Camera that shows `width` world px from `left`, at the top, never above 100%. */
-function cameraFor(box: BoxSize, left: number, width: number): CanvasCamera {
-  if (!box.width || !width) return { x: PADDING, y: TOP_INSET + HEADER_SPACE, zoom: 1 }
-  const zoom = clampZoom(Math.min(1, (box.width - PADDING * 2) / width))
-  return {
-    zoom,
-    x: Math.max(PADDING, (box.width - width * zoom) / 2) - left * zoom,
-    y: TOP_INSET + HEADER_SPACE,
-  }
+/** The width a flex row would take with nothing capped: its items, gaps, padding and border. */
+function naturalWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element)
+  const items = [...element.children] as HTMLElement[]
+  const px = (value: string) => Number.parseFloat(value) || 0
+  const content = items.reduce((sum, item) => {
+    const itemStyle = getComputedStyle(item)
+    return (
+      sum +
+      item.getBoundingClientRect().width +
+      px(itemStyle.marginLeft) +
+      px(itemStyle.marginRight)
+    )
+  }, 0)
+  const gaps = px(style.columnGap) * Math.max(0, items.length - 1)
+  const box =
+    px(style.paddingLeft) +
+    px(style.paddingRight) +
+    px(style.borderLeftWidth) +
+    px(style.borderRightWidth)
+  return Math.ceil(content + gaps + box)
+}
+
+/** Fits an artboard's width at the top, refitted as the canvas changes size. */
+function spanHold(item: { left: number; width: number }): CameraHold {
+  return { kind: 'span', span: { left: item.left, width: item.width }, offset: { x: 0, y: 0 } }
+}
+
+/** How the camera fits the canvas (`camera-fit.ts`), below `top` px of bars. */
+function fitOptions(top: number): FitOptions {
+  return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
 }
 
 export type ArtboardCanvasProps = {
@@ -129,6 +161,16 @@ export type ArtboardCanvasProps = {
    * (the host draws its own with `editor.stepFromBar`; the keys keep working).
    */
   toolbarHistory?: 'toolbar' | 'none'
+  /**
+   * Room at the top of the canvas for the bars over it, in px: the artboards start below it and
+   * an element brought into view stays under it. Default 56 (one row of bars).
+   */
+  topInset?: number
+  /**
+   * `none` leaves out the zoom pill at the top right (a host that puts the zoom in a menu of its
+   * own, with `editor.camera`); the zoom keys keep working. Default `show`.
+   */
+  viewBar?: 'show' | 'none'
   /**
    * The pointer entered or left a resize handle (the handle's hover fill changes): for hosts that
    * must ask their window to redraw.
@@ -177,6 +219,8 @@ export function ArtboardCanvas({
   onToggleCommentsPanel,
   toolbarExtras,
   toolbarHistory = 'toolbar',
+  topInset = TOP_INSET,
+  viewBar = 'show',
   renderBubbleActions,
   renderBubbleMenuItems,
   commentSettled,
@@ -211,7 +255,8 @@ export function ArtboardCanvas({
   } = editor
   const [box, setBox] = useState<BoxSize>({ width: 0, height: 0 })
   // `null` = follows the box (zoom to fit); a manual camera starts at the first gesture.
-  const [manualCamera, setManualCamera] = useState<CanvasCamera | null>(null)
+  // The camera: fitted until the person moves it (`camera-fit.ts`).
+  const [hold, setHold] = useState<CameraHold>(FIT)
   const [panning, setPanning] = useState(false)
 
   useEffect(() => {
@@ -266,8 +311,12 @@ export function ArtboardCanvas({
   }, [layout, canvasId, viewport])
 
   const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
-  const fitCamera = useMemo(() => cameraFor(box, 0, worldWidth), [box, worldWidth])
-  const camera = manualCamera ?? fitCamera
+  const worldHeight = layout.reduce((tallest, item) => Math.max(tallest, item.height), 0)
+  const camera = useMemo(
+    () =>
+      resolveCamera(hold, box, { width: worldWidth, height: worldHeight }, fitOptions(topInset)),
+    [hold, box, worldWidth, worldHeight, topInset],
+  )
   const cameraRef = useRef(camera)
   cameraRef.current = camera
 
@@ -276,12 +325,12 @@ export function ArtboardCanvas({
   const [cameraPage, setCameraPage] = useState(pageId)
   if (cameraPage !== pageId) {
     setCameraPage(pageId)
-    setManualCamera(null)
+    setHold(FIT)
   }
 
   const updateCamera = useCallback(
     (change: (current: CanvasCamera) => CanvasCamera) =>
-      setManualCamera((current) => change(current ?? cameraRef.current)),
+      setHold(() => ({ kind: 'user', camera: change(cameraRef.current) })),
     [],
   )
   const zoomAt = useCallback(
@@ -290,7 +339,7 @@ export function ArtboardCanvas({
         const zoom = clampZoom(current.zoom * factor)
         // Without a pointer (menu, keys): the middle of the canvas, at the artboards' top line, so
         // their headers stay in view.
-        const point = at ?? { x: box.width / 2, y: TOP_INSET + HEADER_SPACE }
+        const point = at ?? { x: box.width / 2, y: topInset + HEADER_SPACE }
         const ratio = zoom / current.zoom
         return {
           zoom,
@@ -298,32 +347,38 @@ export function ArtboardCanvas({
           y: point.y - (point.y - current.y) * ratio,
         }
       }),
-    [updateCamera, box.width],
+    [updateCamera, box.width, topInset],
   )
   const focusArtboard = useCallback(
     (artboardId: string) => {
       const item = layout.find((entry) => entry.artboard.id === artboardId)
-      if (item) setManualCamera(cameraFor(box, item.left, item.width))
+      if (item) setHold(spanHold(item))
       editor.selectArtboard(artboardId)
     },
-    [layout, box, editor.selectArtboard],
+    [layout, editor.selectArtboard],
   )
 
   const boxRef = useRef(box)
   boxRef.current = box
   const layoutRef = useRef(layout)
   layoutRef.current = layout
+  const worldWidthRef = useRef(worldWidth)
+  worldWidthRef.current = worldWidth
   useEffect(
     () =>
       attachCamera(editor.camera, {
         get: () => cameraRef.current,
-        set: (next) => setManualCamera({ ...next, zoom: clampZoom(next.zoom) }),
+        set: (next) => setHold({ kind: 'user', camera: { ...next, zoom: clampZoom(next.zoom) } }),
+        panBy: (dx, dy) =>
+          setHold((current) =>
+            panHold(current, dx, dy, cameraRef.current.zoom, worldWidthRef.current),
+          ),
         zoomAt,
-        fit: () => setManualCamera(null),
-        pin: () => setManualCamera((current) => current ?? cameraRef.current),
+        fit: () => setHold(FIT),
+        pin: () => setHold((current) => pinHold(current, worldWidthRef.current)),
         focusArtboard: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
-          if (item) setManualCamera(cameraFor(boxRef.current, item.left, item.width))
+          if (item) setHold(spanHold(item))
         },
         artboardRect: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
@@ -402,15 +457,15 @@ export function ArtboardCanvas({
         },
         {
           left: REVEAL_SIDE,
-          top: TOP_INSET,
+          top: topInset,
           right: box.width - REVEAL_SIDE,
           bottom: box.height - REVEAL_BOTTOM,
         },
       )
       if (!pan) return
-      setManualCamera({ zoom, x: x - pan.x, y: y - pan.y })
+      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, worldWidthRef.current))
     },
-    [layout, box],
+    [layout, box, topInset],
   )
 
   // Zoom keys and the bridge's wheel go through the editor.
@@ -428,7 +483,7 @@ export function ArtboardCanvas({
         return true
       }
       if (input.shift && input.code === 'Digit1') {
-        setManualCamera(null)
+        setHold(FIT)
         return true
       }
       if (input.shift && input.code === 'Digit0') {
@@ -484,7 +539,7 @@ export function ArtboardCanvas({
 
   const switchViewport = (next: CanvasViewport) => {
     editor.setViewport(next)
-    setManualCamera(null)
+    setHold(FIT)
   }
 
   // Virtualization (`residency.ts`): the artboard in use and the ones on screen are live; the
@@ -645,6 +700,46 @@ export function ArtboardCanvas({
   const zoomMenu = usePopover()
   const editable = editor.editable
   const toolbarInsertables = editor.insertables.filter((insertable) => insertable.toolbar !== false)
+  // A canvas narrower than the dock (a chat's side panel): the insert tools fold into one menu.
+  const dock = useRef<HTMLDivElement>(null)
+  const insertMenu = usePopover()
+  const [dockWidths, setDockWidths] = useState<DockWidths>({})
+  const level = dockLevel(box.width, dockWidths)
+  const compactDock = level !== 'full'
+  const tinyDock = level === 'tiny'
+  // Its natural width at this level, from its items (the dock itself is capped at the canvas's
+  // width), again whenever one of them changes size (the comment tool's menu button).
+  useLayoutEffect(() => {
+    const element = dock.current
+    if (level === 'tiny' || !element) return
+    const measure = () => {
+      const width = naturalWidth(element)
+      if (width) {
+        setDockWidths((current) =>
+          current[level] === width ? current : { ...current, [level]: width },
+        )
+      }
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(measure)
+    for (const child of element.children) observer.observe(child)
+    return () => observer.disconnect()
+  })
+  const activeInsertable =
+    insertMode && toolbarInsertables.find((insertable) => insertable.kind === editor.insertKind)
+  // The tiny dock's menu also holds the hand and the pen.
+  const menuInsertables = editable ? toolbarInsertables : []
+  const toolMenu = tinyDock || (compactDock && menuInsertables.length > 0)
+  const toolMenuIcon = activeInsertable ? (
+    (activeInsertable.icon ?? <PlusIcon />)
+  ) : tinyDock && panMode ? (
+    <HandIcon />
+  ) : tinyDock && drawMode ? (
+    <PenIcon />
+  ) : (
+    <PlusIcon />
+  )
 
   const dots = background === 'dots' ? dotTile(camera) : undefined
   const viewportStyle: CSSProperties = {
@@ -867,7 +962,12 @@ export function ArtboardCanvas({
             />
           ) : null}
 
-          <div className="c4a-toolbar c4a-view-bar" role="toolbar" aria-label={t.viewBar}>
+          <div
+            className="c4a-toolbar c4a-view-bar"
+            hidden={viewBar === 'none'}
+            role="toolbar"
+            aria-label={t.viewBar}
+          >
             {onPlay ? (
               <button
                 aria-label={t.play}
@@ -923,7 +1023,7 @@ export function ArtboardCanvas({
               <MenuItem
                 icon={<FitIcon />}
                 onSelect={() => {
-                  setManualCamera(null)
+                  setHold(FIT)
                   zoomMenu.setOpen(false)
                 }}
                 shortcut="⇧1"
@@ -961,7 +1061,14 @@ export function ArtboardCanvas({
             </Popover>
           </div>
 
-          <div className="c4a-toolbar c4a-tool-bar" role="toolbar" aria-label={t.tools}>
+          <div
+            className="c4a-toolbar c4a-tool-bar"
+            data-compact={compactDock ? '' : undefined}
+            data-tiny={tinyDock ? '' : undefined}
+            ref={dock}
+            role="toolbar"
+            aria-label={t.tools}
+          >
             <button
               aria-label={t.selectTool}
               aria-pressed={editor.tool === 'select' && !editor.spaceHeld}
@@ -972,17 +1079,19 @@ export function ArtboardCanvas({
             >
               <PointerIcon />
             </button>
-            <button
-              aria-label={t.handTool}
-              aria-pressed={panMode}
-              className="c4a-tool"
-              onClick={() => editor.setTool('hand')}
-              title={t.handTool}
-              type="button"
-            >
-              <HandIcon />
-            </button>
-            {editor.drawAvailable ? (
+            {tinyDock ? null : (
+              <button
+                aria-label={t.handTool}
+                aria-pressed={panMode}
+                className="c4a-tool"
+                onClick={() => editor.setTool('hand')}
+                title={t.handTool}
+                type="button"
+              >
+                <HandIcon />
+              </button>
+            )}
+            {editor.drawAvailable && !tinyDock ? (
               <button
                 aria-label={t.drawTool}
                 aria-pressed={drawMode}
@@ -997,7 +1106,79 @@ export function ArtboardCanvas({
             {drawMode ? (
               <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
             ) : null}
-            {editable && toolbarInsertables.length ? (
+            {toolMenu ? (
+              <>
+                <span className="c4a-toolbar-separator" />
+                <button
+                  aria-expanded={insertMenu.open}
+                  aria-haspopup="menu"
+                  aria-label={t.insert}
+                  aria-pressed={Boolean(activeInsertable) || (tinyDock && (panMode || drawMode))}
+                  className="c4a-tool"
+                  data-c4a-tools-more=""
+                  disabled={!tinyDock && !activeArtboardId}
+                  onClick={() => insertMenu.setOpen(!insertMenu.open)}
+                  ref={insertMenu.anchor}
+                  title={t.insert}
+                  type="button"
+                >
+                  {toolMenuIcon}
+                  <ChevronDownIcon size={12} />
+                </button>
+                <Popover
+                  align="center"
+                  anchor={insertMenu.anchor}
+                  label={t.insert}
+                  onOpenChange={insertMenu.setOpen}
+                  open={insertMenu.open}
+                  role="menu"
+                  side="top"
+                >
+                  {tinyDock ? (
+                    <>
+                      <MenuItem
+                        checked={panMode}
+                        icon={<HandIcon />}
+                        onSelect={() => {
+                          editor.setTool('hand')
+                          insertMenu.setOpen(false)
+                        }}
+                      >
+                        {t.handTool}
+                      </MenuItem>
+                      {editor.drawAvailable ? (
+                        <MenuItem
+                          checked={drawMode}
+                          icon={<PenIcon />}
+                          onSelect={() => {
+                            editor.setTool(editor.tool === 'draw' ? 'select' : 'draw')
+                            insertMenu.setOpen(false)
+                          }}
+                        >
+                          {t.drawTool}
+                        </MenuItem>
+                      ) : null}
+                      {menuInsertables.length ? <MenuSeparator /> : null}
+                    </>
+                  ) : null}
+                  {menuInsertables.map((insertable) => (
+                    <MenuItem
+                      checked={insertMode && editor.insertKind === insertable.kind}
+                      disabled={!activeArtboardId}
+                      icon={insertable.icon}
+                      key={insertable.kind}
+                      onSelect={() => {
+                        editor.toggleInsert(insertable.kind)
+                        insertMenu.setOpen(false)
+                      }}
+                    >
+                      {insertableLabel(insertable, t)}
+                    </MenuItem>
+                  ))}
+                </Popover>
+              </>
+            ) : null}
+            {editable && toolbarInsertables.length && !compactDock ? (
               <>
                 <span className="c4a-toolbar-separator" />
                 {toolbarInsertables.map((insertable) => {

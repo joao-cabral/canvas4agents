@@ -309,10 +309,29 @@
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
+  /* Narrower than the dock even with its insert tools folded: it scrolls, never clips. */
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.c4a-tool-bar > * {
+  flex-shrink: 0;
+}
+/* A canvas about 200 px wide (dock.ts): no separators, narrower buttons. */
+.c4a-tool-bar[data-tiny] .c4a-toolbar-separator {
+  display: none;
+}
+.c4a-tool-bar[data-tiny] .c4a-tool {
+  min-width: 30px;
+  padding: 0 4px;
 }
 .c4a-view-bar {
   top: 12px;
   right: 12px;
+}
+.c4a-view-bar[hidden] {
+  display: none;
 }
 .c4a-tool {
   display: inline-flex;
@@ -638,9 +657,13 @@
 
 .c4a-popover {
   z-index: 1000;
-  min-width: 180px;
+  /* Never wider than a narrow frame (a chat's side panel): 8 px a side, with its padding. */
+  min-width: min(180px, 100vw - 26px);
+  max-width: calc(100vw - 26px);
   max-height: min(70vh, 480px);
   overflow: auto;
+  /* The wheel scrolls the menu and stops at its ends: it never reaches the page or the canvas. */
+  overscroll-behavior: contain;
   padding: 4px;
   background: var(--c4a-surface);
   color: var(--c4a-fg);

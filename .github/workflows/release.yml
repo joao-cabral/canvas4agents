@@ -16,6 +16,15 @@ jobs:
     environment: npm
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag is on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "$GITHUB_REF_NAME is not on main: release only merged code" >&2
+            exit 1
+          }
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -37,5 +46,11 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME#v}"
           dist_tag=latest
-          case "$tag" in *-*) dist_tag="${tag#*-}"; dist_tag="${dist_tag%%.*}" ;; esac
+          # Before 1.0 every release is the one to install, alphas included: they go to `latest`
+          # (trusted publishing can publish but not move another dist-tag afterwards).
+          case "$tag" in
+            0.*) ;;
+            *-*) dist_tag="${tag#*-}"; dist_tag="${dist_tag%%.*}" ;;
+          esac
+          echo "Publishing $tag with the dist-tag $dist_tag"
           npm publish -w canvas4agents -w @canvas4agents/workspace -w @canvas4agents/studio -w @canvas4agents/mcp --tag "$dist_tag"

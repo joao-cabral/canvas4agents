@@ -504,9 +504,6 @@
   background: var(--c4a-accent);
   border-radius: 999px;
 }
-.c4a-arrange-drop[data-kind="box"] {
-  background: var(--c4a-accent-soft);
-}
 .c4a-artboard-page {
   position: relative;
   overflow: hidden;

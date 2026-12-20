@@ -1,7 +1,15 @@
-// Where an artboard dragged by its name lands on the grid of rows and columns (`grid.ts`), as the
-// moves `canvas_arrange` takes, and the indicator that shows it: a bar between two artboards of a
-// row, a bar under or over an artboard (the row below or above, same column), or a box in an
-// empty cell. Pure: the canvas gives the layout and the pointer in world px.
+// Where an artboard dragged by its name lands on the grid (`grid.ts`: aligned columns, each a
+// stack of artboards in row order), as the moves `canvas_arrange` takes, and the bar that shows
+// it. In a column, the pointer is over an artboard or in the gap above or under one:
+// - the gap under an artboard (or its bottom edge) is `below` it: the row under its row, in its
+//   column (a new row there when that place is taken), with a bar right under it;
+// - the gap over an artboard (or its top edge) is above it: `below` the artboard over it in the
+//   row before, or into the row before at that column when that place is empty (an empty cell
+//   takes no room in a stack: it is reached from the artboards around it), or a new first row;
+// - the middle of an artboard is `before` or `after` it in its row (by its half), with a bar
+//   beside it along its height; left or right of the grid, before the first or after the last
+//   artboard of the row whose artboard there is nearest the pointer.
+// Pure: the canvas gives the layout and the pointer in world px.
 import {
   ArrangeError,
   type ArrangeMove,
@@ -12,10 +20,8 @@ import {
 } from '../../agent/arrange.js'
 import type { GridItem, GridPlace } from './grid.js'
 
-/** A bar (`axis: 'y'` is vertical) or a box, in world px. */
-export type DropIndicator =
-  | { kind: 'line'; axis: 'x' | 'y'; x: number; y: number; length: number }
-  | { kind: 'box'; x: number; y: number; width: number; height: number }
+/** A bar in world px (`axis: 'y'` is vertical). */
+export type DropIndicator = { kind: 'line'; axis: 'x' | 'y'; x: number; y: number; length: number }
 
 export type DropTarget = {
   /** What to send (`canvas_arrange`'s moves), in order. */
@@ -55,7 +61,7 @@ type Cell = {
   height: number
 }
 
-type Row = { top: number; bottom: number; cells: Cell[]; name?: string }
+type Row = { cells: Cell[]; name?: string }
 
 /**
  * Where `dragged` would go with the pointer at `point`, or `undefined` when there is nowhere new
@@ -63,38 +69,33 @@ type Row = { top: number; bottom: number; cells: Cell[]; name?: string }
  */
 export function dropTarget(input: DropInput): DropTarget | undefined {
   const { items, places, dragged, point, gap, rowGap, zoom } = input
-  const sizes = new Map(items.map((item) => [item.id, item]))
   const rows: Row[] = layoutRows(items).map((row: LayoutRow<GridItem>, index) => {
     const cells = row.cells.map(({ item, column }) => {
       const place = places.get(item.id) ?? { left: 0, top: 0 }
       return { id: item.id, row: index, column, ...place, width: item.width, height: item.height }
     })
-    const top = Math.min(...cells.map((cell) => cell.top))
-    const bottom = Math.max(...cells.map((cell) => cell.top + cell.height))
-    return { top, bottom, cells, ...(row.name === undefined ? {} : { name: row.name }) }
+    return { cells, ...(row.name === undefined ? {} : { name: row.name }) }
   })
   if (!rows.length) return undefined
-  const columns = new Map<number, { left: number; width: number }>()
+  const columns = new Map<number, { left: number; width: number; stack: Cell[] }>()
   for (const cell of rows.flatMap((row) => row.cells)) {
     const known = columns.get(cell.column)
     columns.set(cell.column, {
       left: known ? Math.min(known.left, cell.left) : cell.left,
       width: Math.max(known?.width ?? 0, cell.width),
+      stack: [...(known?.stack ?? []), cell],
     })
   }
   const ordered = [...columns.entries()].sort((a, b) => a[0] - b[0])
-  const first = ordered[0] as [number, { left: number; width: number }]
-  const last = ordered.at(-1) as [number, { left: number; width: number }]
+  const first = ordered[0] as [number, { left: number }]
   const column = ordered.find(
     ([, box]) => point.x >= box.left - gap / 2 && point.x < box.left + box.width + gap / 2,
   )?.[0]
   const side: 'left' | 'right' | undefined =
     column !== undefined ? undefined : point.x < first[1].left ? 'left' : 'right'
-  const own = sizes.get(dragged)
-  const ghost = { width: own?.width ?? 0, height: own?.height ?? 0 }
   const edge = (height: number) => Math.min(height / 4, EDGE / zoom)
-  const at = (row: Row | undefined, wanted: number | undefined) =>
-    wanted === undefined ? undefined : row?.cells.find((cell) => cell.column === wanted)
+  const at = (row: Row | undefined, wanted: number) =>
+    row?.cells.find((cell) => cell.column === wanted)
   const newRowName = () => {
     const taken = new Set(rows.map((row) => row.name?.toLowerCase()))
     let number = rows.length + 1
@@ -103,6 +104,8 @@ export function dropTarget(input: DropInput): DropTarget | undefined {
   }
   const move = (place: Omit<Extract<ArrangeMove, { op: 'move' }>, 'op' | 'artboards'>) =>
     ({ op: 'move', artboards: [dragged], ...place }) as ArrangeMove
+  /** How far the pointer is from a cell, up or down (0 inside its height). */
+  const distance = (cell: Cell) => Math.max(0, cell.top - point.y, point.y - cell.top - cell.height)
 
   const before = (cell: Cell): DropTarget => ({
     moves: [move({ before: cell.id })],
@@ -155,64 +158,31 @@ export function dropTarget(input: DropInput): DropTarget | undefined {
       indicator,
     }
   }
-  const into = (index: number, wanted: number): DropTarget => {
-    const row = rows[index] as Row
-    const box = columns.get(wanted) as { left: number; width: number }
-    return {
-      moves: [move({ row: index + 1, column: wanted })],
-      indicator: {
-        kind: 'box',
-        x: box.left,
-        y: row.top,
-        width: box.width,
-        height: Math.min(row.bottom - row.top, ghost.height || row.bottom - row.top),
-      },
-    }
-  }
-  const newRow = (wanted: number): DropTarget => {
-    const left = columns.get(wanted)?.left ?? 0
-    return {
-      moves: [move({ row: newRowName(), column: wanted })],
-      indicator: {
-        kind: 'box',
-        x: left,
-        y: (rows.at(-1) as Row).bottom + rowGap,
-        width: ghost.width,
-        height: ghost.height,
-      },
-    }
-  }
 
   const pick = (): DropTarget | undefined => {
-    const band = rows.findIndex((row) => point.y >= row.top && point.y <= row.bottom)
-    if (band >= 0) {
-      const row = rows[band] as Row
-      if (side === 'left') return before(row.cells[0] as Cell)
-      if (side === 'right') return after(row.cells.at(-1) as Cell)
-      const cell = at(row, column)
-      if (!cell) return into(band, column as number)
+    if (side) {
+      // The row whose first (or last) artboard is nearest the pointer, up or down.
+      const ends = rows.map((row) => (side === 'left' ? row.cells[0] : row.cells.at(-1)) as Cell)
+      const near = ends.reduce((best, cell) => (distance(cell) < distance(best) ? cell : best))
+      return side === 'left' ? before(near) : after(near)
+    }
+    const stack = (columns.get(column as number) as { stack: Cell[] }).stack
+    const cell = stack.find((entry) => distance(entry) === 0)
+    if (cell) {
       if (cell.id === dragged) return undefined
       if (point.y > cell.top + cell.height - edge(cell.height)) return below(cell)
       if (point.y < cell.top + edge(cell.height)) return above(cell)
       return point.x < cell.left + cell.width / 2 ? before(cell) : after(cell)
     }
-    // Between two rows (or over the first, under the last): under the artboard above, or over the
-    // one below, whichever is nearer.
-    const next = rows.findIndex((row) => point.y < row.top)
-    const upper = next < 0 ? rows.length - 1 : next - 1
-    const lower = next < 0 ? undefined : next
-    const wanted = column ?? (side === 'left' ? first[0] : last[0])
-    const up = at(rows[upper], wanted)
-    const down = lower === undefined ? undefined : at(rows[lower], wanted)
+    // In the column's gaps (over its first artboard, under its last, or between two): under the
+    // artboard above, or over the one below, whichever is nearer (the bar over one sits above
+    // its header, so "under" takes more of the gap).
+    const up = [...stack].reverse().find((entry) => entry.top + entry.height < point.y)
+    const down = stack.find((entry) => entry.top > point.y)
     const nearUp = !down || (up && point.y - up.top - up.height < (down.top - point.y) / 2)
     if (up && nearUp) return up.id === dragged ? undefined : below(up)
     if (down) return down.id === dragged ? undefined : above(down)
-    if (lower === undefined) return newRow(wanted)
-    const upRow = rows[upper]
-    const downRow = rows[lower] as Row
-    return upRow && point.y - upRow.bottom < downRow.top - point.y
-      ? into(upper, wanted)
-      : into(lower, wanted)
+    return undefined
   }
 
   const target = pick()

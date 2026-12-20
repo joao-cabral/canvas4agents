@@ -35,11 +35,11 @@ const after = (target: ReturnType<typeof dropTarget>, items: readonly GridItem[]
   )
 
 describe('dropTarget', () => {
-  test('the places it works on', () => {
+  test('the places it works on: A2 right under A, not under the tall Home', () => {
     const places = gridPlaces(ITEMS, GAP, ROW_GAP)
     expect(places.get('a')).toEqual({ left: 1344, top: 0 })
     expect(places.get('b')).toEqual({ left: 2908, top: 0 })
-    expect(places.get('a2')).toEqual({ left: 1344, top: 4680 })
+    expect(places.get('a2')).toEqual({ left: 1344, top: 980 })
   })
 
   test('the left half of an artboard inserts before it, with a vertical bar in the gap', () => {
@@ -49,32 +49,67 @@ describe('dropTarget', () => {
     expect(after(target)).toEqual([['home@1', 'b@2', 'a@3'], ['a2@2']])
   })
 
-  test('the right half inserts after it', () => {
+  test('the right half inserts after it, the bar along its height', () => {
     const target = drop('home', 4000, 250)
     expect(target?.moves).toEqual([{ op: 'move', artboards: ['home'], after: 'b' }])
     expect(target?.indicator).toMatchObject({ kind: 'line', axis: 'y', x: 2908 + 1500 + 32 })
     expect(after(target)).toEqual([['a@1', 'b@2', 'home@3'], ['a2@2']])
+    // Beside A2 (a lower row): the bar is at A2's height, not at a row band's.
+    expect(drop('home', 2500, 1200)?.indicator).toEqual({
+      kind: 'line',
+      axis: 'y',
+      x: 1344 + 1500 + 32,
+      y: 980,
+      length: 500,
+    })
   })
 
-  test('past the last column of a row: after its last artboard', () => {
-    expect(drop('home', 9000, 4900)?.moves).toEqual([
+  test('left or right of the grid: the row whose end is nearest the pointer', () => {
+    expect(drop('home', 9000, 1200)?.moves).toEqual([
       { op: 'move', artboards: ['home'], after: 'a2' },
     ])
+    expect(drop('home', 9000, 300)?.moves).toEqual([
+      { op: 'move', artboards: ['home'], after: 'b' },
+    ])
+    expect(drop('b', -400, 3000)?.moves).toEqual([{ op: 'move', artboards: ['b'], before: 'home' }])
   })
 
-  test('the free space under a short artboard of a tall row goes below it: a new row there', () => {
-    const target = drop('b', 2000, 2000)
+  test('the gap right under a short artboard next to a tall one goes below it', () => {
+    const target = drop('b', 2000, 600)
     expect(target?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
-    expect(target?.indicator).toMatchObject({ kind: 'line', axis: 'x', x: 1344, length: 1500 })
+    // The bar is right under A (14 screen px at 50%), not under Home.
+    expect(target?.indicator).toEqual({ kind: 'line', axis: 'x', x: 1344, y: 528, length: 1500 })
+    // A2 had that place: a new row right under A's, so B sits between A and A2.
     expect(after(target)).toEqual([['home@1', 'a@2'], ['b@2'], ['a2@2']])
   })
 
   test('the bottom edge of an artboard goes below it, the top edge above it', () => {
-    expect(drop('b', 2000, 5150)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a2' }])
+    expect(drop('b', 2000, 1450)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a2' }])
     // Over A2 is A: a new row between them.
-    const over = drop('b', 2000, 4700)
+    const over = drop('b', 2000, 1000)
     expect(over?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
-    expect(over?.indicator).toMatchObject({ kind: 'line', axis: 'x', y: 4680 - 88 })
+    expect(over?.indicator).toMatchObject({ kind: 'line', axis: 'x', y: 980 - 88 })
+  })
+
+  test('the gaps of a column: under the artboard above, or over the one below', () => {
+    expect(drop('b', 2000, 650)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
+    const over = drop('b', 2000, 900)
+    expect(over?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
+    expect(over?.indicator.y).toBe(980 - 88)
+    // Under the last of a column, however far: below it (a new row at the bottom).
+    const last = drop('b', 2000, 3000)
+    expect(last?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a2' }])
+    expect(after(last)).toEqual([['home@1', 'a@2'], ['a2@2'], ['b@2']])
+  })
+
+  test('an empty cell is reached from the artboard over it: below Home, into row 2', () => {
+    const target = drop('b', 600, 4900)
+    expect(target?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'home' }])
+    expect(target?.indicator).toEqual({ kind: 'line', axis: 'x', x: 0, y: 4228, length: 1280 })
+    expect(after(target)).toEqual([
+      ['home@1', 'a@2'],
+      ['b@1', 'a2@2'],
+    ])
   })
 
   test('above an artboard of the first row: a new row at the top', () => {
@@ -92,38 +127,11 @@ describe('dropTarget', () => {
       { id: 'x', row: 'Two', width: 1280, height: 900 },
       { id: 'y', row: 'Two', width: 1500, height: 500 },
     ]
+    // Y has nothing over it in its column: it starts with its row, under Home.
+    expect(gridPlaces(items, GAP, ROW_GAP).get('y')).toEqual({ left: 1344, top: 1380 })
     const target = drop('home', 2000, 900 + ROW_GAP + 10, { items })
     expect(target?.moves).toEqual([{ op: 'move', artboards: ['home'], row: 1, column: 2 }])
     expect(after(target, items)).toEqual([['home@2'], ['x@1', 'y@2']])
-  })
-
-  test('an empty cell of a row: a box, into that row and column', () => {
-    const target = drop('b', 600, 4900)
-    expect(target?.moves).toEqual([{ op: 'move', artboards: ['b'], row: 2, column: 1 }])
-    expect(target?.indicator).toEqual({ kind: 'box', x: 0, y: 4680, width: 1280, height: 500 })
-    expect(after(target)).toEqual([
-      ['home@1', 'a@2'],
-      ['b@1', 'a2@2'],
-    ])
-  })
-
-  test('the gap between rows: under the artboard above, or over the one below', () => {
-    expect(drop('b', 2000, 4250)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
-    expect(drop('b', 2000, 4600)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'a' }])
-    // Column 1 under Home: nothing below it in row 2, so under Home (row 2 has room there).
-    expect(drop('b', 600, 4300)?.moves).toEqual([{ op: 'move', artboards: ['b'], below: 'home' }])
-  })
-
-  test('under the last row where nothing is above: a new row at the bottom', () => {
-    const target = drop('b', 600, 6000)
-    expect(target?.moves).toEqual([{ op: 'move', artboards: ['b'], row: 'Row 3', column: 1 }])
-    expect(target?.indicator).toEqual({
-      kind: 'box',
-      x: 0,
-      y: 5180 + ROW_GAP,
-      width: 1500,
-      height: 500,
-    })
   })
 
   test('nowhere new: over itself, or a place that keeps the layout', () => {
@@ -131,16 +139,18 @@ describe('dropTarget', () => {
     // B is already right after A.
     expect(drop('b', 2500, 250)).toBeUndefined()
     // A2 is already below A.
-    expect(drop('a2', 2000, 2000)).toBeUndefined()
+    expect(drop('a2', 2000, 700)).toBeUndefined()
+    // Under itself, the last of its column.
+    expect(drop('a2', 2000, 2500)).toBeUndefined()
   })
 
   test('the edges follow the zoom (screen px), up to a quarter of the artboard', () => {
     // 40 screen px at 100% is 40 world px: 60 px under the top of A2 is its middle.
-    expect(drop('b', 1500, 4740, { zoom: 1 })?.moves).toEqual([
+    expect(drop('b', 1500, 1040, { zoom: 1 })?.moves).toEqual([
       { op: 'move', artboards: ['b'], before: 'a2' },
     ])
     // At 5% the edge is a quarter of A2 (125 px).
-    expect(drop('b', 1500, 4740, { zoom: 0.05 })?.moves).toEqual([
+    expect(drop('b', 1500, 1040, { zoom: 0.05 })?.moves).toEqual([
       { op: 'move', artboards: ['b'], below: 'a' },
     ])
   })
@@ -150,8 +160,9 @@ describe('dropTarget', () => {
       { id: 'a', width: 100, height: 100 },
       { id: 'b', row: 'Row 3', column: 2, width: 100, height: 100 },
     ]
-    expect(drop('a', 50, 2000, { items })?.moves).toEqual([
-      { op: 'move', artboards: ['a'], row: 'Row 4', column: 1 },
+    expect(drop('b', 50, -50, { items })?.moves).toEqual([
+      { op: 'move', artboards: ['b'], row: 'Row 4', column: 1 },
+      { op: 'moveRow', row: 'Row 4', to: 1 },
     ])
   })
 })

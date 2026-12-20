@@ -26,19 +26,26 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     `layoutVersion()`, and `create(…, { place })`, which refuses a bad place before writing; a
     copy made `after` an artboard joins its row. `toolProject` sets `canArrange`.
   - `canvas4agents/react` and the Studio: `CanvasArtboard.row` and `column`; `ArtboardCanvas`
-    stacks the rows and lines up the columns (each as wide as its widest artboard), and the
-    Studio passes them from the file, so a change shows with the next state like any other. A
-    fit takes the grid's whole width and, with several rows, the top of each row (the first
-    screen of the last one: `FitWorld.fitHeight`, `CameraSpan.height`); showing an artboard of a
-    lower row puts that row at the top.
-  - The chat's card stacks the rows too, with the columns lined up at the shared scale: as many
-    rows as stay readable in the card (two at 260–280 px), from the row of the artboard edited
-    last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`).
+    lines up the columns (each as wide as its widest artboard) and stacks each column in row
+    order: an artboard sits right under the one above it in its column, 480 world px lower (room
+    for its name down to about 6% zoom), so the artboard below a short cover next to a tall page
+    sits right under the cover, not under the tall page. Rows order the artboards; they are not
+    bands: one with nothing above it in its column starts under the row before (its shortest
+    artboard). The Studio passes them from the file, so a change shows with the next state like
+    any other. A fit takes the grid's whole width and, with artboards stacked, down to the top of
+    the lowest one and its first screen, never past the content (`FitWorld.fitHeight`,
+    `CameraSpan.height`, `gridFitHeight`); showing an artboard lower down puts it at the top.
+  - The chat's card stacks per column too, with the columns lined up at the shared scale: the
+    rows that stay readable in the card (two at 260–280 px), from the row of the artboard edited
+    last, and a "+n rows" pill that opens the Studio for the others (`CardLayout.moreRows`). A
+    column shares the card's height: short pages keep theirs, the tallest are cropped.
   - Arranging by hand: `ArtboardCanvas`'s optional `onArrange(moves, artboardId)` drags an
     artboard by its name (from 4 px on, with pointer capture, so a click still selects and a
     double click still focuses; the hand tool and Space still pan; Escape cancels) and shows
-    where it lands in the world: a bar before or after an artboard, a bar under or over a row,
-    a box for an empty cell, with the artboard dimmed and a ghost following the pointer. The
+    where it lands in the world: a bar beside an artboard (before or after it in its row, along
+    its height), or a bar right under or over an artboard in its column (an empty cell is
+    reached from the artboard over it), with the artboard dimmed and a ghost following the
+    pointer. The
     edges auto-pan, the pages are covered while dragging, and lines keep their screen width at
     any zoom. The drop is the same `moves` `canvas_arrange` takes, computed by a pure function
     from the laid-out rows; without `onArrange` nothing drags. Only by the name: the page is the

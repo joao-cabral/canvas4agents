@@ -291,12 +291,13 @@ adds its lines. `canvas4agents/agent/findings` has the type, the grouping (`find
 
 ### Layout
 
-A canvas file shows its artboards in rows, top to bottom, with columns that line up across rows,
-so an artboard can sit right below another one. Rows are layout only: `group` still marks the
-proposals "Keep this" compares. `canvas_arrange` moves artboards and rows without touching their
-HTML, with a version check like `canvas_apply` (`baseVersion` is the `layoutVersion` from
-`canvas_describe` without an `id`, which answers the layout as text, or from `canvas_list`). For
-_"put A2 below A"_:
+A canvas file shows its artboards in rows, top to bottom, with columns that line up across rows;
+in a column each artboard sits right under the one above it (rows order the artboards, they are
+not bands), so an artboard can sit right below another one, even next to a taller page. Rows are
+layout only: `group` still marks the proposals "Keep this" compares. `canvas_arrange` moves
+artboards and rows without touching their HTML, with a version check like `canvas_apply`
+(`baseVersion` is the `layoutVersion` from `canvas_describe` without an `id`, which answers the
+layout as text, or from `canvas_list`). For _"put A2 below A"_:
 
 ```json
 {
@@ -319,7 +320,7 @@ own `ToolProject` gets the tool with `canArrange` and `ToolFile.arrange`. The ca
 
 People arrange by hand too: with `onArrange(moves, artboardId)`, `ArtboardCanvas` drags an
 artboard by its name (past 4 px, so a click still selects), shows where it lands (a bar before or
-after an artboard, under or over a row, a box for an empty cell; Escape cancels) and hands over
+after an artboard, or right under or over one in its column; Escape cancels) and hands over
 the same `moves` `canvas_arrange` takes; without it nothing drags. The Studio saves them like the
 tool, at the `layoutVersion` it shows (a conflict reloads the layout and says so), tells the
 agent's context the layout changed, and undoes the last move with ⌘Z while it is the latest

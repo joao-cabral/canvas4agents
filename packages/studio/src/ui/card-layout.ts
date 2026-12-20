@@ -1,6 +1,6 @@
 // Where the inline card's artboards go: a piece of the canvas, every artboard at one scale, in
-// the file's rows with their columns lined up, as the Studio shows them. Pure (no DOM) so the
-// rules are tested on their own.
+// columns lined up across the file's rows, each column a stack (an artboard right under the one
+// above it), as the Studio shows them. Pure (no DOM) so the rules are tested on their own.
 
 import { layoutRows } from 'canvas4agents/agent'
 
@@ -68,9 +68,12 @@ export const CARD_MIN_HEIGHT = 40
 /** An outlier is scaled up at most this much (a 20 px icon stays a small icon). */
 export const CARD_MAX_OUTLIER_SCALE = 4
 
-/** Between two rows: the names of the row below. */
+/** Between an artboard and the one under it: the name of the one under. */
 export const CARD_ROW_GAP = 26
-/** A row is never lower than this on the card: past what fits, rows are left out (`moreRows`). */
+/**
+ * An artboard is never cropped lower than this on the card: past the rows whose artboards fit
+ * that high, rows are left out (`moreRows`).
+ */
 export const CARD_MIN_ROW_HEIGHT = 56
 
 /** A page's height before it has drawn: a phone is long, a wide page about a screen. */
@@ -84,9 +87,12 @@ export function guessHeight(width: number): number {
  * of the next one, {@link CARD_PEEK}); when every column fits the card at a larger scale, that
  * one, up to 1.2 times as large. An artboard that would be smaller than
  * {@link CARD_MIN_WIDTH} × {@link CARD_MIN_HEIGHT} at it is scaled up to that (only these
- * outliers differ). Rows stack top to bottom with their columns lined up, sharing the room below
- * the pills: as many as stay {@link CARD_MIN_ROW_HEIGHT} high, starting with the focused one's
- * row when the first ones leave it out. A page taller than its row is cropped there, not shrunk.
+ * outliers differ). The rows shown are as many as stay {@link CARD_MIN_ROW_HEIGHT} high,
+ * starting with the focused one's row when the first ones leave it out; their artboards stack per
+ * column, as on the canvas (`gridPlaces`). A column shares the room below the pills: its pages keep
+ * their height while they fit, and the tallest are cropped to an even share of what is left (a
+ * short cover keeps its height, and the one under it sits right under it, next to a tall page
+ * cropped at the card's bottom). A cropped page is cut, not shrunk.
  */
 export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOptions): CardLayout {
   const room = Math.max(1, options.height - CARD_TOP - 8)
@@ -120,9 +126,8 @@ export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOpti
   const focusRow = rows.findIndex((row) => row.cells.some((cell) => cell.item.id === focus?.id))
   const start = focusRow >= shownCount ? focusRow - shownCount + 1 : 0
   const shown = rows.slice(start, start + shownCount)
-  const band = Math.max(1, (room - CARD_ROW_GAP * (shown.length - 1)) / shown.length)
 
-  const placed = shown.map((row, index) =>
+  const sized = shown.map((row) =>
     row.cells.map(({ item: board, column }) => {
       const width = Math.max(1, board.width)
       const height = Math.max(1, board.height ?? guessHeight(width))
@@ -135,19 +140,46 @@ export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOpti
       )
       const at = Math.min(own, ceiling)
       const full = height * at
+      // A very low page keeps a box you can see and click (its ground fills the rest).
+      return { board, column, width, at, full, box: Math.max(full, CARD_MIN_HEIGHT) }
+    }),
+  )
+  // Each column's tallest pages are cropped to what its stack leaves them.
+  const stacks = new Map<number, number[]>()
+  for (const { column, box } of sized.flat())
+    stacks.set(column, [...(stacks.get(column) ?? []), box])
+  const caps = new Map(
+    [...stacks].map(([column, boxes]) => [
+      column,
+      evenCap(boxes, room - CARD_ROW_GAP * (boxes.length - 1)),
+    ]),
+  )
+  const bottom = CARD_TOP + room
+  /** Where the next artboard of each column starts: under its last one. */
+  const next = new Map<number, number>()
+  let floor = CARD_TOP
+  const placed = sized.map((row) => {
+    let shortest = Number.POSITIVE_INFINITY
+    const cells = row.map(({ board, column, width, at, full, box }) => {
+      // Nothing above it in its column: under the row before, as on the canvas.
+      const y = Math.max(next.get(column) ?? CARD_TOP, floor)
+      const height = Math.max(1, Math.min(box, caps.get(column) ?? box, bottom - y))
+      next.set(column, y + height + CARD_ROW_GAP)
+      shortest = Math.min(shortest, y + height + CARD_ROW_GAP)
       const item: CardItem = {
         id: board.id,
         x: 0,
-        y: Math.round(CARD_TOP + index * (band + CARD_ROW_GAP)),
+        y: Math.round(y),
         width: Math.round(width * at),
-        // A very low page keeps a box you can see and click (its ground fills the rest).
-        height: Math.round(Math.min(Math.max(full, CARD_MIN_HEIGHT), band)),
+        height: Math.round(height),
         scale: at,
-        cropped: full > band + 0.5,
+        cropped: full > height + 0.5,
       }
       return { item, column }
-    }),
-  )
+    })
+    floor = shortest
+    return cells
+  })
   // Columns line up across the rows shown, each as wide as its widest box there.
   const boxes: number[] = []
   for (const { item, column } of placed.flat()) {
@@ -172,4 +204,19 @@ export function cardLayout(boards: readonly CardBoard[], options: CardLayoutOpti
     ? Math.max(0, Math.min(contentWidth - options.width, target.x - CARD_PAD))
     : 0
   return { scale, items, contentWidth, scrollLeft, moreRows: rows.length - shown.length }
+}
+
+/**
+ * The height the tallest of `heights` are cropped to so they all fit in `room`: the same for each
+ * of them, the others keep theirs; `Infinity` when they fit as they are.
+ */
+function evenCap(heights: readonly number[], room: number): number {
+  const sorted = [...heights].sort((a, b) => a - b)
+  let left = room
+  for (const [index, height] of sorted.entries()) {
+    const count = sorted.length - index
+    if (height * count > left) return Math.max(1, left / count)
+    left -= height
+  }
+  return Number.POSITIVE_INFINITY
 }

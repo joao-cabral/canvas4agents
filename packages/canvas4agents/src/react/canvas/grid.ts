@@ -1,13 +1,20 @@
-// Where each artboard sits on the canvas: the file's rows top to bottom (`layoutRows`), and
-// columns that line up across rows, each as wide as its widest artboard. One row is the old
-// strip: artboards side by side, `gap` apart.
+// Where each artboard sits on the canvas: columns that line up across the file's rows
+// (`layoutRows`), each as wide as its widest artboard, and in each column the artboards stacked in
+// row order, each right under the one above it in that column. Rows order the artboards, they are
+// not bands: a short artboard next to a tall one has the next row's artboard right under it, not
+// under the tall one. One row is the old strip: artboards side by side, `gap` apart.
 import { type LayoutItem, layoutRows } from '../../agent/arrange.js'
 
 export type GridItem = LayoutItem & { readonly width: number; readonly height: number }
 
 export type GridPlace = { readonly left: number; readonly top: number }
 
-/** The world position of each artboard, by id. `rowGap` leaves room for the headers of a row. */
+/**
+ * The world position of each artboard, by id. `rowGap` is the room between an artboard and the
+ * one under it, for the header of the one under. An artboard with nothing above it in its column
+ * still starts below the row before its row (at least under the shortest artboard of that row),
+ * so a later row never reads as part of an earlier one.
+ */
 export function gridPlaces(
   items: readonly GridItem[],
   gap: number,
@@ -28,14 +35,18 @@ export function gridPlaces(
     if (widths[index]) left += (widths[index] as number) + gap
   }
   const places = new Map<string, GridPlace>()
-  let top = 0
+  /** Where the next artboard of each column may start: under its last one. */
+  const next: number[] = []
+  let floor = 0
   for (const row of rows) {
-    let height = 0
+    let shortest = Number.POSITIVE_INFINITY
     for (const { item, column } of row.cells) {
+      const top = Math.max(next[column - 1] ?? 0, floor)
       places.set(item.id, { left: lefts[column - 1] ?? 0, top })
-      height = Math.max(height, item.height)
+      next[column - 1] = top + item.height + rowGap
+      shortest = Math.min(shortest, top + item.height + rowGap)
     }
-    top += height + rowGap
+    floor = shortest
   }
   return places
 }

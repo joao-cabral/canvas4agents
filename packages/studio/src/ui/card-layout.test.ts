@@ -134,11 +134,34 @@ describe('cardLayout', () => {
     expect(a2.x).toBe(a.x)
     expect(a2.scale).toBe(a.scale)
     expect(a.y).toBe(CARD_TOP)
-    // Each row gets half the room; the tall page is cropped to its row.
+    // A2 right under A; A and A2 share the column's room, the tall A is cropped.
     expect(a2.y).toBe(Math.round(CARD_TOP + a.height + CARD_ROW_GAP))
     expect(a.cropped).toBe(true)
     expect(a2.y + a2.height).toBeLessThanOrEqual(280)
     expect(layout.moreRows).toBe(0)
+  })
+
+  test('a column stacks: under a short cover next to a tall page, the next sits right under it', () => {
+    const layout = cardLayout(
+      [
+        { id: 'home', width: 1280, height: 4200 },
+        { id: 'a', width: 1500, height: 200 },
+        { id: 'b', width: 1500, height: 200, row: 'Row 2', column: 2 },
+      ],
+      { ...wide, focus: 'home' },
+    )
+    const home = byId(layout, 'home')
+    const a = byId(layout, 'a')
+    const b = byId(layout, 'b')
+    expect(b.x).toBe(a.x)
+    // A keeps its height; B starts right under it, not under the cropped Home.
+    expect(a.cropped).toBe(false)
+    expect(a.height).toBe(Math.round(200 * layout.scale))
+    expect(b.y).toBe(a.y + a.height + CARD_ROW_GAP)
+    expect(b.y + b.height).toBeLessThanOrEqual(wide.height)
+    // Home has its column to itself: cropped at the card's bottom.
+    expect(home.cropped).toBe(true)
+    expect(home.height).toBe(wide.height - CARD_TOP - 8)
   })
 
   test('rows past the room are left out and counted, keeping the focused row', () => {

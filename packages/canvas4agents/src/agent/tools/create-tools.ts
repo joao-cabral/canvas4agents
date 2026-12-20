@@ -533,7 +533,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     const lines = [
       `file: ${file.name} (${file.slug})`,
       `layoutVersion: ${layoutVersion(artboards)}`,
-      `rows: ${rows.length}, top to bottom; columns line up across rows (column 1 is the leftmost)`,
+      `rows: ${rows.length}, top to bottom; columns line up across rows (column 1 is the leftmost), and in a column each artboard shows right under the one above it`,
     ]
     for (const row of rows) {
       lines.push(

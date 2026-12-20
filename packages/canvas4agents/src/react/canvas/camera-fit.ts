@@ -37,6 +37,22 @@ export type FitOptions = {
   maxZoom: number
 }
 
+/**
+ * World px down a fit of a grid shows (`FitWorld.fitHeight`). Its columns are stacks: a fit shows
+ * every artboard's top, down to the top of the lowest one (the last of its column) and its first
+ * `rowHeight` px, never past the content's bottom. One row (every artboard at the top): none, a
+ * fit takes the width alone and tall pages scroll.
+ */
+export function gridFitHeight(
+  items: readonly { top: number; height: number }[],
+  rowHeight: number,
+): number | undefined {
+  const lastTop = items.reduce((top, item) => Math.max(top, item.top), 0)
+  if (!(lastTop > 0)) return undefined
+  const bottom = items.reduce((end, item) => Math.max(end, item.top + item.height), 0)
+  return Math.min(lastTop + rowHeight, bottom)
+}
+
 /** Screen px of a world that must stay on screen after a resize. */
 export const KEEP_VISIBLE = 48
 

@@ -58,6 +58,7 @@ import {
   type CameraHold,
   FIT,
   type FitOptions,
+  gridFitHeight,
   panHold,
   pinHold,
   resolveCamera,
@@ -74,9 +75,16 @@ const ZOOM_MAX = 4
 const ZOOM_STEP = 1.25
 const ZOOM_PRESETS = [0.25, 0.5, 1, 2] as const
 const GAP = 64
-/** Between rows of artboards: room for the headers of the row below, zoomed out too. */
+/**
+ * Between an artboard and the one under it in its column: room for the header of the one under
+ * (its name, about 30 screen px tall at any zoom; the actions wrap above it only when the header is
+ * narrow, on hover or selection). 480 world px keep the name line clear of the artboard above down
+ * to about 6% zoom (30 / 480), around the floor of a fit (`ZOOM_MIN` is 5%): a fit of a grid only
+ * goes lower in a panel narrower than the grid by over twenty times. At 100% it reads as a clear
+ * break between rows, as the old row gap did.
+ */
 const ROW_GAP = 480
-/** World px of the last row a fit of several rows shows (about a first screen). */
+/** World px of the lowest artboard a fit of a stacked grid shows (about a first screen). */
 const FIT_ROW_HEIGHT = 800
 const PADDING = 32
 /** Room above the artboards for their header (screen px). */
@@ -368,10 +376,9 @@ export function ArtboardCanvas({
 
   const worldWidth = layout.reduce((right, item) => Math.max(right, item.left + item.width), 0)
   const worldHeight = layout.reduce((bottom, item) => Math.max(bottom, item.top + item.height), 0)
-  // With several rows, a fit shows the top of each row (the first screen of the last one), so
-  // the whole grid reads at once; one row fits its width, and tall pages scroll as before.
-  const lastTop = layout.reduce((top, item) => Math.max(top, item.top), 0)
-  const fitHeight = lastTop > 0 ? lastTop + FIT_ROW_HEIGHT : undefined
+  // With artboards stacked under others, a fit shows the top of every one (the first screen of the
+  // lowest); one row fits its width, and tall pages scroll as before.
+  const fitHeight = gridFitHeight(layout, FIT_ROW_HEIGHT)
   const fitWorld = useMemo(
     () => ({ width: worldWidth, height: worldHeight, ...(fitHeight ? { fitHeight } : {}) }),
     [worldWidth, worldHeight, fitHeight],
@@ -1533,7 +1540,7 @@ export function ArtboardCanvas({
 
 /**
  * What an artboard dragged by its name shows, in the world: a ghost of it under the pointer and
- * where it would land (a bar or a box), their lines as thick on screen at any zoom.
+ * where it would land (a bar), their lines as thick on screen at any zoom.
  */
 function ArrangeOverlay({
   layout,
@@ -1562,7 +1569,7 @@ function ArrangeOverlay({
           }}
         />
       ) : null}
-      {indicator?.kind === 'line' ? (
+      {indicator ? (
         <div
           aria-hidden
           className="c4a-arrange-drop"
@@ -1582,19 +1589,6 @@ function ArrangeOverlay({
                   height: line,
                 }
           }
-        />
-      ) : indicator ? (
-        <div
-          aria-hidden
-          className="c4a-arrange-drop"
-          data-kind="box"
-          style={{
-            left: indicator.x,
-            top: indicator.y,
-            width: indicator.width,
-            height: indicator.height,
-            boxShadow: `inset 0 0 0 ${2 / zoom}px var(--c4a-accent)`,
-          }}
         />
       ) : null}
     </>

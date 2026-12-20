@@ -301,6 +301,21 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
   }
   const listed = async (file: CanvasFile, id: string | undefined) =>
     (await file.state()).find((artboard) => artboard.id === id)
+  /** The comments' version and, when some are open, how many (one read of the file). */
+  const commentsOf = async (file: CanvasFile) => {
+    const { version, open } = await file.commentsSummary()
+    return { commentsVersion: version, ...(open ? { openComments: open } : {}) }
+  }
+  /** The agent's status on a project and the artboard it is writing, when the server tracks it. */
+  const agentOn = (project: string) => {
+    if (!options.activity) return {}
+    const busy = options.activity.status(project).busy
+    const writing = options.drafts
+      ?.of(project)
+      .flatMap((draft) => draft.artboards.filter((artboard) => !artboard.done))
+      .at(-1)?.name
+    return { agent: { busy: busy || Boolean(writing), ...(writing ? { writing } : {}) } }
+  }
 
   const ops: { [K in StudioOp]: (args: StudioOpArgs<K>) => Promise<StudioOpResult<K>> } = {
     async state({ project: shown = null, slug: requested = null, only = false }) {
@@ -329,7 +344,8 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             file: fileView(file),
             files,
             artboards: await file.state(),
-            commentsVersion: await file.commentsVersion(),
+            ...(await commentsOf(file)),
+            ...agentOn(project.key),
             ...(Object.keys(findings).length ? { findings } : {}),
           }
         }),

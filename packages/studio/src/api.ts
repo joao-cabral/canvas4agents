@@ -14,6 +14,10 @@ export type StudioArtboard = {
   width?: number
   version: string
   createdAt: number
+  /** When its file last changed (ms). */
+  updatedAt?: number
+  /** Who wrote the version shown: the agent, or a person (also when the server cannot tell). */
+  editedBy?: 'agent' | 'human'
 }
 
 /** A canvas file of a project. `key` is unique across projects; `slug` within its project. */
@@ -43,6 +47,14 @@ export type StudioProject = {
    * saved): the Studio reads them again then. Absent: it reads them once.
    */
   commentsVersion?: string
+  /** How many of the shown file's comments are open (not resolved); absent when none. */
+  openComments?: number
+  /**
+   * The agent on this project, when the server tracks it: `busy` while its turn runs, `writing`
+   * the artboard it is writing now (its name). For a page that does not read `activity` (the
+   * inline card of an MCP App).
+   */
+  agent?: { busy: boolean; writing?: string }
 }
 
 export type StudioState = {

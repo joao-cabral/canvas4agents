@@ -31,7 +31,7 @@ export const CAPTURE_PICKUP_MS = 10_000
  * Studio is shown (the card in the conversation does not draw artboards).
  */
 export const CAPTURE_NOT_OPEN =
-  'The Studio app is not shown in the chat, so nothing can capture the artboard: an MCP App can draw only while the whole Studio is on screen (not its card in the conversation). Call canvas_open to show it; if the chat shows only its card, ask the user to click "Open the Studio". Then try again.'
+  'The Studio app is not shown in the chat, so nothing can capture the artboard: an MCP App can draw only while the whole Studio is on screen (not its card in the conversation). Call canvas_open to show it; if the chat shows only its card, ask the user to click "Open" (or an artboard) on it. Then try again.'
 
 type Waiting = CaptureRequest & {
   project: string

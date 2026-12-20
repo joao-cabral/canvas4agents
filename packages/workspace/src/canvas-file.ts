@@ -41,9 +41,14 @@ export interface ArtboardInput {
   readonly width?: number
 }
 
-/** What an editor sees of an artboard: its manifest entry and the version of its file. */
+/**
+ * What an editor sees of an artboard: its manifest entry, the version of its file, when the file
+ * last changed (ms) and who wrote that version (as far as this process saw: else `human`).
+ */
 export interface ArtboardState extends Artboard {
   readonly version: string
+  readonly updatedAt: number
+  readonly editedBy: EditedBy
 }
 
 /** Lowercase letters, digits and dashes, so a name is safe as a file name. */
@@ -185,7 +190,13 @@ export class CanvasFile {
     const states: ArtboardState[] = []
     for (const artboard of this.#artboards) {
       const info = await this.#info(artboard.id)
-      if (info) states.push({ ...artboard, version: info.version })
+      if (!info) continue
+      states.push({
+        ...artboard,
+        version: info.version,
+        updatedAt: Math.round(info.mtimeMs),
+        editedBy: this.#agentVersions.get(artboard.id) === info.version ? 'agent' : 'human',
+      })
     }
     return states
   }
@@ -460,6 +471,25 @@ export class CanvasFile {
       return createHash('sha1').update(text).digest('hex').slice(0, 12)
     } catch {
       return ''
+    }
+  }
+
+  /** {@link commentsVersion} and how many saved comments are open (not resolved), in one read. */
+  async commentsSummary(): Promise<{ version: string; open: number }> {
+    let text: string
+    try {
+      text = await readFile(path.join(this.root, COMMENTS), 'utf8')
+    } catch {
+      return { version: '', open: 0 }
+    }
+    let saved: unknown[] = []
+    try {
+      const value: unknown = JSON.parse(text)
+      if (Array.isArray(value)) saved = value
+    } catch {}
+    return {
+      version: createHash('sha1').update(text).digest('hex').slice(0, 12),
+      open: toLiveComments(saved).filter((comment) => !comment.resolved).length,
     }
   }
 

@@ -120,6 +120,11 @@ export type StudioAppProps = {
   /** The file shown first (its slug). Default: the URL's `file`, else the project's own. */
   file?: string
   /**
+   * An artboard of that file to open on: once it is on the canvas, it is selected and the camera
+   * fits its width at the top (an inline card's click on it).
+   */
+  artboard?: string
+  /**
    * Stays on one project: `project`, else the URL's `canvas` when it opens, else the first the
    * state lists. No project switcher, a host's `canvas` message for another project and later
    * changes of the address are ignored, and the state is asked for that project only
@@ -411,6 +416,7 @@ function StudioCanvas({
   canvasHost,
   onViewChange,
   onPageZoomStep: claimPageZoomStep,
+  artboard: openOn,
 }: CanvasProps & { initialComments: CanvasComment[] }) {
   const file = project.file
   const copy = useMemo(
@@ -578,7 +584,25 @@ function StudioCanvas({
     insertables,
     keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
     ...(chat ? { onAskAssistant: askAssistant } : {}),
-  })
+  }) // The artboard to open on: selected and focused once the canvas has laid it out (a few frames).
+  const openedOn = useRef(false)
+  const hasOpenOn = Boolean(openOn && files.artboards.some((entry) => entry.id === openOn))
+  useEffect(() => {
+    if (!openOn || !hasOpenOn || openedOn.current) return
+    let frame = 0
+    let tries = 0
+    const attempt = () => {
+      if (editor.camera.artboardRect(openOn)) {
+        openedOn.current = true
+        editor.selectArtboard(openOn)
+        editor.camera.focusArtboard(openOn)
+        return
+      }
+      if (++tries < 120) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
+  }, [openOn, hasOpenOn, editor])
 
   const url = liveUrl ?? (hubPort ? `ws://127.0.0.1:${hubPort}` : undefined)
   const agent = useAgentSession({

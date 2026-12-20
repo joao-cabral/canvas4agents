@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.19
 
 - **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
   agent's session) can keep it there; before, the project switcher listed every folder with a

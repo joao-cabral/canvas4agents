@@ -219,11 +219,14 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
   }
 
   return {
-    async state(project, file) {
+    async state(project, file, scope) {
+      const listed = scope?.only
+        ? projects.filter((entry) => entry.key === (project ?? projects[0]?.key))
+        : projects
       const state: StudioState = {
         hubPort: null,
         hubError: null,
-        projects: projects.map((entry) =>
+        projects: listed.map((entry) =>
           projectView(entry, entry.key === project ? file : undefined),
         ),
       }

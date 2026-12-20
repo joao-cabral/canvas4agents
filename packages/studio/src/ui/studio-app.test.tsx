@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import type { StudioHostAdapter, StudioOutMessage } from '../api.js'
+import type { StudioHostAdapter, StudioInMessage, StudioOutMessage } from '../api.js'
 import { memoryStudioApi } from './memory-api.js'
 import { StudioApp } from './studio-app.js'
 
@@ -399,6 +399,121 @@ describe('StudioApp', () => {
     })
     const saved = (await api.comments(fileKey)) as { replies?: unknown[] }[]
     expect(saved[0]?.replies).toHaveLength(1)
+  })
+
+  describe('locked on one project', () => {
+    // A host whose panel belongs to one folder: the page must stay there, whatever the address or
+    // the host says, and never ask for the other projects.
+    const twoProjects = () => {
+      const api = memoryStudioApi({
+        projects: [
+          {
+            key: 'site',
+            name: 'Site',
+            files: [
+              { name: 'Main', artboards: [{ id: 'home', name: 'Home', html: '<h1>Home</h1>' }] },
+              {
+                name: 'Flows',
+                artboards: [
+                  { id: 'login', name: 'Login', html: '<h1>Login</h1>' },
+                  { id: 'signup', name: 'Signup', html: '<h1>Signup</h1>' },
+                ],
+              },
+            ],
+          },
+          {
+            key: 'other',
+            name: 'Other',
+            files: [
+              { name: 'Main', artboards: [{ id: 'secret', name: 'Secret', html: '<h1>S</h1>' }] },
+            ],
+          },
+        ],
+      })
+      const asked: { project: string | null | undefined; only: boolean | undefined }[] = []
+      const state = api.state.bind(api)
+      api.state = (project, file, options) => {
+        asked.push({ project, only: options?.only })
+        return state(project, file, options)
+      }
+      return { api, asked }
+    }
+    const projectSwitcher = () => document.querySelector('[data-noun="project"]')
+
+    test('lists the other projects when not locked', async () => {
+      const { api } = twoProjects()
+      await act(async () => root.render(<StudioApp api={api} pollInterval={20} project="site" />))
+      await until(() => shown().join() === 'home')
+      expect(projectSwitcher()).not.toBeNull()
+    })
+
+    test('hides the project switcher and asks for its project only', async () => {
+      const { api, asked } = twoProjects()
+      history.replaceState(null, '', '/?canvas=site')
+      await act(async () => root.render(<StudioApp api={api} lockProject pollInterval={20} />))
+      await until(() => shown().join() === 'home')
+      expect(projectSwitcher()).toBeNull()
+      expect(document.body.textContent).not.toContain('Other')
+      expect(asked.length).toBeGreaterThan(0)
+      expect(asked.every((call) => call.project === 'site' && call.only === true)).toBe(true)
+    })
+
+    test('ignores another project from the address or the host, and still switches files', async () => {
+      const { api, asked } = twoProjects()
+      const listeners = new Set<(message: StudioInMessage) => void>()
+      const send = (message: StudioInMessage) => {
+        for (const listener of listeners) listener(message)
+      }
+      const host: StudioHostAdapter = {
+        post: () => true,
+        onMessage: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      }
+      await act(async () =>
+        root.render(
+          <StudioApp api={api} host={host} lockProject pollInterval={20} project="site" />,
+        ),
+      )
+      await until(() => shown().join() === 'home')
+
+      // The address changes (a back button, a link): the Studio stays.
+      await act(async () => {
+        history.pushState(null, '', '/?canvas=other&file=main')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      })
+      // The host asks for another project: ignored; for a file of this one: followed.
+      await act(async () => {
+        send({ type: 'canvas', project: 'other' })
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      })
+      expect(shown().join()).toBe('home')
+      await act(async () => send({ type: 'canvas', project: 'site', file: 'flows' }))
+      await until(() => shown().join() === 'login,signup')
+
+      // The file switcher still works.
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('[data-noun="file"]')?.click(),
+      )
+      const main = [...document.querySelectorAll<HTMLElement>('.c4a-menu-item')].find((element) =>
+        element.textContent?.includes('Main'),
+      )
+      await act(async () => main?.click())
+      await until(() => shown().join() === 'home')
+      expect(asked.every((call) => call.project === 'site' && call.only === true)).toBe(true)
+      expect(new URLSearchParams(location.search).get('canvas')).toBe('site')
+    })
+
+    test('stays on the first project the state lists when none is given', async () => {
+      const { api, asked } = twoProjects()
+      await act(async () => root.render(<StudioApp api={api} lockProject pollInterval={20} />))
+      await until(() => shown().join() === 'home')
+      await until(() => asked.some((call) => call.project === 'site'))
+      expect(projectSwitcher()).toBeNull()
+      expect(asked[0]).toEqual({ project: null, only: true })
+    })
   })
 
   test('has no Chat actions without a host', async () => {

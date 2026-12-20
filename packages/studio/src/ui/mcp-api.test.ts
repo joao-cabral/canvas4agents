@@ -77,6 +77,8 @@ describe('mcpStudioApi', () => {
     const state = await api.state(project, 'main')
     expect(calls.at(-1)?.arguments).toEqual({ op: 'state', project, slug: 'main' })
     expect(state.hubPort).toBeNull()
+    await api.state(project, null, { only: true })
+    expect(calls.at(-1)?.arguments).toEqual({ op: 'state', project, only: true })
     expect(state.projects[0]?.artboards.map((artboard) => artboard.name)).toEqual([
       'Home',
       'A',

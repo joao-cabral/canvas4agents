@@ -50,6 +50,32 @@ A host whose page is served from its own address and reaches these routes throug
 (a proxy that keeps `Origin`) passes that address in `allowedOrigins`. A host that serves the
 Studio page from this server, in a frame or a window, passes nothing.
 
+### One project per page
+
+By default the page sees every project of the workspace: `GET /api/state` lists them all, and the
+Studio has a project switcher. A host whose page belongs to one folder (a panel of an agent's
+session) keeps it there in two places:
+
+- **The server** (the limit): `allowedProjects(request, url)` answers the project keys this
+  request may reach, or `undefined` for all. `GET /api/state` then lists only them (`?project=`
+  of another is `403`), and every route of a project or file key answers `403` for a key out of
+  them: files, open, components, artboards, keep, restore, comments, the activity stream and stop,
+  and the exports with Open and Reveal; `POST /api/message` too, for a message naming another
+  project. An unknown key gets the same `403`, so a page cannot probe for projects. The host's
+  own `routes`, the static app and the live hub (a separate server) are not limited.
+- **The page**: `StudioApp`'s `lockProject` (below) asks the state for its project only
+  (`GET /api/state?project=<key>&scope=project`, which any server answers with that project
+  alone) and never switches project. `scope=project` is the page's request, not a limit: rely on
+  `allowedProjects`.
+
+```ts
+createStudioHandler({
+  workspace,
+  // The panel's project, from what the host knows of this page (its address, a cookie, a token).
+  allowedProjects: (request, url) => panelProjects(request, url),
+})
+```
+
 ### Without HTTP
 
 `createStudioBackend({ workspace, … })` does what the routes do, with no request or response:
@@ -90,6 +116,17 @@ mountStudio(element, {
 app that embeds the Studio passes `host` (`StudioHostAdapter`): it gets `selection`, `element`,
 `artboard`, `comment` and `choice` messages with a note for its agent, and can send `canvas` (show
 a project or file) and `submitted`.
+
+`lockProject` keeps the Studio on one project: `project`, else the address's `canvas` when it
+opens, else the first the state lists. It has no project switcher, ignores a `canvas` message for
+another project and later changes of the address, and asks the state for that project only
+(`StudioApi.state(project, file, { only: true })`; `httpStudioApi` sends `&scope=project`), so the
+page never gets the other projects' names or folders. Its files still switch. Pair it with the
+server's `allowedProjects` (above). The MCP App View is locked on the server's project.
+
+```tsx
+mountStudio(element, { api: httpStudioApi(), host, project: sessionProjectKey, lockProject: true })
+```
 
 ### In an MCP App
 

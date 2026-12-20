@@ -544,6 +544,126 @@ describe('Studio server origins', () => {
   })
 })
 
+describe('Studio server on one project', () => {
+  // A host whose page belongs to one folder: the page must not learn of the other projects, and
+  // with `allowedProjects` no route may read or change them, whatever the page asks.
+  let other: { key: string; file: string }
+
+  beforeEach(async () => {
+    const project = workspace.open(path.join(dir, 'secret'))
+    const main = await project.createFile('Main')
+    await main.create([{ name: 'Plan', html: '<h1>Secret plan</h1>' }])
+    other = { key: project.key, file: main.key }
+  })
+
+  const keys = async (route: string) => {
+    const answer = await call(route)
+    expect(answer.status).toBe(200)
+    const state = (await answer.json()) as { projects: { key: string; directory: string }[] }
+    return state.projects.map((project) => project.key)
+  }
+
+  it('answers only the project asked for with scope=project', async () => {
+    const { project } = await shown()
+    expect(await keys('/api/state')).toEqual([project.key, other.key])
+    expect(await keys(`/api/state?project=${project.key}&scope=project`)).toEqual([project.key])
+    expect(await keys(`/api/state?canvas=${other.key}&file=main&scope=project`)).toEqual([
+      other.key,
+    ])
+    expect(await keys('/api/state?scope=project')).toEqual([project.key])
+    expect(await keys('/api/state?project=000000000000&scope=project')).toEqual([])
+  })
+
+  it('refuses every route of another project with allowedProjects', async () => {
+    const { project, file } = await shown()
+    let asked: string | undefined
+    studio.setOptions({
+      workspace,
+      appRoot: app,
+      activity: new ActivityHub(),
+      openExports: () => {},
+      onMessage: (message) => messages.push(message),
+      // As a host would: the panel's project, from its own address.
+      allowedProjects: (request, url) => {
+        asked = request.url
+        return url.searchParams.get('panel') === 'none' ? [] : [project.key]
+      },
+    })
+
+    expect(await keys('/api/state')).toEqual([project.key])
+    expect(await keys('/api/state?scope=project')).toEqual([project.key])
+    expect(asked).toBe('/api/state?scope=project')
+    expect((await call(`/api/state?project=${other.key}`)).status).toBe(403)
+    expect((await call(`/api/state?canvas=${other.key}&scope=project`)).status).toBe(403)
+    expect(await keys('/api/state?panel=none')).toEqual([])
+
+    const routes: [string, string, unknown?][] = [
+      ['GET', `/api/canvases/${other.key}/components`],
+      ['POST', `/api/canvases/${other.key}/files`, { name: 'Leak' }],
+      ['PATCH', `/api/canvases/${other.key}/files/main`, { name: 'Leak' }],
+      ['DELETE', `/api/canvases/${other.key}/files/main`],
+      ['PUT', `/api/canvases/${other.key}/open`, { file: 'main' }],
+      ['GET', `/api/canvases/${other.file}/artboards/plan`],
+      ['GET', `/api/canvases/${other.key}/artboards/plan`],
+      ['PUT', `/api/canvases/${other.file}/artboards/plan`, { html: 'x', baseVersion: 'x' }],
+      ['PATCH', `/api/canvases/${other.file}/artboards/plan`, { name: 'Leak' }],
+      ['DELETE', `/api/canvases/${other.file}/artboards/plan`],
+      ['POST', `/api/canvases/${other.file}/artboards`, { name: 'Leak' }],
+      ['POST', `/api/canvases/${other.file}/keep`, { id: 'plan' }],
+      ['POST', `/api/canvases/${other.file}/restore`, { trash: 'x' }],
+      ['GET', `/api/canvases/${other.file}/comments`],
+      ['PUT', `/api/canvases/${other.file}/comments`, { comments: [] }],
+      ['GET', `/api/canvases/${other.key}/activity`],
+      ['POST', `/api/canvases/${other.key}/stop`],
+      ['GET', `/api/exports/${other.key}`],
+      ['POST', `/api/exports/${other.key}/open`, { path: '.canvas4agents/exports/a.png' }],
+      ['POST', `/api/exports/${other.key}/reveal`, { path: '.canvas4agents/exports/a.png' }],
+      ['POST', '/api/message', { type: 'files', project: other.key, file: 'main' }],
+      // An unknown key is refused the same way: a page cannot probe for projects.
+      ['GET', '/api/canvases/000000000000/comments'],
+      ['GET', '/api/exports/000000000000'],
+    ]
+    for (const [method, route, body] of routes) {
+      const answer = await call(route, {
+        method,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+      expect([method, route, answer.status]).toEqual([method, route, 403])
+      expect(await answer.json()).toEqual({ error: 'project not allowed' })
+    }
+    const upload = await call(`/api/exports/${other.key}?name=a.png`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/png' },
+      body: new Uint8Array([1, 2, 3]),
+    })
+    expect(upload.status).toBe(403)
+
+    // Nothing of the other project changed or leaked.
+    const secret = workspace.byKey(other.key)
+    await secret?.sync(0)
+    expect(secret?.files().map((entry) => entry.slug)).toEqual(['main'])
+    expect((await secret?.file('main')?.read('plan'))?.html).toBe('<h1>Secret plan</h1>')
+    expect(messages).toEqual([])
+
+    // Its own project works as before, the activity stream included.
+    expect((await call(`/api/canvases/${file}/artboards/home`)).status).toBe(200)
+    expect((await call(`/api/canvases/${project.key}/components`)).status).toBe(200)
+    expect((await call(`/api/exports/${project.key}`)).status).toBe(200)
+    const message = await call('/api/message', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'files', project: project.key, file: 'main' }),
+    })
+    expect(message.status).toBe(204)
+    const stream = new AbortController()
+    const activity = await call(`/api/canvases/${project.key}/activity`, {
+      signal: stream.signal,
+    })
+    expect(activity.status).toBe(200)
+    expect(activity.headers.get('content-type')).toContain('text/event-stream')
+    stream.abort()
+  })
+})
+
 describe('openerCommand', () => {
   // Not run on a real Windows here: the command line explorer.exe gets is checked as written.
   it('gives explorer the switch bare and the path quoted, as one verbatim argument', () => {

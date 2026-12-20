@@ -24,6 +24,7 @@ export {
   type StudioProject,
   type StudioSaveResult,
   type StudioState,
+  type StudioStateOptions,
 } from './api.js'
 export {
   DESIGN_COMMANDS,

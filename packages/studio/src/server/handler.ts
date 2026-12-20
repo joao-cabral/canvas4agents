@@ -62,6 +62,21 @@ export type StudioHandlerOptions = StudioBackendOptions & {
    * CORS headers are sent, so a page of another origin cannot call this server directly.
    */
   allowedOrigins?: readonly string[] | (() => readonly string[])
+  /**
+   * The projects (keys) a request may reach, or `undefined` for all: a host whose page belongs to
+   * one folder (a panel of a session) keeps it there. `GET /api/state` then lists only these
+   * (`?project=` of another answers `403`), and every route of a project or file key (files,
+   * artboards, comments, components, keep, restore, activity and its stream, stop, exports) answers
+   * `403` for a key out of them, as does `POST /api/message` for a message naming another
+   * project. Unknown keys answer `403` too, so a page cannot probe for projects. This is the limit
+   * to rely on: the page's `?scope=project` (`StudioAppProps.lockProject`) only asks the state for
+   * less. The host's {@link routes} and the static app are not limited; nor is the live hub at
+   * `hubPort`, a separate server.
+   */
+  allowedProjects?: (
+    request: IncomingMessage,
+    url: URL,
+  ) => readonly string[] | undefined | Promise<readonly string[] | undefined>
   /** A route failed (answered `500`): for the host's log. */
   onError?: (error: unknown, request: IncomingMessage) => void
 }
@@ -122,18 +137,34 @@ async function route(
   }
   if (options.routes && (await options.routes(req, res, url))) return
   const pathname = url.pathname
+  const allowed = pathname.startsWith('/api/') ? await allowedOf(options, req, url) : undefined
 
   if (pathname === '/api/state' && req.method === 'GET') {
-    const project = url.searchParams.get('project') ?? url.searchParams.get('canvas')
-    return json(res, 200, await backend.state({ project, slug: url.searchParams.get('file') }))
+    const asked = url.searchParams.get('project') ?? url.searchParams.get('canvas')
+    if (allowed && asked && !allowed.has(asked)) throw new HttpError(403, NOT_ALLOWED)
+    const state = await backend.state({
+      project: asked ?? (allowed ? ([...allowed][0] ?? null) : null),
+      slug: url.searchParams.get('file'),
+      only: url.searchParams.get('scope') === 'project',
+    })
+    if (!allowed) return json(res, 200, state)
+    return json(res, 200, {
+      ...state,
+      projects: state.projects.filter((project) => allowed.has(project.key)),
+    })
   }
   if (pathname === '/api/message' && req.method === 'POST') {
-    await backend.message({ message: await readJson(req, STUDIO_MESSAGE_LIMIT) })
+    const message = await readJson(req, STUDIO_MESSAGE_LIMIT)
+    if (allowed && typeof message.project === 'string' && !allowed.has(message.project)) {
+      throw new HttpError(403, NOT_ALLOWED)
+    }
+    await backend.message({ message })
     return void res.writeHead(204).end()
   }
 
   const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal))?$/.exec(pathname)
   if (exported) {
+    if (allowed && !allowed.has(exported[1] ?? '')) throw new HttpError(403, NOT_ALLOWED)
     const project = workspace.byKey(exported[1] ?? '')
     if (!project) return drained(req, res, 404, { error: 'unknown project' })
     return exportsRoute(
@@ -152,6 +183,9 @@ async function route(
   if (match) {
     const [, key = '', action = '', rest] = match
     const part = rest === undefined ? undefined : decodePath(rest)
+    if (allowed && !(await keyAllowed(workspace, allowed, key))) {
+      throw new HttpError(403, NOT_ALLOWED)
+    }
     if (action === 'files' || action === 'open' || action === 'components') {
       if (!workspace.byKey(key)) return json(res, 404, { error: 'canvas' })
       return filesRoute(backend, key, action, part, req, res)
@@ -213,6 +247,30 @@ async function route(
 
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(appRoot, pathname, res)
   json(res, 404, { error: 'not found' })
+}
+
+const NOT_ALLOWED = 'project not allowed'
+
+/** The projects this request may reach ({@link StudioHandlerOptions.allowedProjects}). */
+async function allowedOf(
+  options: StudioHandlerOptions,
+  req: IncomingMessage,
+  url: URL,
+): Promise<ReadonlySet<string> | undefined> {
+  if (!options.allowedProjects) return undefined
+  const keys = await options.allowedProjects(req, url)
+  return keys ? new Set(keys) : undefined
+}
+
+/** Whether a project key, or a file key of a project, is one of `allowed`. */
+async function keyAllowed(
+  workspace: StudioHandlerOptions['workspace'],
+  allowed: ReadonlySet<string>,
+  key: string,
+): Promise<boolean> {
+  if (allowed.has(key)) return true
+  const found = await workspace.fileByKey(key)
+  return Boolean(found && allowed.has(found.project.key))
 }
 
 /** An answer only HTTP gives (a bad path, another origin, a body of the wrong type or size). */

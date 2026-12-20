@@ -61,6 +61,17 @@ describe('httpStudioApi', () => {
     expect(calls[1]?.url).toBe('http://127.0.0.1:9/api/state')
   })
 
+  test('asks for the project only when the Studio is locked on it', async () => {
+    const { calls, fetch } = stub(() => json({ hubPort: null, hubError: null, projects: [] }))
+    const api = httpStudioApi({ fetch })
+    await api.state('abc123', 'main', { only: true })
+    expect(calls[0]?.url).toBe('/api/state?project=abc123&file=main&scope=project')
+    await api.state(null, null, { only: true })
+    expect(calls[1]?.url).toBe('/api/state?scope=project')
+    await api.state('abc123', null, { only: false })
+    expect(calls[2]?.url).toBe('/api/state?project=abc123')
+  })
+
   test('saves with the versions seen; 409 is a conflict and 404 is gone', async () => {
     let status = 200
     const { calls, fetch } = stub(() =>

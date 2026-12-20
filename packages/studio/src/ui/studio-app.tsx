@@ -101,6 +101,15 @@ export type StudioAppProps = {
   project?: string
   /** The file shown first (its slug). Default: the URL's `file`, else the project's own. */
   file?: string
+  /**
+   * Stays on one project: `project`, else the URL's `canvas` when it opens, else the first the
+   * state lists. No project switcher, a host's `canvas` message for another project and later
+   * changes of the address are ignored, and the state is asked for that project only
+   * (`StudioApi.state` with `only`), so the page never gets the others' names or folders. Files
+   * of the project still switch. For a host whose page belongs to one folder; its server should
+   * also limit the routes (`allowedProjects` of `createStudioHandler`). Default `false`.
+   */
+  lockProject?: boolean
   /** The canvas's language. Default `en`. */
   locale?: CanvasLocale
   /** The agent's name on the canvas. Default "Agent". */
@@ -187,12 +196,14 @@ type StatusEntry = { value: Status; at: number }
  * the agent's live session and presence, comments, "Keep this", the Insert panel and page mode.
  */
 export function StudioApp(props: StudioAppProps) {
-  const { api, host, pollInterval = POLL_MS, syncAddress = true } = props
+  const { api, host, pollInterval = POLL_MS, syncAddress = true, lockProject = false } = props
   const [state, setState] = useState<StudioState>()
   const [error, setError] = useState<string>()
   const [projectKey, setProjectKey] = useState(
     () => props.project ?? (syncAddress ? queryParam('canvas') : null),
   )
+  const projectKeyRef = useRef(projectKey)
+  projectKeyRef.current = projectKey
   const [fileSlug, setFileSlug] = useState(
     () => props.file ?? (syncAddress ? queryParam('file') : null),
   )
@@ -211,7 +222,7 @@ export function StudioApp(props: StudioAppProps) {
     let stopped = false
     const poll = async () => {
       try {
-        const next = await api.state(projectKey, fileSlug)
+        const next = await api.state(projectKey, fileSlug, lockProject ? { only: true } : undefined)
         if (stopped) return
         setState(next)
         setError(undefined)
@@ -225,9 +236,15 @@ export function StudioApp(props: StudioAppProps) {
       stopped = true
       clearInterval(timer)
     }
-  }, [api, projectKey, fileSlug, pollInterval, tick])
+  }, [api, projectKey, fileSlug, pollInterval, tick, lockProject])
 
-  const project = state?.projects.find((entry) => entry.key === projectKey) ?? state?.projects[0]
+  const asked = state?.projects.find((entry) => entry.key === projectKey)
+  // Locked: never another project than the one asked for (the first listed until one is).
+  const project = lockProject && projectKey !== null ? asked : (asked ?? state?.projects[0])
+  const shownKey = project?.key
+  useEffect(() => {
+    if (lockProject && projectKeyRef.current === null && shownKey) setProjectKey(shownKey)
+  }, [lockProject, shownKey])
 
   const hostRef = useRef(host)
   hostRef.current = host
@@ -242,11 +259,13 @@ export function StudioApp(props: StudioAppProps) {
 
   const switchProject = useCallback(
     (key: string, slug: string | null = null) => {
+      const current = projectKeyRef.current
+      if (lockProject && current !== null && key !== current) return
       setProjectKey(key)
       setFileSlug(slug)
       if (syncAddress) replaceQuery(key, slug)
     },
-    [syncAddress],
+    [syncAddress, lockProject],
   )
   const switchFile = useCallback(
     (key: string, slug: string) => {
@@ -272,7 +291,13 @@ export function StudioApp(props: StudioAppProps) {
     return (
       <div className="c4a-root c4a-studio-blank">
         <p className="c4a-studio-hint">
-          {error ? `The Studio server did not answer: ${error}` : state ? EMPTY_HINT : ''}
+          {error
+            ? `The Studio server did not answer: ${error}`
+            : !state
+              ? ''
+              : lockProject && projectKey !== null
+                ? 'This project has no canvas here yet.'
+                : EMPTY_HINT}
         </p>
       </div>
     )
@@ -286,7 +311,7 @@ export function StudioApp(props: StudioAppProps) {
       onSwitchFile={(slug) => switchFile(project.key, slug)}
       onSwitchProject={switchProject}
       project={project}
-      projects={state.projects}
+      projects={lockProject ? [project] : state.projects}
       refresh={refresh}
       status={status}
       submittedAt={submittedAt}

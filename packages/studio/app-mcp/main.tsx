@@ -159,6 +159,8 @@ function View({
         api={api}
         host={host}
         key={`${shown.project ?? ''}/${shown.file ?? ''}`}
+        // The server has one project: the View never lists or switches projects.
+        lockProject
         stills={stills}
         syncAddress={false}
         {...(shown.project ? { project: shown.project } : {})}

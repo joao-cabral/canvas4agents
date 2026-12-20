@@ -1,5 +1,6 @@
 // The timing and motion math of the agent's cursor (AgentPresenceLayer). No DOM here.
 import type { AgentEvent, AgentStatus } from '../../agent/activity.js'
+import { panToReveal } from '../canvas/reveal.js'
 
 export type Point = { x: number; y: number }
 export type Rect = { x: number; y: number; width: number; height: number }
@@ -121,19 +122,17 @@ export function curvePoint(from: Point, to: Point, t: number, bend: number): Poi
 }
 
 /**
- * How far the view must move (screen px) to center a point that lies outside the visible area,
- * inset by `margin`; undefined while it is visible. The camera moves by the opposite.
+ * How far the view must move (screen px) to bring a point that lies outside the visible area,
+ * inset by `margin`, just inside it; undefined while it is visible. The camera moves by the
+ * opposite.
  */
 export function panToShow(
   point: Point,
   size: { width: number; height: number },
   margin = 48,
 ): Point | undefined {
-  const inside =
-    point.x >= margin &&
-    point.y >= margin &&
-    point.x <= size.width - margin &&
-    point.y <= size.height - margin
-  if (inside) return undefined
-  return { x: point.x - size.width / 2, y: point.y - size.height / 2 }
+  return panToReveal(
+    { x: point.x, y: point.y, width: 0, height: 0 },
+    { left: margin, top: margin, right: size.width - margin, bottom: size.height - margin },
+  )
 }

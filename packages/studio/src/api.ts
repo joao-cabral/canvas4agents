@@ -38,6 +38,11 @@ export type StudioProject = {
    * without findings left out). The Studio shows them on each artboard's header.
    */
   findings?: Record<string, DesignFinding[]>
+  /**
+   * Changes whenever the shown file's saved comments change (the agent replied, another page
+   * saved): the Studio reads them again then. Absent: it reads them once.
+   */
+  commentsVersion?: string
 }
 
 export type StudioState = {
@@ -131,6 +136,15 @@ export interface StudioApi {
   activity?(project: string, listener: (state: ActivityState) => void): () => void
   /** Stops the agent's running turn on a project; how many stopped. */
   stop?(project: string): Promise<number>
+  /**
+   * Images the agent asks this page for (`canvas_capture`, when the server cannot reach the page
+   * live): `draw` makes each one, or rejects with why it cannot. Only while `activity` is
+   * subscribed (the requests come with it). Returns the unsubscribe.
+   */
+  onCaptureRequest?(
+    project: string,
+    draw: (request: StudioCaptureRequest) => Promise<StudioCapture>,
+  ): () => void
 
   /**
    * The files in the project's export folder (`.canvas4agents/exports/`), newest first: the
@@ -284,3 +298,17 @@ export const BLANK_ARTBOARD = `<!doctype html>
 </body>
 </html>
 `
+
+/** An image the agent waits for: the artboard `id` of the file `file` (a slug). */
+export type StudioCaptureRequest = {
+  requestId: number
+  file: string
+  id: string
+  /** Crop, in page px from the top-left. */
+  rect?: { x: number; y: number; width: number; height: number }
+  /** Width of the image. Default 1024. */
+  width?: number
+}
+
+/** A capture's image, in base64. */
+export type StudioCapture = { data: string; mimeType: string; width: number; height: number }

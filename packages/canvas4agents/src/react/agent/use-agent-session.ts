@@ -17,6 +17,7 @@ import { contentVersion } from '../../agent/version.js'
 import { exportEditorArtboards } from '../editor/export-artboards.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
 import type { CanvasComment } from '../types.js'
+import { captureArtboard } from './capture-artboard.js'
 
 export type AgentSessionOptions = {
   editor: CanvasEditor
@@ -52,8 +53,6 @@ export type AgentSession = {
   /** Why the agent server refused the editor (another protocol version), if it did. */
   error?: string
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * Connects the canvas to a local agent server: publishes the open artboards (HTML and version),
@@ -121,21 +120,6 @@ export function useAgentSession({
       }
     }
 
-    /** Sends a bridge command, waking the artboard (and waiting for a reload) when needed. */
-    const sendAwake = async (id: string, command: Parameters<CanvasEditor['send']>[1]) => {
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const current = editorRef.current
-        if (!current.handles.current.has(id)) current.selectArtboard(id)
-        const result = await current.send(id, command)
-        if (result?.ok) return result
-        if (result && !['not_ready', 'reloaded', 'busy'].includes(result.error ?? '')) {
-          throw new Error(`The artboard answered ${result.error ?? 'an error'}.`)
-        }
-        await sleep(250)
-      }
-      throw new Error('The artboard did not load in time.')
-    }
-
     const capture = async (
       id: string,
       {
@@ -145,43 +129,10 @@ export function useAgentSession({
       }: { rect?: LiveRect; width?: number; collection?: string; project?: string },
     ): Promise<LiveCapture> => {
       if (!inCollection(target) || !documentOf(id)) throw new Error(`No artboard "${id}".`)
-      const result = await sendAwake(id, {
-        type: 'thumbnail',
-        width: width ?? 1024,
-        maxHeight: 4096,
+      return captureArtboard(() => editorRef.current, id, {
+        ...(rect ? { rect } : {}),
+        ...(width ? { width } : {}),
       })
-      const thumbnail = result.thumbnail
-      if (!thumbnail) throw new Error('The artboard sent no image.')
-      let blob = thumbnail.blob
-      let size = { width: thumbnail.width, height: thumbnail.height }
-      if (rect) {
-        const scale = thumbnail.width / thumbnail.pageWidth
-        const bitmap = await createImageBitmap(blob)
-        const sx = Math.max(0, Math.round(rect.x * scale))
-        const sy = Math.max(0, Math.round(rect.y * scale))
-        const sw = Math.max(1, Math.min(bitmap.width - sx, Math.round(rect.width * scale)))
-        const sh = Math.max(1, Math.min(bitmap.height - sy, Math.round(rect.height * scale)))
-        if (sx >= bitmap.width || sy >= bitmap.height) {
-          throw new Error('`rect` is outside the captured part of the page.')
-        }
-        const canvas = document.createElement('canvas')
-        canvas.width = sw
-        canvas.height = sh
-        canvas.getContext('2d')?.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh)
-        bitmap.close()
-        blob = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob(
-            (out) => (out ? resolve(out) : reject(new Error('Crop failed.'))),
-            'image/png',
-          ),
-        )
-        size = { width: sw, height: sh }
-      }
-      return {
-        data: toBase64(new Uint8Array(await blob.arrayBuffer())),
-        mimeType: blob.type || 'image/png',
-        ...size,
-      }
     }
 
     // Drawn in a throwaway frame (`canvas4agents/export`): the canvas is not woken or moved.

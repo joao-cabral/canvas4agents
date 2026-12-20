@@ -95,6 +95,16 @@ export type CanvasToolsDeps = {
    */
   openEditor?: (file: ToolFile, artboards?: readonly ToolArtboard[]) => Promise<void>
   /**
+   * canvas_capture through an editor the server cannot reach (such as the Studio inside a chat),
+   * when no live editor shows the file: the image, or `undefined` to go on as without it (the
+   * live editors, opening one). Rejects with what the agent should tell the user.
+   */
+  capture?: (
+    file: ToolFile,
+    id: string,
+    options: { rect?: LiveRect; width?: number },
+  ) => Promise<LiveCapture | undefined>
+  /**
    * Where the user opens the editor on a file (such as the Studio's address). The tools give it to
    * the agent, which shares it when the user does not see the canvas yet. When the address is
    * the host's own panel, which the user cannot open by a link, set `options.editorLink: 'none'`.
@@ -788,6 +798,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         file,
         { ...callLabel('capture', await nameOf(file, id)), artboard: id },
         async () => {
+          const options = { ...(rect ? { rect } : {}), ...(width ? { width } : {}) }
+          if (deps.capture && !(await liveStore(file))) {
+            const image = await deps.capture(file, id, options)
+            if (image) {
+              return { text: `${qualified(file, id)}: ${image.width}x${image.height} px`, image }
+            }
+          }
           const editors = await liveOn(file)
           if (!editors.capabilities.capture) {
             throw new Error(`${capitalize(editorName)} cannot capture images.`)
@@ -797,10 +814,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
               ? id
               : qualifyId(file.slug, id)
             : qualifyId(liveRef(file), id)
-          const image = await editors.capture(ref, {
-            ...(rect ? { rect } : {}),
-            ...(width ? { width } : {}),
-          })
+          const image = await editors.capture(ref, options)
           return {
             text: `${qualified(file, id)}: ${image.width}x${image.height} px`,
             image,

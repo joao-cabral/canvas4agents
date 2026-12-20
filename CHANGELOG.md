@@ -28,6 +28,32 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     the open comments left since it opened. The Export format is remembered in memory where
     storage throws.
   - `canvas4agents`: `ArtboardCanvas` takes `stills={false}`.
+  - **`canvas_capture` works in the chat:** the server queues the capture, the open Studio picks
+    it up with the activity, draws the artboard and sends the image back (`captured` op). When
+    the Studio in the chat is not open, the error says to show it with `canvas_open` and open it,
+    not to open an editor. `@canvas4agents/studio/server`: `CaptureQueue`, and the backend's
+    `captures` option; the tools take a `capture` hook (`CanvasToolsDeps.capture`).
+- **The agent's comment replies show without a live editor.** `canvas_reply_comment` writes the
+  reply to the file when no editor is connected; the Studio (in the browser and in the chat) now
+  reads the comments again when they change (`commentsVersion` in the state) and adds what it
+  lacks, and a page saving its list keeps a reply the agent wrote meanwhile. "Agent is working on
+  it…" also ends when the agent's turn is over without a reply (`settled` on `CommentThread`,
+  `commentSettled` on `ArtboardCanvas`).
+- **The camera stays put when you send.** Sending a comment, a reply or a note opened the thread
+  and centered the element, even when it was on screen. Now the canvas moves only when the target
+  is not mostly visible, and then by the least that brings it in; the agent's cursor follows the
+  same rule. `panToReveal` and `mostlyVisible` (`canvas4agents/react`).
+- **@Agent is a token in the comment box.** It sits at the start of the text like a chat
+  mention, in the same look as in posted comments, and never covers what you type. Typing
+  `@Agent`, or `@` and picking it, turns "Send to Agent" on; Backspace removes it whole and turns
+  it off.
+- The selected element's toolbar keeps Chat; **Export** (with its formats) moved into its ⋯ menu.
+  `SelectionBubble` takes `menuItems` (entries, or submenus with a Back row), and
+  `ArtboardCanvas` `renderBubbleMenuItems`.
+- Scroll areas of the editor (comments, panels, menus) have a thin scrollbar with no track, in
+  the theme's colors.
+- `canvas4agents/react`: `captureArtboard(editor, id, { rect, width })`, the capture the live
+  session answers with, for hosts that capture another way.
 - `canvas4agents`: the artboard bridge works in a host page with an opaque origin (`"null"`,
   a sandbox without `allow-same-origin`, as chat clients serve MCP Apps). It posted to the host's
   origin, which `postMessage` refuses for `"null"` with a SyntaxError, so the editor went silent.

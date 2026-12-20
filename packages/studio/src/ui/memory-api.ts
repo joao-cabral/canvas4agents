@@ -177,6 +177,14 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       file.artboards.some((artboard) => artboard.id.toLowerCase() === value),
     )
 
+  /** A short hash (FNV-1a): changes when the saved comments do. */
+  const versionOf = (text: string) => {
+    let hash = 0x811c9dc5
+    for (let index = 0; index < text.length; index++) {
+      hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193)
+    }
+    return (hash >>> 0).toString(16)
+  }
   const projectView = (project: Project, fileSlug?: string | null): StudioProject => {
     const shown =
       project.files.find((file) => file.slug === fileSlug) ??
@@ -206,6 +214,7 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       files: project.files.map((file) => ({ ...fileView(file), count: file.artboards.length })),
       artboards: shown.artboards.map(artboardView),
       ...(Object.keys(findings).length ? { findings } : {}),
+      commentsVersion: versionOf(JSON.stringify(shown.comments)),
     }
   }
 

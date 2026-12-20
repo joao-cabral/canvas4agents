@@ -450,6 +450,19 @@ export class CanvasFile {
     }
   }
 
+  /**
+   * A short hash of the saved comments: it changes whenever they do (the agent's reply, another
+   * page's save), so a page can read them again only then. `''` without comments.
+   */
+  async commentsVersion(): Promise<string> {
+    try {
+      const text = await readFile(path.join(this.root, COMMENTS), 'utf8')
+      return createHash('sha1').update(text).digest('hex').slice(0, 12)
+    } catch {
+      return ''
+    }
+  }
+
   /** The saved comments as an agent reads them (`toLiveComments`), qualified by this file. */
   async liveComments(): Promise<LiveComment[]> {
     return toLiveComments(await this.comments(), { collection: this.slug })

@@ -24,6 +24,7 @@
   --c4a-fg-subtle: #a1a1aa;
   --c4a-border: #e4e4e7;
   --c4a-hover: rgb(0 0 0 / 0.05);
+  --c4a-scrollbar: rgb(0 0 0 / 0.22);
   --c4a-danger: #dc2626;
   --c4a-avatar: #7c3aed;
   --c4a-radius: 8px;
@@ -44,6 +45,13 @@
   box-sizing: inherit;
 }
 
+/* Scroll areas (comments, panels, menus): a thin thumb, no track. Rules below may hide it. */
+.c4a-root,
+.c4a-root * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--c4a-scrollbar) transparent;
+}
+
 @media (prefers-color-scheme: dark) {
   .c4a-root:not(.c4a-light, .c4a-light *) {
     --c4a-accent: #3b82f6;
@@ -58,6 +66,7 @@
     --c4a-fg-subtle: #71717a;
     --c4a-border: #333338;
     --c4a-hover: rgb(255 255 255 / 0.07);
+    --c4a-scrollbar: rgb(255 255 255 / 0.2);
     --c4a-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.6);
     --c4a-frame-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
   }
@@ -77,6 +86,7 @@
   --c4a-fg-subtle: #71717a;
   --c4a-border: #333338;
   --c4a-hover: rgb(255 255 255 / 0.07);
+  --c4a-scrollbar: rgb(255 255 255 / 0.2);
   --c4a-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.6);
   --c4a-frame-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
 }
@@ -1482,50 +1492,83 @@
   padding: 8px 8px 8px 12px;
 }
 .c4a-message-input {
-  display: flex;
+  /* Scrolls past 132px; inside, the mirror sets the height and the textarea lies over it. */
   flex: 1;
-  flex-wrap: wrap;
   min-width: 0;
-  align-items: center;
-  gap: 4px;
-}
-.c4a-message-input textarea {
-  flex: 1;
-  min-width: 96px;
-  min-height: 24px;
   max-height: 132px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.c4a-message-layers {
+  position: relative;
+}
+/* Same box, font and wrapping in both: the letters the mirror draws are where the textarea's
+   caret and selection are. */
+.c4a-message-mirror,
+.c4a-message-input textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
   padding: 2px 0;
   border: 0;
-  background: transparent;
-  color: var(--c4a-fg);
   font: inherit;
   font-size: 13px;
+  line-height: 20px;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.c4a-message-mirror {
+  color: var(--c4a-fg);
+  pointer-events: none;
+}
+.c4a-message-input textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--c4a-fg);
   resize: none;
   outline: none;
 }
 .c4a-message-input textarea::placeholder {
   color: var(--c4a-fg-subtle);
 }
-/* With the @mention, the pill sits on the first line and the text wraps under it. */
-.c4a-message-input[data-mention] {
-  position: relative;
-  display: block;
+.c4a-message-input textarea::selection {
+  background: var(--c4a-accent-soft);
+  color: transparent;
 }
-.c4a-message-input[data-mention] > .c4a-mention {
-  position: absolute;
-  top: 2px;
-  left: 0;
-  margin: 0;
-  pointer-events: none;
+/* The mention as a pill behind its own letters: no padding or margin, so nothing moves. */
+.c4a-mention-token {
+  border-radius: 4px;
+  background: var(--c4a-accent-soft);
+  box-shadow: 0 0 0 2px var(--c4a-accent-soft);
+  color: var(--c4a-accent-text);
 }
-.c4a-message-input[data-mention] > textarea {
-  display: block;
-  box-sizing: border-box;
+.c4a-message-hint {
+  color: var(--c4a-fg-subtle);
+}
+.c4a-mention-suggest {
+  padding: 0 8px 6px;
+}
+.c4a-mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  min-width: 0;
-  line-height: 20px;
-  text-indent: var(--c4a-mention-width, 0);
-  scrollbar-width: none;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--c4a-hover);
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
 }
 .c4a-mention {
   display: inline-flex;

@@ -3,6 +3,7 @@
  * stills, selection with a bubble, an inspector, layers, comments and a preview mode. Import the
  * default theme once: `import 'canvas4agents/react/styles.css'`.
  */
+export { captureArtboard } from './agent/capture-artboard.js'
 export {
   type AgentSession,
   type AgentSessionOptions,
@@ -27,6 +28,13 @@ export {
   ZOOMED_OUT_LEAVE,
 } from './canvas/residency.js'
 export {
+  MOSTLY_VISIBLE,
+  mostlyVisible,
+  panToReveal,
+  type RevealArea,
+  type ScreenRect,
+} from './canvas/reveal.js'
+export {
   type ArtboardStillEntry,
   type ArtboardStillsOptions,
   clearStillCache,
@@ -36,6 +44,7 @@ export {
 } from './canvas/use-artboard-stills.js'
 export {
   assistantReplied,
+  awaitingAssistant,
   CommentComposer,
   CommentPin,
   CommentsPanel,
@@ -158,6 +167,7 @@ export {
 export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
 export {
   type BubbleKind,
+  type BubbleMenuItem,
   bubbleKind,
   SelectionBubble,
   type SelectionBubbleProps,

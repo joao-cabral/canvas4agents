@@ -7,6 +7,7 @@ import { Workspace } from '@canvas4agents/workspace'
 import { ActivityHub } from 'canvas4agents/agent'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createStudioBackend, type StudioBackend, StudioError } from '../server/backend.js'
+import { CaptureQueue } from '../server/captures.js'
 import { McpStudioError, type McpToolCaller, mcpStudioApi } from './mcp-api.js'
 
 // In a chat client the Studio reaches its backend only through the host's tool calls: every
@@ -174,6 +175,37 @@ describe('mcpStudioApi', () => {
     const count = calls.length
     await vi.advanceTimersByTimeAsync(3000)
     expect(calls.length).toBe(count)
+  })
+
+  test("draws the agent's captures that come with the activity and answers each", async () => {
+    vi.useFakeTimers()
+    const captures = new CaptureQueue()
+    backend = createStudioBackend({ workspace, activity, captures })
+    const api = mcpStudioApi(app, { activityInterval: 1000 })
+    const image = { data: 'iVBORw0KGgo=', mimeType: 'image/png', width: 8, height: 6 }
+    const drawn: string[] = []
+    const stopDrawing = api.onCaptureRequest?.(project, async (request) => {
+      drawn.push(`${request.file}:${request.id}`)
+      if (request.id === 'gone') throw new Error('No artboard "gone".')
+      return image
+    })
+    const stop = api.activity?.(project, () => {})
+    await vi.advanceTimersByTimeAsync(10)
+    const ok = captures.request(project, { file: 'main', id: 'home' })
+    const fails = captures.request(project, { file: 'main', id: 'gone' })
+    const failed = expect(fails).rejects.toThrow('No artboard "gone".')
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(ok).resolves.toEqual(image)
+    await failed
+    expect(drawn).toEqual(['main:home', 'main:gone'])
+
+    // Nobody to draw (the Studio left): the agent hears why instead of waiting.
+    stopDrawing?.()
+    const orphan = captures.request(project, { file: 'main', id: 'home' })
+    const told = expect(orphan).rejects.toThrow('cannot capture yet')
+    await vi.advanceTimersByTimeAsync(1000)
+    await told
+    stop?.()
   })
 
   test('stops asking for activity on a server without it', async () => {

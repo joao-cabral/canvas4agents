@@ -2,6 +2,7 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type Ref,
+  useCallback,
   useEffect,
   useState,
 } from 'react'
@@ -16,6 +17,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   CommentIcon,
   CopyIcon,
   CornerUpIcon,
@@ -91,6 +93,19 @@ export type SelectionBubbleProps = {
    * `className="c4a-bubble-button"` on buttons to match.
    */
   actions?: ReactNode
+  /**
+   * Host entries of the ⋯ menu, after the bubble's own (before "Ask…" and Delete). An entry with
+   * `submenu` replaces the menu's content with it (and a Back row); call `close` after acting.
+   */
+  menuItems?: readonly BubbleMenuItem[]
+}
+
+/** A host entry of the bubble's ⋯ menu: an action, or a submenu (such as Export's formats). */
+export type BubbleMenuItem = {
+  label: string
+  icon?: ReactNode
+  run?: () => void
+  submenu?: (close: () => void) => ReactNode
 }
 
 /**
@@ -112,6 +127,7 @@ export function SelectionBubble({
   openImage,
   attributePrefix,
   actions,
+  menuItems,
 }: SelectionBubbleProps) {
   const t = copy.bubble
   const kind = bubbleKind(node)
@@ -335,6 +351,7 @@ export function SelectionBubble({
                 },
               ]
             : []),
+          ...(menuItems ?? []),
           onAskAssistant
             ? { label: t.askAssistant, icon: <SparkIcon />, run: onAskAssistant }
             : null,
@@ -438,7 +455,13 @@ function BubblePopover({
   )
 }
 
-type MoreItem = { label: string; icon: ReactNode; run: () => void; danger?: boolean }
+type MoreItem = {
+  label: string
+  icon?: ReactNode
+  run?: () => void
+  submenu?: (close: () => void) => ReactNode
+  danger?: boolean
+}
 
 function MoreMenu({
   copy,
@@ -448,13 +471,27 @@ function MoreMenu({
   items: readonly (MoreItem | 'separator' | null)[]
 }) {
   const menu = usePopover()
+  const setMenuOpen = menu.setOpen
+  // The submenu shown in place of the items (its entry's label), until the menu closes or Back.
+  const [inside, setInside] = useState<string>()
+  const setOpen = useCallback(
+    (open: boolean) => {
+      setMenuOpen(open)
+      if (!open) setInside(undefined)
+    },
+    [setMenuOpen],
+  )
+  const close = () => setOpen(false)
+  const submenu = inside
+    ? items.find((item) => item && item !== 'separator' && item.label === inside)
+    : undefined
   return (
     <>
       <BubbleButton
         anchor={menu.anchor}
         aria-expanded={menu.open}
         label={copy.bubble.more}
-        onClick={() => menu.setOpen(!menu.open)}
+        onClick={() => setOpen(!menu.open)}
       >
         <MoreIcon />
       </BubbleButton>
@@ -462,27 +499,41 @@ function MoreMenu({
         align="end"
         anchor={menu.anchor}
         label={copy.bubble.more}
-        onOpenChange={menu.setOpen}
+        onOpenChange={setOpen}
         open={menu.open}
         role="menu"
       >
-        {items.map((item, index) =>
-          item === 'separator' ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity.
-            <MenuSeparator key={`separator-${index}`} />
-          ) : item ? (
-            <MenuItem
-              danger={item.danger}
-              icon={item.icon}
-              key={item.label}
-              onSelect={() => {
-                menu.setOpen(false)
-                item.run()
-              }}
-            >
-              {item.label}
+        {submenu && submenu !== 'separator' && submenu.submenu ? (
+          <>
+            <MenuItem icon={<ChevronLeftIcon />} onSelect={() => setInside(undefined)}>
+              {submenu.label}
             </MenuItem>
-          ) : null,
+            <MenuSeparator />
+            {submenu.submenu(close)}
+          </>
+        ) : (
+          items.map((item, index) =>
+            item === 'separator' ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity.
+              <MenuSeparator key={`separator-${index}`} />
+            ) : item ? (
+              <MenuItem
+                danger={item.danger}
+                icon={item.icon}
+                key={item.label}
+                onSelect={() => {
+                  if (item.submenu) {
+                    setInside(item.label)
+                    return
+                  }
+                  setOpen(false)
+                  item.run?.()
+                }}
+              >
+                {item.submenu ? `${item.label}…` : item.label}
+              </MenuItem>
+            ) : null,
+          )
         )}
       </Popover>
     </>

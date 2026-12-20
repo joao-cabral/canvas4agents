@@ -40,6 +40,7 @@ const projectOf = (wire: WireProject): StudioProject => ({
   files: wire.files ?? [],
   artboards: wire.artboards ?? [],
   ...(wire.findings ? { findings: wire.findings } : {}),
+  ...(typeof wire.commentsVersion === 'string' ? { commentsVersion: wire.commentsVersion } : {}),
 })
 
 /**

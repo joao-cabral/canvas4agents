@@ -634,6 +634,46 @@ describe('design check', () => {
 const TINY_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg=='
 
+describe('canvas_capture through the capture hook', () => {
+  // The Studio inside a chat cannot be reached live: the host's hook draws the capture there, and
+  // its refusal (no Studio open) reaches the agent as is, without "open the editor".
+  const image = { data: TINY_PNG, mimeType: 'image/png', width: 2, height: 1 }
+
+  it("returns the hook's image with the file and the crop asked", async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const asked: unknown[] = []
+    const tools = createCanvasTools({
+      project,
+      capture: async (file, id, options) => {
+        asked.push([file.slug, id, options])
+        return image
+      },
+    })
+    const rect = { x: 0, y: 0, width: 100, height: 50 }
+    const result = await tool(tools, 'canvas_capture').run({ id: 'main:home', rect, width: 640 })
+    expect(result.image).toEqual(image)
+    expect(result.text).toBe('main:home: 2x1 px')
+    expect(asked).toEqual([['main', 'home', { rect, width: 640 }]])
+  })
+
+  it("gives the hook's reason, and goes on as before when the hook passes", async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const refusing = createCanvasTools({
+      project,
+      capture: async () => {
+        throw new Error('The Studio in the chat is not open.')
+      },
+    })
+    await expect(tool(refusing, 'canvas_capture').run({ id: 'main:home' })).rejects.toThrow(
+      'The Studio in the chat is not open.',
+    )
+    const passing = createCanvasTools({ project, capture: async () => undefined })
+    await expect(tool(passing, 'canvas_capture').run({ id: 'main:home' })).rejects.toThrow(
+      'is not connected',
+    )
+  })
+})
+
 describe('canvas_export', () => {
   // Exports land in the project folder through the host's writeFile; HTML comes from the files,
   // PNG, SVG and PDF from the editor, which draws them.

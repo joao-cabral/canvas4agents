@@ -10,6 +10,8 @@ import {
 import type {
   StudioApi,
   StudioArtboard,
+  StudioCapture,
+  StudioCaptureRequest,
   StudioExport,
   StudioFile,
   StudioKeepResult,
@@ -51,7 +53,12 @@ const ACTIVITY_MS = 1000
 /** While the page is hidden: still under the server's 5 s replay window. */
 const HIDDEN_ACTIVITY_MS = 3000
 
-type WireActivity = { status: ActivityState['status']; drafts: Draft[]; events: AgentEvent[] }
+type WireActivity = {
+  status: ActivityState['status']
+  drafts: Draft[]
+  events: AgentEvent[]
+  captures?: StudioCaptureRequest[]
+}
 
 const textOf = (content: readonly unknown[] | undefined) => {
   const item = content?.find(
@@ -92,6 +99,20 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
   /** An op whose result is empty (the tool answers `{ result: null }`). */
   const run = async (op: string, args: Record<string, unknown>) => {
     await call<unknown>(op, args)
+  }
+
+  // Who draws the agent's captures per project (they come with the activity).
+  const drawers = new Map<string, (request: StudioCaptureRequest) => Promise<StudioCapture>>()
+  const answerCapture = async (project: string, request: StudioCaptureRequest) => {
+    const draw = drawers.get(project)
+    try {
+      if (!draw) throw new Error('The Studio in the chat cannot capture yet.')
+      const capture = await draw(request)
+      await run('captured', { project, requestId: request.requestId, capture })
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error)
+      await run('captured', { project, requestId: request.requestId, error: text }).catch(() => {})
+    }
   }
 
   return {
@@ -145,6 +166,7 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
         try {
           const answer = await call<WireActivity>('activity', { project, since })
           if (stopped) return
+          for (const request of answer.captures ?? []) void answerCapture(project, request)
           let next = reduceActivity(state, { type: 'status', status: answer.status })
           for (const event of answer.events ?? []) {
             next = reduceActivity(next, { type: 'agent', event })
@@ -173,6 +195,13 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
       return () => {
         stopped = true
         clearTimeout(timer)
+      }
+    },
+
+    onCaptureRequest(project, draw) {
+      drawers.set(project, draw)
+      return () => {
+        if (drawers.get(project) === draw) drawers.delete(project)
       }
     },
 

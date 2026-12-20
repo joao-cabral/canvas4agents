@@ -49,7 +49,7 @@ npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
 
 Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
 or nothing), `canvas_create`, `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
-`canvas_capture` (it needs the live editor, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
+`canvas_capture` (it needs the live editor or the Studio open in the chat, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
 (the project's DESIGN.md and PRODUCT.md) (from `createCanvasTools` in `canvas4agents/agent`).
 
 With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
@@ -95,7 +95,10 @@ Each of these is used only when the host offers it. Without `ui/message`, a note
 context for the next message; without either, the Studio hides its chat actions.
 
 The agent's activity (what it is creating or editing) shows on the canvas: the View reads it
-every second.
+every second. With it come the agent's **captures**: `canvas_capture` works while the Studio is
+open in the chat (it draws the artboard and sends the image back); when it is not open, the tool
+says to show it with `canvas_open` and open it. **Comment replies** the agent writes show in the
+Studio as they are saved.
 
 ### Claude Desktop
 

@@ -41,11 +41,12 @@ import {
   Popover,
   usePopover,
 } from '../popover.js'
-import { SelectionBubble } from '../selection/selection-bubble.js'
+import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bubble.js'
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
-import type { CanvasViewport } from '../types.js'
+import type { CanvasComment, CanvasViewport } from '../types.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
+import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
 
 const ZOOM_MIN = 0.05
@@ -60,6 +61,8 @@ const HEADER_SPACE = 36
 const TOP_INSET = 56
 /** Room at the bottom for the toolbar when bringing an element into view. */
 const REVEAL_BOTTOM = 96
+/** Room at the sides when bringing an element into view. */
+const REVEAL_SIDE = 24
 /** Pixels per line when the wheel scrolls by lines (`deltaMode` 1). */
 const LINE_HEIGHT = 16
 /** The comment-mode cursor outside the artboards (inside, the bridge sets the same). */
@@ -133,6 +136,13 @@ export type ArtboardCanvasProps = {
   onHandleHover?: (hovering: boolean) => void
   /** Host actions in the selected element's bubble (see {@link SelectionBubbleProps.actions}). */
   renderBubbleActions?: (selection: CanvasSelection) => ReactNode
+  /**
+   * Whether the assistant is done with a comment it did not answer (its turn ended): the thread
+   * stops saying it is working on it. Default: it works until it replies.
+   */
+  commentSettled?: (comment: CanvasComment) => boolean
+  /** Host entries of the bubble's ⋯ menu (see {@link SelectionBubbleProps.menuItems}). */
+  renderBubbleMenuItems?: (selection: CanvasSelection) => readonly BubbleMenuItem[]
   /** Header buttons per artboard (after Settings). */
   renderArtboardActions?: (artboardId: string) => ReactNode
   /** A request to open an artboard's properties (from the bubble). */
@@ -168,6 +178,8 @@ export function ArtboardCanvas({
   toolbarExtras,
   toolbarHistory = 'toolbar',
   renderBubbleActions,
+  renderBubbleMenuItems,
+  commentSettled,
   onHandleHover,
   renderArtboardActions,
   onOpenProperties,
@@ -372,25 +384,31 @@ export function ArtboardCanvas({
     return () => element.removeEventListener('wheel', onWheel)
   }, [wheel, viewportBox])
 
-  /** Brings an element chosen outside the artboard into view, at the same zoom. */
+  /**
+   * Brings an element chosen outside the artboard into view, at the same zoom: only when it is
+   * not mostly on screen, and by the least move (`panToReveal`).
+   */
   const reveal = useCallback(
     (artboardId: string, rect: ArtboardRect) => {
       const frame = layout.find((entry) => entry.artboard.id === artboardId)
       if (!frame || !box.width) return
       const { x, y, zoom } = cameraRef.current
-      const left = x + (frame.left + rect.x) * zoom
-      const top = y + rect.y * zoom
-      const inView =
-        left >= 0 &&
-        left + rect.width * zoom <= box.width &&
-        top >= TOP_INSET &&
-        top + rect.height * zoom <= box.height - REVEAL_BOTTOM
-      if (inView) return
-      setManualCamera({
-        zoom,
-        x: box.width / 2 - (frame.left + rect.x + rect.width / 2) * zoom,
-        y: Math.min(box.height / 2 - (rect.y + rect.height / 2) * zoom, box.height / 3),
-      })
+      const pan = panToReveal(
+        {
+          x: x + (frame.left + rect.x) * zoom,
+          y: y + rect.y * zoom,
+          width: rect.width * zoom,
+          height: rect.height * zoom,
+        },
+        {
+          left: REVEAL_SIDE,
+          top: TOP_INSET,
+          right: box.width - REVEAL_SIDE,
+          bottom: box.height - REVEAL_BOTTOM,
+        },
+      )
+      if (!pan) return
+      setManualCamera({ zoom, x: x - pan.x, y: y - pan.y })
     },
     [layout, box],
   )
@@ -811,6 +829,11 @@ export function ArtboardCanvas({
                               ? renderBubbleActions(selection)
                               : undefined
                           }
+                          menuItems={
+                            renderBubbleMenuItems && selection?.artboardId === artboard.id
+                              ? renderBubbleMenuItems(selection)
+                              : undefined
+                          }
                           openImage={editor.imageRequest === selectedHere.nodeId}
                           revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
                           scope={viewport === 'mobile' ? 'mobile' : 'base'}
@@ -1094,6 +1117,7 @@ export function ArtboardCanvas({
               onReply={(input) => void editor.replyToThread(input)}
               onResolve={(resolved) => editor.resolveComment(threadComment.id, resolved)}
               openRequest={thread}
+              settled={commentSettled?.(threadComment) ?? false}
             />
           ) : null}
         </div>

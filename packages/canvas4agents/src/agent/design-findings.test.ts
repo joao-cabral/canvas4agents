@@ -173,6 +173,83 @@ describe('locateFindings with a linter that describes instead of quoting the sou
   })
 })
 
+// Impeccable's detector (`detect --json`, 3.x) as a host passes it on: message `<name>: <snippet>`,
+// the snippet as printed, `line` 0 for page-level findings.
+describe('locateFindings with the classes a finding names, and page-level findings', () => {
+  const PAGE = `<!doctype html>
+<html><head><style>.card-body{padding:2px}.kicker{font-size:12px}</style></head>
+<body>
+<main>
+<section class="hero"><p class="kicker">New release</p><h1>Ship faster today</h1></section>
+<div class="card"><div class="card-body"><h3>Plan</h3><p>Text</p></div></div>
+<div class="card"><div class="card-body"><h3>Team</h3><p>More</p></div></div>
+</main>
+</body></html>`
+  const impeccable = (rule: string, name: string, snippet: string, line: number) =>
+    finding({ rule, message: `${name}: ${snippet}`, snippet, line })
+
+  it('places cramped-padding on the box of the class it quotes, told apart by the line', () => {
+    const cramped = `<div> "card-body": children flush against border on top/bottom (no inset)`
+    const [first, second, anywhere] = locateFindings(PAGE, [
+      impeccable('cramped-padding', 'Cramped padding', cramped, 6),
+      impeccable('cramped-padding', 'Cramped padding', cramped, 7),
+      impeccable('cramped-padding', 'Cramped padding', cramped, 0),
+    ])
+    expect(first).toMatchObject({ nodeId: '0.1.0' })
+    expect(first?.approximate).toBeUndefined()
+    expect(second).toMatchObject({ nodeId: '0.2.0' })
+    // No line: both boxes remain, so it is only near the first.
+    expect(anywhere).toMatchObject({ nodeId: '0.1.0', approximate: true })
+  })
+
+  it('takes .name and class="…", and the quoted text as a tie-breaker', () => {
+    const [dotted, attribute, quoted] = locateFindings(PAGE, [
+      finding({ message: 'Padding of .card-body is under 8px' }),
+      finding({ snippet: '<div class="card-body">' }),
+      finding({ message: 'Box .card-body around "Team" is cramped' }),
+    ])
+    expect(dotted).toMatchObject({ nodeId: '0.1.0', approximate: true })
+    expect(attribute).toMatchObject({ nodeId: '0.1.0', approximate: true })
+    expect(quoted).toMatchObject({ nodeId: '0.2.0' })
+    expect(quoted?.approximate).toBeUndefined()
+    // A number is not a class (`3.5:1`), nor a class the page does not have.
+    const [contrast] = locateFindings(PAGE, [
+      finding({ message: 'Low contrast: 3.5:1 on .missing', line: 0 }),
+    ])
+    expect(contrast).toMatchObject({ scope: 'artboard' })
+    expect(contrast?.nodeId).toBeUndefined()
+  })
+
+  it('places a page-level finding by its quoted text or a bare class word, else the whole artboard', () => {
+    const [kicker, heading, font] = locateFindings(PAGE, [
+      impeccable(
+        'kicker-above-heading',
+        'Kicker / eyebrow label above heading',
+        'kicker "New release" above h1 "Ship faster today"',
+        0,
+      ),
+      impeccable(
+        'skipped-heading',
+        'Skipped heading level',
+        '<h1> "Ship faster today" followed by <h3> "Plan" (missing h2)',
+        0,
+      ),
+      impeccable('overused-font', 'Overused font', 'Primary font: inter', 0),
+    ])
+    expect(kicker).toMatchObject({ nodeId: '0.0.0' })
+    expect(heading).toMatchObject({ nodeId: '0.0.1' })
+    expect(font).toMatchObject({ scope: 'artboard' })
+    expect(font?.nodeId).toBeUndefined()
+    // A bare word that is a class, when no quote places it.
+    const [bare] = locateFindings(PAGE, [finding({ snippet: 'kicker label above a heading' })])
+    expect(bare).toMatchObject({ nodeId: '0.0.0' })
+    expect(findingLines([font as DesignFinding])).toEqual([
+      'Design check: 1 finding. Fix them with canvas_apply unless the brief or the user wants it so.',
+      '- warning overused-font: Overused font: Primary font: inter (whole artboard)',
+    ])
+  })
+})
+
 describe('plainMessage', () => {
   it('turns dashes used as punctuation into a colon or commas, and collapses whitespace', () => {
     expect(plainMessage('Low contrast — text is hard to read')).toBe(

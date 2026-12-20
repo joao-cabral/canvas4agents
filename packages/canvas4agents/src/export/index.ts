@@ -19,11 +19,14 @@ export {
 } from './export.js'
 export {
   DEFAULT_EXPORT_FOLDER,
+  EXPORT_EXTENSIONS,
   EXPORT_FORMATS,
   EXPORT_MIME,
   type ExportFormat,
   exportBaseName,
+  exportFileName,
   exportFolder,
+  numberedName,
   uniqueNames,
 } from './files.js'
 export { captureExportSnapshot, type ExportFrameOptions } from './frame.js'

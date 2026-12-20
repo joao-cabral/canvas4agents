@@ -140,6 +140,8 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
+        // The server runs on the person's machine: the Export menu's Open and Reveal work here.
+        openExports: true,
       })
       log(`Studio: ${studioUrl(studio.url, opened.key)}`)
       const urlOf = (file?: string) => studioUrl(studio.url, opened.key, file)
@@ -172,7 +174,7 @@ async function main() {
         }
         return made
       },
-      writeFile: (path, data) => writeProjectFile(directory, path, data),
+      writeFile: (path, data, options) => writeProjectFile(directory, path, data, options),
     })
     log(`Serving the HTML files in ${directory}`)
   }

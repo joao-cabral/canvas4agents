@@ -237,6 +237,8 @@ export type ExportInput = {
   combine: boolean
   /** Folder relative to the project, `/` between folders (`''` is the project folder). */
   folder: string
+  /** Replace files of the same name; else a new file is numbered (`-2`, `-3`…). */
+  overwrite: boolean
 }
 
 /** Validates canvas_export's input beyond its schema (and the folder: inside the project). */
@@ -280,6 +282,7 @@ export function parseExportInput(input: unknown): ExportInput {
     transparent: raw.transparent === true,
     combine: raw.combine !== false,
     folder: exportFolder(raw.path === undefined ? undefined : (raw.path as string)),
+    overwrite: raw.overwrite === true,
   }
 }
 
@@ -934,7 +937,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         const written: string[] = []
         for (const [index, entry] of files.entries()) {
           const path = `${request.folder ? `${request.folder}/` : ''}${names[index]}`
-          const where = await writeFile(path, entry.data)
+          const where = await writeFile(path, entry.data, { overwrite: request.overwrite })
           written.push(`- ${where}${entry.size ? ` (${entry.size})` : ''}`)
         }
         return json(

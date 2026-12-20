@@ -28,20 +28,43 @@ export function exportBaseName(name: string, fallback = 'artboard'): string {
   return slug || fallback
 }
 
+/** The extensions of exported files (a zip holds several). */
+export const EXPORT_EXTENSIONS = ['png', 'svg', 'pdf', 'html', 'zip'] as const
+
+/**
+ * The rule for a file name taken already: `count` 1 is `name`, then `-2`, `-3`… before the
+ * extension (`home@2x.png`, `home@2x-2.png`).
+ */
+export function numberedName(name: string, count: number): string {
+  if (count <= 1) return name
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? `${name.slice(0, dot)}-${count}${name.slice(dot)}` : `${name}-${count}`
+}
+
 /** `names` made unique by adding `-2`, `-3`… to repeats (compared without case). */
 export function uniqueNames(names: readonly string[]): string[] {
   const used = new Set<string>()
   return names.map((name) => {
-    const dot = name.lastIndexOf('.')
-    const stem = dot > 0 ? name.slice(0, dot) : name
-    const extension = dot > 0 ? name.slice(dot) : ''
     let candidate = name
     for (let count = 2; used.has(candidate.toLowerCase()); count++) {
-      candidate = `${stem}-${count}${extension}`
+      candidate = numberedName(name, count)
     }
     used.add(candidate.toLowerCase())
     return candidate
   })
+}
+
+/**
+ * `name` when it is a file name an export may have: letters, digits, spaces, `.`, `_`, `-` and
+ * `@` (`home@2x.png`), no folder, not hidden, no `..`, at most 120 characters, ending in one of
+ * {@link EXPORT_EXTENSIONS}. Undefined otherwise.
+ */
+export function exportFileName(name: unknown): string | undefined {
+  if (typeof name !== 'string' || name.length > 120) return undefined
+  const extension = /^[A-Za-z0-9][A-Za-z0-9 ._@-]*\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase()
+  if (!extension || !(EXPORT_EXTENSIONS as readonly string[]).includes(extension)) return undefined
+  if (name.includes('..') || name.trim() !== name) return undefined
+  return name
 }
 
 /**

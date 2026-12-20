@@ -44,6 +44,7 @@ import {
 import type {
   StudioApi,
   StudioComponent,
+  StudioExportItem,
   StudioFile,
   StudioHostAdapter,
   StudioOutMessage,
@@ -65,7 +66,14 @@ import {
   DesignMenu,
   type StudioDesignCommand,
 } from './design.js'
-import { ExportMenu, type ExportRequest, type ExportScopes, saveFile } from './export.js'
+import {
+  type ExportList,
+  ExportMenu,
+  type ExportRequest,
+  type ExportScopes,
+  exportedStatus,
+  saveExported,
+} from './export.js'
 import {
   elementItem,
   isTextField,
@@ -447,6 +455,30 @@ function StudioCanvas({
   >(null)
   const exportMenu = usePopover()
   const setExportOpen = exportMenu.setOpen
+  // The Export menu's recent exports: the project's export folder (read when the menu opens) and
+  // what this page saved (a host's download may say where, outside the folder).
+  const [savedExports, setSavedExports] = useState<StudioExportItem[]>([])
+  const [listedExports, setListedExports] = useState<{
+    project: string
+    items: StudioExportItem[]
+    open: boolean
+  }>()
+  const projectKey = project.key
+  useEffect(() => {
+    if (!exportMenu.open || !api.exports) return
+    let live = true
+    api
+      .exports(projectKey)
+      .then(({ exports, open }) => {
+        if (!live) return
+        const items = exports.map((item) => ({ ...item, project: projectKey }))
+        setListedExports({ project: projectKey, items, open })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [exportMenu.open, api, projectKey])
   const hasArtboards = useRef(false)
   hasArtboards.current = files.artboards.length > 0
   // ⇧⌘E opens the Export menu of the top right pill (shown while the file has artboards).
@@ -752,12 +784,19 @@ function StudioCanvas({
         const blob = new Blob([exported.data as Uint8Array<ArrayBuffer>], {
           type: exported.mimeType,
         })
-        await saveFile(exported.name, blob, host?.download?.bind(host))
+        const key = project.key
+        const keep = api.saveExport?.bind(api)
+        const saved = await saveExported(exported.name, blob, {
+          download: host?.download?.bind(host),
+          save: keep && ((name, data) => keep(key, name, data)),
+        })
+        if (saved) setSavedExports((list) => [{ ...saved, project: key }, ...list].slice(0, 20))
         const missing = exported.missing?.length
+        const done = exportedStatus(exported.name, saved)
         setStatus(
           missing
-            ? `Exported ${exported.name}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
-            : `Exported ${exported.name}`,
+            ? `${done}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
+            : done,
         )
       } catch (cause) {
         setStatus(`Could not export ${what}: ${message(cause)}`)
@@ -765,6 +804,50 @@ function StudioCanvas({
         setExporting(false)
       }
     })()
+  }
+  /**
+   * The project's recent exports (newest first, at most 10) and what can be done with each: the
+   * host's `openExport` / `revealExport`, else the server's for files of the export folder.
+   */
+  const recentExports = (): ExportList => {
+    const listed = listedExports?.project === project.key ? listedExports : undefined
+    const seen = new Set<string>()
+    const items = [
+      ...savedExports.filter((item) => item.project === project.key),
+      ...(listed?.items ?? []),
+    ]
+      .sort((a, b) => b.time - a.time)
+      .filter((item) => {
+        const id = item.path ?? `${item.name}@${item.time}`
+        if (seen.has(id)) return false
+        seen.add(id)
+        return true
+      })
+      .slice(0, 10)
+    const attempt = (item: StudioExportItem, verb: string, action: () => unknown) => () =>
+      void Promise.resolve()
+        .then(action)
+        .catch((cause) => setStatus(`Could not ${verb} ${item.name}: ${message(cause)}`))
+    return {
+      items,
+      actions: (item) => {
+        const path = listed?.open ? item.path : undefined
+        const open = host?.openExport
+          ? () => host.openExport?.(item)
+          : path && api.openExport
+            ? () => api.openExport?.(item.project, path)
+            : undefined
+        const reveal = host?.revealExport
+          ? () => host.revealExport?.(item)
+          : path && api.revealExport
+            ? () => api.revealExport?.(item.project, path)
+            : undefined
+        return {
+          ...(open ? { open: attempt(item, 'open', open) } : {}),
+          ...(reveal ? { reveal: attempt(item, 'reveal', reveal) } : {}),
+        }
+      },
+    }
   }
   /** The top right menu's places: the artboard shown, the selection, the whole file. */
   const exportScopes = (): ExportScopes => {
@@ -1057,6 +1140,7 @@ function StudioCanvas({
                   busy={exporting}
                   menu={exportMenu}
                   onExport={runExport}
+                  recent={recentExports()}
                   scopes={exportScopes()}
                   trigger="pill"
                 />

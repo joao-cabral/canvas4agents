@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { numberedName } from '../../export/files.js'
 import { DesignFindings } from '../design-findings.js'
 import { createMemoryStore, type MemoryStore } from '../store.js'
 import {
@@ -657,9 +658,14 @@ describe('canvas_export', () => {
     }[] = []
     const withWrites: ToolProject = {
       ...project,
-      writeFile: async (path, data) => {
-        written.set(path, data)
-        return path
+      // As writeProjectFile: a name taken gets -2, -3…, unless overwrite.
+      writeFile: async (path, data, options) => {
+        let where = path
+        for (let count = 2; !options?.overwrite && written.has(where); count++) {
+          where = numberedName(path, count)
+        }
+        written.set(where, data)
+        return where
       },
     }
     let live: LiveEditors | undefined
@@ -730,6 +736,14 @@ describe('canvas_export', () => {
     await expect(
       tool(tools, 'canvas_export').run({ format: 'html', id: 'home', nodeId: '7' }),
     ).rejects.toThrow('No element 7 in')
+    // Again: the files there stay, and the result gives the new names; overwrite replaces.
+    expect((await tool(tools, 'canvas_export').run({ format: 'html', id: 'home' })).text).toBe(
+      'Exported 1 file:\n- .canvas4agents/exports/home-2.html',
+    )
+    expect(
+      (await tool(tools, 'canvas_export').run({ format: 'html', id: 'home', overwrite: true }))
+        .text,
+    ).toBe('Exported 1 file:\n- .canvas4agents/exports/home.html')
   })
 
   it('checks its input and keeps files inside the project', async () => {
@@ -756,7 +770,9 @@ describe('canvas_export', () => {
       transparent: false,
       combine: true,
       folder: '.canvas4agents/exports',
+      overwrite: false,
     })
+    expect(parseExportInput({ format: 'png', overwrite: true }).overwrite).toBe(true)
   })
 
   it('needs the editor for images, and says where to open it', async () => {

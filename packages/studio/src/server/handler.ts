@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -6,9 +7,12 @@ import { fileURLToPath } from 'node:url'
 import {
   type CanvasFile,
   COMPONENTS_FILE,
+  exportFileOf,
   isArtboardId,
   isFileSlug,
+  listExports,
   type Project,
+  saveExport,
   serveActivity,
   type Workspace,
 } from '@canvas4agents/workspace'
@@ -20,9 +24,11 @@ import {
   type DraftTracker,
   readComponents,
 } from 'canvas4agents/agent'
+import { exportFileName } from 'canvas4agents/export'
 import {
   BLANK_ARTBOARD,
   STUDIO_DOCUMENT_LIMIT,
+  STUDIO_EXPORT_LIMIT,
   STUDIO_MESSAGE_LIMIT,
   type StudioFile,
 } from '../api.js'
@@ -57,6 +63,14 @@ export type StudioHandlerOptions = {
     response: ServerResponse,
     url: URL,
   ) => boolean | Promise<boolean>
+  /**
+   * Opening an export, or showing it in its folder, on this machine (`POST
+   * /api/exports/<project>/open` and `/reveal`, for files of the project's export folder only):
+   * `true` runs the system's opener (`open` and `open -R` on macOS, `explorer` on Windows,
+   * `xdg-open` elsewhere, on the folder to reveal); a function does it its own way. Off by
+   * default: only a server on the person's own machine should open things there.
+   */
+  openExports?: boolean | ((file: string, how: 'open' | 'reveal') => void | Promise<void>)
   /** Folder of the app's static files. Default: the app this package ships. */
   appRoot?: string
   /**
@@ -115,6 +129,13 @@ export function createStudioHandler(
         if (!options.onMessage) return json(res, 404, { error: 'no host' })
         options.onMessage(message as Record<string, unknown>)
         return void res.writeHead(204).end()
+      }
+
+      const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal))?$/.exec(route)
+      if (exported) {
+        const project = workspace.byKey(exported[1] ?? '')
+        if (!project) return drained(req, res, 404, { error: 'unknown project' })
+        return exportsRoute(options, project.directory, exported[2], req, res, url)
       }
 
       const match = /^\/api\/canvases\/([0-9a-f]{12})\/([a-z]+)(?:\/([^/]+))?$/.exec(route)
@@ -321,6 +342,76 @@ async function filesRoute(
   json(res, 405, { error: 'method' })
 }
 
+/**
+ * A project's exports: `GET` lists the export folder (`{ exports, open }`, newest first), `POST
+ * ?name=<file name>` saves the body there without replacing a file (`201`, the entry; `-2`,
+ * `-3`… on a repeat), and `POST open` / `POST reveal` (`{ path }`, a file of that folder) open it
+ * or show it in its folder when {@link StudioHandlerOptions.openExports} allows.
+ */
+async function exportsRoute(
+  options: StudioHandlerOptions,
+  directory: string,
+  action: string | undefined,
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+): Promise<void> {
+  if (action === undefined && req.method === 'GET') {
+    return json(res, 200, {
+      exports: await listExports(directory, EXPORTS_LISTED),
+      open: Boolean(options.openExports),
+    })
+  }
+  if (req.method !== 'POST') return drained(req, res, 405, { error: 'method' })
+  if (action === undefined) {
+    const name = exportFileName(url.searchParams.get('name'))
+    if (!name) return drained(req, res, 400, { error: 'bad file name' })
+    const tooLarge = { error: `larger than ${STUDIO_EXPORT_LIMIT / 1024 / 1024} MB` }
+    if (Number(req.headers['content-length'] ?? 0) > STUDIO_EXPORT_LIMIT) {
+      return drained(req, res, 413, tooLarge)
+    }
+    const data = await readBytes(req, STUDIO_EXPORT_LIMIT)
+    if (!data) return json(res, 413, tooLarge)
+    return json(res, 201, await saveExport(directory, name, data))
+  }
+  const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { path?: unknown } | null
+  const opener = options.openExports
+  if (!opener) return json(res, 404, { error: 'opening exports is off' })
+  const file = await exportFileOf(directory, body?.path)
+  if (!file) return json(res, 404, { error: 'not an export of the project' })
+  const how = action === 'reveal' ? 'reveal' : 'open'
+  await (opener === true ? openOnThisMachine(file, how) : opener(file, how))
+  res.writeHead(204).end()
+}
+
+/** How many exports `GET /api/exports/<project>` lists. */
+const EXPORTS_LISTED = 30
+
+/**
+ * Opens a file in its default app, or shows it in its folder, with the system's opener (found on
+ * `PATH`). Resolves once the opener started.
+ */
+export function openOnThisMachine(file: string, how: 'open' | 'reveal'): Promise<void> {
+  const [command, args] =
+    process.platform === 'darwin'
+      ? ['open', how === 'reveal' ? ['-R', file] : [file]]
+      : process.platform === 'win32'
+        ? ['explorer', how === 'reveal' ? [`/select,${file}`] : [file]]
+        : ['xdg-open', [how === 'reveal' ? path.dirname(file) : file]]
+  return new Promise((resolve, reject) => {
+    const child = spawn(command as string, args as string[], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    child.once('error', reject)
+    child.once('spawn', () => {
+      child.unref()
+      resolve()
+    })
+  })
+}
+
 /** "Keep this" (`{ id }`): the rest of the group goes to the trash; `restore` puts it back. */
 async function keepRoute(file: CanvasFile, req: IncomingMessage, res: ServerResponse) {
   const body = JSON.parse(await readBody(req, STUDIO_MESSAGE_LIMIT)) as { id?: unknown } | null
@@ -470,6 +561,29 @@ async function readBody(req: IncomingMessage, limit: number): Promise<string> {
     chunks.push(chunk)
   }
   return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The body as bytes, or undefined past `limit` (the rest is read and dropped). */
+async function readBytes(req: IncomingMessage, limit: number): Promise<Uint8Array | undefined> {
+  let size = 0
+  const chunks: Buffer[] = []
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length
+    if (size <= limit) chunks.push(chunk)
+  }
+  return size > limit ? undefined : new Uint8Array(Buffer.concat(chunks))
+}
+
+/** Answers once the body is read and dropped, so the client is done sending and reads it. */
+async function drained(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+): Promise<void> {
+  for await (const _ of req as AsyncIterable<Buffer>) {
+  }
+  json(res, status, body)
 }
 
 /**

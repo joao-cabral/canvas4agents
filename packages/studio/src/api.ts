@@ -131,7 +131,51 @@ export interface StudioApi {
   activity?(project: string, listener: (state: ActivityState) => void): () => void
   /** Stops the agent's running turn on a project; how many stopped. */
   stop?(project: string): Promise<number>
+
+  /**
+   * The files in the project's export folder (`.canvas4agents/exports/`), newest first: the
+   * Export menu lists them. `open`: whether {@link openExport} and {@link revealExport} work.
+   * Over HTTP: `GET /api/exports/<project>`.
+   */
+  exports?(project: string): Promise<{ exports: StudioExport[]; open: boolean }>
+  /**
+   * Saves an exported file in the project's export folder, never over a file (`-2`, `-3`…).
+   * Without a host `download`, the Studio saves there instead of downloading. Over HTTP: `POST
+   * /api/exports/<project>?name=<file name>`, the file as the body.
+   */
+  saveExport?(project: string, name: string, blob: Blob): Promise<StudioExport>
+  /** Opens an export (its `path`) in the default app of this machine. */
+  openExport?(project: string, path: string): Promise<void>
+  /** Shows an export in its folder (Finder, Explorer, the file manager). */
+  revealExport?(project: string, path: string): Promise<void>
 }
+
+/** An exported file: in the project's export folder, or saved by a host. */
+export type StudioExport = {
+  /** File name, such as `home@2x.png`. */
+  name: string
+  /** Relative to the project folder, when it is in it. */
+  path?: string
+  /** `png`, `svg`, `pdf`, `html` or `zip`. */
+  format: string
+  /** When it was made, in ms since 1970. */
+  time: number
+  size?: number
+  /** What the host says about it ("Saved in Downloads"), shown instead of "Exported <name>". */
+  label?: string
+}
+
+/** An export as the host adapter's `openExport` and `revealExport` get it. */
+export type StudioExportItem = StudioExport & { project: string }
+
+/**
+ * What a host's `download` may answer: `false` (the browser downloads the file), nothing (saved;
+ * the Studio says "Exported <name>"), or where it went.
+ */
+export type StudioDownloadResult =
+  | false
+  | undefined
+  | { name?: string; path?: string; label?: string }
 
 /**
  * Messages between the Studio and the app that embeds it (an agent's desktop window, an IDE
@@ -179,11 +223,23 @@ export interface StudioHostAdapter {
   onMessage?(listener: (message: StudioInMessage) => void): () => void
   /**
    * Saves an exported file (Export menu). A host whose frame cannot download (a sandbox without
-   * `allow-downloads`, a desktop shell) saves it its own way. Without it, or when it returns
-   * `false`, the browser downloads the file.
+   * `allow-downloads`, a desktop shell) saves it its own way, and may answer (or resolve to)
+   * where: `{ name?, path?, label? }` — the status line says the label, else "Exported <name>"
+   * and the path, and the Export menu lists it. `false`: the browser downloads the file. Without
+   * it, the Studio saves in the project (`StudioApi.saveExport`) or downloads.
    */
-  download?(name: string, blob: Blob): unknown
+  download?(
+    name: string,
+    blob: Blob,
+  ): StudioDownloadResult | Promise<StudioDownloadResult> | unknown
+  /** Opens an export of the Export menu's list. Without it, the server's `openExport` if any. */
+  openExport?(item: StudioExportItem): unknown
+  /** Shows an export in its folder. Without it, the server's `revealExport` if any. */
+  revealExport?(item: StudioExportItem): unknown
 }
+
+/** Largest exported file the server saves in a project (`StudioApi.saveExport`), in bytes. */
+export const STUDIO_EXPORT_LIMIT = 100 * 1024 * 1024
 
 /** Largest artboard or comments body the server takes, in bytes. */
 export const STUDIO_DOCUMENT_LIMIT = 4 * 1024 * 1024

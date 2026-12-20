@@ -40,6 +40,12 @@ export type DesignFinding = {
    * nothing told them apart): the editor says "near" and the tools "around".
    */
   approximate?: boolean
+  /**
+   * Set by the tools to `'artboard'` when the finding is about the whole page (a font, the page's
+   * outline) and nothing in it names an element: it has no `nodeId`, and the editor and the tools
+   * say "whole artboard".
+   */
+  scope?: 'artboard'
 }
 
 /** Findings kept at most per artboard. */
@@ -95,7 +101,9 @@ const where = (finding: DesignFinding) =>
       ? finding.selector
       : finding.line
         ? `line ${finding.line}`
-        : ''
+        : finding.scope === 'artboard'
+          ? 'whole artboard'
+          : ''
 
 const RANK: Record<DesignSeverity, number> = { error: 0, warning: 1, info: 2 }
 
@@ -127,7 +135,9 @@ export function findingGroupLines(
   const groups = byRule(findings)
   for (const { first, count } of groups.slice(0, limit)) {
     const place = where(first)
-    const at = place ? ` (${count > 1 ? `first ${place}` : place})` : ''
+    const at = place
+      ? ` (${count > 1 && first.scope !== 'artboard' ? `first ${place}` : place})`
+      : ''
     lines.push(
       `- ${first.severity} ${first.rule}${count > 1 ? ` ×${count}` : ''}: ${first.message}${at}`,
     )

@@ -205,6 +205,142 @@ describe('StudioApp', () => {
     await until(() => status().includes('Exported main-html.zip'))
   })
 
+  const exportMenuOf = () => {
+    const menu = () => document.querySelector<HTMLElement>('.c4a-studio-export-menu')
+    return {
+      menu,
+      open: () =>
+        act(async () =>
+          document
+            .querySelector<HTMLButtonElement>('.c4a-studio-pill-right [aria-label="Export"]')
+            ?.click(),
+        ),
+      item: (text: string) =>
+        [...(menu()?.querySelectorAll<HTMLButtonElement>('.c4a-menu-item') ?? [])].find((element) =>
+          element.textContent?.startsWith(text),
+        ),
+      recent: () =>
+        [...(menu()?.querySelectorAll<HTMLElement>('.c4a-studio-export-recent li') ?? [])].map(
+          (row) => ({
+            name: row.querySelector('.c4a-studio-export-name')?.textContent,
+            actions: [...row.querySelectorAll('button')].map((action) => action.textContent),
+          }),
+        ),
+      action: (name: string, label: 'Open' | 'Reveal') =>
+        menu()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label} ${name}"]`) ??
+        undefined,
+      status: () => document.querySelector('.c4a-studio-status')?.textContent ?? '',
+    }
+  }
+
+  test('says where a host saved an export and lists it, with the host’s Open and Reveal', async () => {
+    const answers: unknown[] = [
+      { name: 'home-2.html', path: '.canvas4agents/exports/home-2.html' },
+      Promise.resolve({ label: 'Saved about.html in Downloads' }),
+    ]
+    const opened: unknown[] = []
+    const host: StudioHostAdapter = {
+      post: () => true,
+      download: () => answers.shift(),
+      openExport: (item) => {
+        opened.push(['open', item])
+      },
+    }
+    await act(async () => root.render(<StudioApp api={seed()} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const ui = exportMenuOf()
+    await ui.open()
+    // Nothing exported yet: no list.
+    expect(ui.recent()).toEqual([])
+    await act(async () => ui.item('HTML')?.click())
+    await act(async () => ui.item('This artboard')?.click())
+    await until(() => ui.status().includes('Exported home-2.html in .canvas4agents/exports'))
+
+    await ui.open()
+    await act(async () => ui.item('All artboards')?.click())
+    await until(() => ui.status().includes('Saved about.html in Downloads'))
+
+    await ui.open()
+    // Newest first; Open only: this host cannot reveal.
+    expect(ui.recent()).toEqual([
+      { name: 'main-html.zip', actions: ['Open'] },
+      { name: 'home-2.html', actions: ['Open'] },
+    ])
+    await act(async () => ui.action('home-2.html', 'Open')?.click())
+    expect(opened).toEqual([
+      [
+        'open',
+        expect.objectContaining({
+          project: 'demo',
+          name: 'home-2.html',
+          path: '.canvas4agents/exports/home-2.html',
+          format: 'html',
+        }),
+      ],
+    ])
+    expect(ui.menu()).toBeNull()
+  })
+
+  test('without a host download, saves in the project through the server and lists its exports', async () => {
+    const base = seed()
+    const calls: string[] = []
+    let canOpen = false
+    const folder = [
+      {
+        name: 'agent.png',
+        path: '.canvas4agents/exports/agent.png',
+        format: 'png',
+        time: Date.now() - 5 * 60_000,
+      },
+    ]
+    const api = {
+      ...base,
+      exports: async (project: string) => {
+        calls.push(`list ${project}`)
+        return { exports: [...folder], open: canOpen }
+      },
+      saveExport: async (project: string, name: string, blob: Blob) => {
+        calls.push(`save ${project} ${name} ${await blob.text()}`)
+        const saved = {
+          name: 'home-2.html',
+          path: '.canvas4agents/exports/home-2.html',
+          format: 'html',
+          time: Date.now(),
+        }
+        folder.unshift(saved)
+        return saved
+      },
+      openExport: async (project: string, path: string) => {
+        calls.push(`open ${project} ${path}`)
+      },
+      revealExport: async (project: string, path: string) => {
+        calls.push(`reveal ${project} ${path}`)
+      },
+    }
+    await act(async () => root.render(<StudioApp api={api} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const ui = exportMenuOf()
+    await ui.open()
+    await until(() => ui.recent().length === 1)
+    // The server cannot open files here: listed, no actions.
+    expect(ui.recent()).toEqual([{ name: 'agent.png', actions: [] }])
+    expect(ui.menu()?.textContent).toContain('PNG · 5 min ago')
+    await act(async () => ui.item('HTML')?.click())
+    await act(async () => ui.item('This artboard')?.click())
+    await until(() => ui.status().includes('Exported home-2.html in .canvas4agents/exports'))
+    expect(calls).toContain('save demo home.html <h1>Home</h1>')
+
+    canOpen = true
+    await ui.open()
+    await until(() => ui.recent()[0]?.actions.length === 2)
+    expect(ui.recent()).toEqual([
+      { name: 'home-2.html', actions: ['Open', 'Reveal'] },
+      { name: 'agent.png', actions: ['Open', 'Reveal'] },
+    ])
+    await act(async () => ui.action('agent.png', 'Reveal')?.click())
+    await until(() => calls.includes('reveal demo .canvas4agents/exports/agent.png'))
+  })
+
   test('has no Chat actions without a host', async () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => shown().length === 2)
@@ -241,6 +377,12 @@ describe('StudioApp', () => {
                       nodeId: '0',
                       approximate: true,
                     },
+                    {
+                      rule: 'overused-font',
+                      severity: 'info',
+                      message: 'Overused font: Primary font: inter',
+                      scope: 'artboard',
+                    },
                   ],
                 },
                 { id: 'about', name: 'About', html: '<h1>About</h1>' },
@@ -264,7 +406,7 @@ describe('StudioApp', () => {
         '.c4a-artboard[data-artboard-id="home"] .c4a-studio-findings',
       )
     await until(() => Boolean(badge()))
-    expect(badge()?.textContent).toBe('2')
+    expect(badge()?.textContent).toBe('3')
     expect(badge()?.dataset.severity).toBe('error')
     expect(
       document.querySelector('.c4a-artboard[data-artboard-id="about"] .c4a-studio-findings'),
@@ -276,6 +418,11 @@ describe('StudioApp', () => {
     expect(list?.textContent).toContain('error · tiny-text')
     expect(list?.textContent).not.toContain('tiny-text · near')
     expect(list?.textContent).toContain('warning · low-contrast · near')
+    expect(list?.textContent).toContain('info · overused-font · whole artboard')
+    const whole = [...(list?.querySelectorAll<HTMLButtonElement>('.c4a-studio-finding') ?? [])].at(
+      -1,
+    )
+    expect(whole?.disabled).toBe(true)
     await act(async () => button('Ask the agent to fix them', list ?? document)?.click())
     expect(posted.find((message) => message.type === 'design')).toMatchObject({
       type: 'design',
@@ -286,10 +433,12 @@ describe('StudioApp', () => {
       findings: [
         expect.objectContaining({ rule: 'tiny-text', file: 'main', artboard: 'home' }),
         expect.objectContaining({ rule: 'low-contrast', approximate: true }),
+        expect.objectContaining({ rule: 'overused-font', scope: 'artboard' }),
       ],
       lines: [
         '- error tiny-text: Text under 12px (element 1)',
         '- warning low-contrast: Hard to read (around element 0)',
+        '- info overused-font: Overused font: Primary font: inter (whole artboard)',
       ],
     })
 

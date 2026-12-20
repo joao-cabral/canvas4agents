@@ -131,4 +131,31 @@ describe('httpStudioApi', () => {
     expect(calls[1]?.url).toBe('/api/canvases/abc123/files/ideas')
     expect(await api.stop?.('abc123')).toBe(2)
   })
+
+  test('lists, saves, opens and reveals exports; an older server lists none', async () => {
+    const { calls, fetch } = stub((call) => {
+      if (call.url === '/api/exports/old') return json({ error: 'not found' }, 404)
+      if (call.method === 'GET') return json({ exports: [{ name: 'a.png' }], open: true })
+      if (call.url.includes('?name=')) {
+        return json({ path: '.canvas4agents/exports/a-2.png', size: 1 }, 201)
+      }
+      return new Response(null, { status: 204 })
+    })
+    const api = httpStudioApi({ fetch })
+    expect(await api.exports?.('old')).toEqual({ exports: [], open: false })
+    expect(await api.exports?.('abc123')).toEqual({ exports: [{ name: 'a.png' }], open: true })
+    const saved = await api.saveExport?.('abc123', 'a@2x.png', new Blob(['x']))
+    expect(calls[2]?.url).toBe('/api/exports/abc123?name=a%402x.png')
+    expect(saved).toMatchObject({
+      name: 'a-2.png',
+      path: '.canvas4agents/exports/a-2.png',
+      format: 'png',
+    })
+    await api.revealExport?.('abc123', '.canvas4agents/exports/a-2.png')
+    expect(calls[3]).toMatchObject({
+      url: '/api/exports/abc123/reveal',
+      method: 'POST',
+      body: JSON.stringify({ path: '.canvas4agents/exports/a-2.png' }),
+    })
+  })
 })

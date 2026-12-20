@@ -1,5 +1,5 @@
-import type { ToolFile, ToolProject } from 'canvas4agents/agent'
-import type { CanvasFile } from './canvas-file.js'
+import type { ToolArtboard, ToolFile, ToolProject } from 'canvas4agents/agent'
+import type { Artboard, CanvasFile } from './canvas-file.js'
 import { findDesignContext } from './design-context.js'
 import { writeProjectFile } from './export-file.js'
 import type { Project } from './project.js'
@@ -22,9 +22,18 @@ export type ToolProjectOptions = {
 /**
  * A project on disk as the canvas tools' {@link ToolProject} (`createCanvasTools` in
  * `canvas4agents/agent`): files, artboards in their order, new artboards and files, comments.
- * Writes that reach a live editor are saved to the files too. Its `key` is the project's, so live
+ * Writes that reach a live editor are saved to the files too. Its files have a layout of rows
+ * (canvas_arrange). Its `key` is the project's, so live
  * editors that show several projects (the Studio) are matched on the project as well as the file.
  */
+const toolArtboard = (artboard: Artboard): ToolArtboard => ({
+  id: artboard.id,
+  name: artboard.name,
+  ...(artboard.group ? { group: artboard.group } : {}),
+  ...(artboard.row ? { row: artboard.row } : {}),
+  ...(artboard.column ? { column: artboard.column } : {}),
+})
+
 export function toolProject(project: Project, options: ToolProjectOptions = {}): ToolProject {
   const cache = new WeakMap<CanvasFile, ToolFile>()
   const wrap = (file: CanvasFile): ToolFile => {
@@ -40,19 +49,16 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         liveCollection: options.liveCollection?.(file) ?? file.slug,
         artboards: async () => {
           await file.sync()
-          return file.list().map((artboard) => ({
-            id: artboard.id,
-            name: artboard.name,
-            ...(artboard.group ? { group: artboard.group } : {}),
-          }))
+          return file.list().map(toolArtboard)
         },
-        create: async (inputs, group) => {
-          const created = await file.create(inputs, group)
-          return created.map((artboard) => ({
-            id: artboard.id,
-            name: artboard.name,
-            ...(artboard.group ? { group: artboard.group } : {}),
-          }))
+        create: async (inputs, group, place) => {
+          const created = await file.create(inputs, group, Date.now(), place ? { place } : {})
+          return created.map(toolArtboard)
+        },
+        arrange: async (moves, baseVersion) => {
+          const result = await file.arrange(moves, { baseVersion })
+          const artboards = result.artboards.map(toolArtboard)
+          return result.ok ? { ok: true, artboards } : { ok: false, conflict: true, artboards }
         },
         save: async (id, html) => {
           await file.write(id, html, { editedBy: 'agent' })
@@ -81,6 +87,7 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         : undefined
   return {
     key: project.key,
+    canArrange: true,
     files: async () => {
       await project.sync()
       return project.files().map(wrap)

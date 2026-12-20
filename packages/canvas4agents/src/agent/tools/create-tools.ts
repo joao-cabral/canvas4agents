@@ -9,6 +9,15 @@ import { elementDocument } from '../../export/html.js'
 import { createPdf } from '../../export/pdf.js'
 import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
 import { type AgentEventInput, callLabel, createLabel, editLabel } from '../activity.js'
+import {
+  ArrangeError,
+  type ArrangeMove,
+  type ArrangePlace,
+  cleanRow,
+  layoutRows,
+  layoutVersion,
+  type RowRef,
+} from '../arrange.js'
 import { qualifyId, splitId } from '../collections.js'
 import {
   addedHtml,
@@ -32,6 +41,7 @@ import type { DocumentStore } from '../store.js'
 import {
   type CanvasToolName,
   type JsonSchema,
+  PLACE,
   TOOL_INPUTS,
   type ToolTextOptions,
   toolDescriptions,
@@ -153,6 +163,7 @@ const TITLES: Record<CanvasToolName, string> = {
   canvas_reply_comment: 'Reply to a comment',
   canvas_components: 'List the project components',
   canvas_design_context: 'Read the design brief',
+  canvas_arrange: 'Arrange the artboards',
 }
 
 /** Validates the create input beyond its schema, so a bad call explains itself. */
@@ -160,12 +171,15 @@ export function parseCreateInput(input: unknown): {
   file?: string
   group?: string
   artboards: ToolArtboardInput[]
+  /** Where they go in the layout (ids as given, maybe qualified by file). */
+  place?: ArrangePlace
 } {
   const { group, artboards, file } = (input ?? {}) as {
     group?: unknown
     artboards?: unknown
     file?: unknown
   }
+  const place = parsePlace(input)
   if (!Array.isArray(artboards) || artboards.length < 1 || artboards.length > 4) {
     throw new Error('Pass 1 to 4 artboards.')
   }
@@ -195,7 +209,73 @@ export function parseCreateInput(input: unknown): {
     ...(fileName ? { file: fileName } : {}),
     ...(name ? { group: name } : {}),
     artboards: parsed,
+    ...(place ? { place } : {}),
   }
+}
+
+/** canvas_create's placement: one of below, before, after or row (with column), or none. */
+function parsePlace(input: unknown): ArrangePlace | undefined {
+  const raw = (input ?? {}) as Record<string, unknown>
+  const text = (key: string) => {
+    const value = raw[key]
+    if (value === undefined || value === null) return undefined
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new Error(`\`${key}\` must be an artboard id, such as one from canvas_list.`)
+    }
+    return value.trim()
+  }
+  const below = text('below')
+  const before = text('before')
+  const after = text('after')
+  const row = raw.row === null ? undefined : raw.row
+  if (row !== undefined && typeof row !== 'number' && (typeof row !== 'string' || !cleanRow(row))) {
+    throw new Error('`row` must be a row name or number.')
+  }
+  const column = raw.column === null ? undefined : raw.column
+  const given = [below, before, after, row].filter((value) => value !== undefined).length
+  if (given > 1) throw new Error('Give one place: `below`, `before`, `after` or `row`.')
+  if (column !== undefined && row === undefined) throw new Error('`column` goes with `row`.')
+  if (!given) return undefined
+  return {
+    ...(below ? { below } : {}),
+    ...(before ? { before } : {}),
+    ...(after ? { after } : {}),
+    ...(row !== undefined ? { row: row as RowRef } : {}),
+    ...(column !== undefined ? { column: column as number } : {}),
+  }
+}
+
+/** canvas_arrange's input, checked beyond its schema (ids as given, maybe qualified by file). */
+export function parseArrangeInput(input: unknown): {
+  file?: string
+  baseVersion: string
+  moves: ArrangeMove[]
+} {
+  const raw = (input ?? {}) as Record<string, unknown>
+  if (typeof raw.baseVersion !== 'string' || !raw.baseVersion.trim()) {
+    throw new Error(
+      'Pass `baseVersion`: the layoutVersion from canvas_describe without an id (or canvas_list).',
+    )
+  }
+  if (!Array.isArray(raw.moves) || !raw.moves.length) {
+    throw new Error(
+      'Pass `moves`: 1 to 50 moves, such as { "op": "move", "artboards": ["a2"], "below": "a" }.',
+    )
+  }
+  const moves = raw.moves.map((move, index) => {
+    if (!move || typeof move !== 'object' || Array.isArray(move)) {
+      throw new Error(`Move ${index + 1} is not an object.`)
+    }
+    const op = (move as { op?: unknown }).op
+    if (op !== 'move' && op !== 'moveRow' && op !== 'renameRow') {
+      throw new Error(
+        `Move ${index + 1} has the op ${JSON.stringify(op)}: use "move", "moveRow" or "renameRow".`,
+      )
+    }
+    return move as ArrangeMove
+  })
+  const file = typeof raw.file === 'string' && raw.file.trim() ? raw.file.trim() : undefined
+  return { ...(file ? { file } : {}), baseVersion: raw.baseVersion.trim(), moves }
 }
 
 const wholeIn = (value: unknown, min: number, max: number): value is number =>
@@ -324,8 +404,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
       : deps.live
   const options = deps.options ?? {}
   const shareLinks = Boolean(deps.editorUrl) && options.editorLink !== 'none'
+  const canArrange = project.canArrange === true
   const texts = toolDescriptions({
     ...options,
+    arrange: options.arrange ?? canArrange,
     editorLink: shareLinks ? 'share' : 'none',
     designBrief: options.designBrief ?? Boolean(project.designContext),
   })
@@ -406,6 +488,75 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     const owners: ToolFile[] = []
     for (const other of files) if (await has(other, parts.id)) owners.push(other)
     return { file: owners.length === 1 && owners[0] ? owners[0] : file, id: parts.id }
+  }
+
+  /** An artboard id of `file` without its file, from a ref that may be qualified. */
+  const localId = (file: ToolFile, ref: unknown): unknown => {
+    if (typeof ref !== 'string' || file.qualified === false) return ref
+    const parts = splitId(ref.trim())
+    if (parts.collection && parts.collection !== file.slug) {
+      throw new ArrangeError(
+        `"${ref}" is not in the file "${file.name}": artboards are placed within their own file.`,
+      )
+    }
+    return parts.id
+  }
+
+  /** A placement with the ids of `file`. */
+  const localPlace = (file: ToolFile, place: ArrangePlace): ArrangePlace => ({
+    ...place,
+    ...(place.below !== undefined ? { below: localId(file, place.below) as string } : {}),
+    ...(place.before !== undefined ? { before: localId(file, place.before) as string } : {}),
+    ...(place.after !== undefined ? { after: localId(file, place.after) as string } : {}),
+  })
+
+  /** The file a qualified id of the moves names, when one does. */
+  const fileOfMoves = (moves: readonly ArrangeMove[]): string | undefined => {
+    for (const move of moves) {
+      if (move.op !== 'move') continue
+      const refs = [
+        ...(Array.isArray(move.artboards) ? move.artboards : []),
+        move.below,
+        move.before,
+        move.after,
+      ]
+      for (const ref of refs) {
+        if (typeof ref === 'string' && splitId(ref).collection) return splitId(ref).collection
+      }
+    }
+    return undefined
+  }
+
+  /** The layout of a file as text: rows top to bottom, the column of each artboard. */
+  const layoutText = (file: ToolFile, artboards: readonly ToolArtboard[]): string => {
+    const rows = layoutRows(artboards)
+    const lines = [
+      `file: ${file.name} (${file.slug})`,
+      `layoutVersion: ${layoutVersion(artboards)}`,
+      `rows: ${rows.length}, top to bottom; columns line up across rows (column 1 is the leftmost)`,
+    ]
+    for (const row of rows) {
+      lines.push(
+        '',
+        `row ${row.number}${row.name === undefined ? ' (unnamed)' : ` "${row.name}"`}:`,
+      )
+      for (const { item, column } of row.cells) {
+        lines.push(`  column ${column}: ${qualified(file, item.id)} "${labelOf(item)}"`)
+      }
+    }
+    if (!rows.length) lines.push('', 'No artboards yet.')
+    return lines.join('\n')
+  }
+
+  /** Where each artboard is: `row 2, column 3`. */
+  const placesOf = (artboards: readonly ToolArtboard[]) => {
+    const places = new Map<string, string>()
+    for (const row of layoutRows(artboards)) {
+      for (const { item, column } of row.cells) {
+        places.set(item.id, `row ${row.number}, column ${column}`)
+      }
+    }
+    return places
   }
 
   const nameOf = async (file: ToolFile, id: string) => {
@@ -546,7 +697,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
       name,
       title: TITLES[name],
       description: texts[name],
-      input: TOOL_INPUTS[name],
+      input: name === 'canvas_create' && !canArrange ? createInputWithoutPlace : TOOL_INPUTS[name],
       run,
       ...extra,
     })
@@ -562,12 +713,25 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           file = await fileFor(parsed.file, true)
           if (!file.create)
             throw new Error(`The file "${file.name}" cannot get new artboards here.`)
+          if (parsed.place && !file.arrange) {
+            throw new Error(
+              `The file "${file.name}" has no layout to place artboards in: leave out below, before, after and row.`,
+            )
+          }
         } catch (error) {
           deps.onCreateFailed?.(call)
           throw error
         }
         const { group, artboards } = parsed
         const create = file.create.bind(file)
+        const placeFile = file
+        let place: ArrangePlace | undefined
+        try {
+          place = parsed.place ? localPlace(placeFile, parsed.place) : undefined
+        } catch (error) {
+          deps.onCreateFailed?.(call)
+          throw error
+        }
         const created = await track(
           call,
           file,
@@ -580,7 +744,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           },
           async () => {
             try {
-              const made = await create(artboards, group)
+              const made = place
+                ? await create(artboards, group, place)
+                : await create(artboards, group)
               // Before the end events, so an editor swaps its placeholders in place.
               deps.onCreated?.(call, file, made)
               return made
@@ -618,6 +784,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
             html: artboards[index]?.html ?? '',
           })),
         )
+        const places = canArrange && file.arrange ? placesOf(await file.artboards()) : undefined
         const brief = await project.designContext?.().catch(() => undefined)
         const notes = [
           ...(brief && !brief.design
@@ -628,7 +795,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         return json(
           [
             `Created ${created.length} artboard${created.length === 1 ? '' : 's'} in the canvas file "${file.name}"${file.location ? ` (files in ${file.location})` : ''}:`,
-            ...created.map((artboard) => `- ${qualified(file, artboard.id)}: ${labelOf(artboard)}`),
+            ...created.map((artboard) => {
+              const at = places?.get(artboard.id)
+              return `- ${qualified(file, artboard.id)}: ${labelOf(artboard)}${at ? ` (${at})` : ''}`
+            }),
             ...(warnings.length
               ? ['', 'Project components not reused:', ...warnings.map((line) => `- ${line}`)]
               : []),
@@ -673,7 +843,12 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
               },
             ]
           })
-          listed.push({ file: file.slug, name: file.name, artboards })
+          listed.push({
+            file: file.slug,
+            name: file.name,
+            ...(canArrange && file.arrange ? { layoutVersion: layoutVersion(order) } : {}),
+            artboards,
+          })
         }
         const url = shareUrl(shown ?? fallback)
         return json({
@@ -721,6 +896,15 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         root?: string
         maxNodes?: number
         maxDepth?: number
+      }
+      const { id: ref, file: fileRef } = (input ?? {}) as { id?: unknown; file?: string }
+      if (ref === undefined || ref === null || ref === '') {
+        if (!canArrange)
+          throw new Error('Pass `id`: the artboard to describe (ids from canvas_list).')
+        const file = await fileFor(fileRef)
+        return track(call, file, callLabel('layout'), async () =>
+          json(layoutText(file, await file.artboards())),
+        )
       }
       const { file, id } = await target(input as { id: string; file?: string })
       const event = {
@@ -789,6 +973,67 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
       result.status !== 'ok',
     )
   })
+
+  if (canArrange) {
+    add('canvas_arrange', async (input, call = {}) => {
+      const request = parseArrangeInput(input)
+      const files = await project.files()
+      // A plain id may contain ":" in a project whose ids are not qualified.
+      const flat = files.length === 1 && files[0]?.qualified === false
+      const file = await fileFor(request.file ?? (flat ? undefined : fileOfMoves(request.moves)))
+      const arrangeFile = file.arrange?.bind(file)
+      if (!arrangeFile) throw new Error(`The file "${file.name}" cannot be arranged here.`)
+      let moves: ArrangeMove[]
+      try {
+        moves = request.moves.map((move) =>
+          move.op === 'move'
+            ? {
+                ...localPlace(file, move),
+                op: 'move',
+                artboards: Array.isArray(move.artboards)
+                  ? (move.artboards.map((ref) => localId(file, ref)) as string[])
+                  : move.artboards,
+              }
+            : move,
+        )
+      } catch (error) {
+        if (error instanceof ArrangeError) return json(error.message, true)
+        throw error
+      }
+      const single =
+        moves.length === 1 && moves[0]?.op === 'move' && moves[0].artboards?.length === 1
+          ? (moves[0].artboards[0] as string)
+          : undefined
+      const event = {
+        ...callLabel('arrange', single ? await nameOf(file, single) : undefined),
+        ...(single ? { artboard: single } : {}),
+      }
+      type Outcome = { ok: boolean; text: string }
+      const outcome = await track<Outcome>(
+        call,
+        file,
+        event,
+        async () => {
+          try {
+            const result = await arrangeFile(moves, request.baseVersion)
+            const layout = layoutText(file, result.artboards)
+            return result.ok
+              ? { ok: true, text: `Arranged. The layout now:\n\n${layout}` }
+              : {
+                  ok: false,
+                  text: `conflict: the layout changed since ${request.baseVersion} (the user moved, added or deleted artboards). Nothing moved. Arrange again from this layout:\n\n${layout}`,
+                }
+          } catch (error) {
+            if (!(error instanceof ArrangeError)) throw error
+            const layout = layoutText(file, await file.artboards())
+            return { ok: false, text: `${error.message} Nothing moved. The layout:\n\n${layout}` }
+          }
+        },
+        (result) => ({ ok: result.ok }),
+      )
+      return json(outcome.text, !outcome.ok)
+    })
+  }
 
   add(
     'canvas_capture',
@@ -1128,5 +1373,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
 
   return tools
 }
+
+/** canvas_create's input without the placement fields, for a project without a layout. */
+const createInputWithoutPlace: JsonSchema = (() => {
+  const schema = TOOL_INPUTS.canvas_create as { properties: Record<string, unknown> }
+  const properties = { ...schema.properties }
+  for (const key of Object.keys(PLACE)) delete properties[key]
+  return { ...schema, properties }
+})()
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

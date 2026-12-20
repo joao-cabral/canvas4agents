@@ -111,8 +111,8 @@ export function projectOf(
 /**
  * An MCP server with the canvas tools (`createCanvasTools` in `canvas4agents/agent`):
  * canvas_create, canvas_list, canvas_read, canvas_describe, canvas_apply (with the version
- * check), canvas_comments, canvas_reply_comment, canvas_components and canvas_capture (which
- * needs a live editor), and the design skill as a prompt. Connect it to any transport.
+ * check), canvas_comments, canvas_reply_comment, canvas_components, canvas_capture (which
+ * needs a live editor) and, on a project, canvas_arrange, and the design skill as a prompt. Connect it to any transport.
  */
 /** Apps whose View called `canvas_studio`: their clients show the View. */
 const viewsSeen = new WeakSet<CanvasAppOptions>()

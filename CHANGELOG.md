@@ -3,6 +3,32 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to
+  bottom, with columns that line up across rows, and agents arrange them with a tool instead of
+  editing the manifest by hand.
+  - `canvas4agents/agent`: `canvas_arrange` (in `createCanvasTools`, for a project with
+    `canArrange` and files with `ToolFile.arrange`): `move` artboards `below` an artboard (the
+    row under it, in its column; a new row when that place is taken), `before` or `after` one,
+    or into a `row` (name or number; a new name makes a row) at a `column`; `moveRow`;
+    `renameRow`. All moves or none, with a version check (`baseVersion` is the file's
+    `layoutVersion`; `conflict` answers the current layout); the result shows the new layout;
+    unknown artboards, rows and files are explained. `canvas_create` takes the same placement
+    (`below`, `before`, `after`, `row`, `column`) and says where each new artboard is.
+    `canvas_describe` without an `id` answers the file's layout as text (rows, columns, order)
+    with its `layoutVersion`, and `canvas_list` gives `layoutVersion` per file. The pure
+    `arrange`, `layoutRows` and `layoutVersion` work on any list; the tool descriptions and the
+    design skill tell agents never to make a `group` to start a row and never to write the
+    manifest by hand.
+  - `@canvas4agents/workspace`: the manifest keeps an artboard's `row` and `column` (a manifest
+    without them is one row, as before); `CanvasFile.arrange(moves, { baseVersion })`,
+    `layoutVersion()`, and `create(…, { place })`, which refuses a bad place before writing; a
+    copy made `after` an artboard joins its row. `toolProject` sets `canArrange`.
+  - `canvas4agents/react` and the Studio: `CanvasArtboard.row` and `column`; `ArtboardCanvas`
+    stacks the rows and lines up the columns (each as wide as its widest artboard), and the
+    Studio passes them from the file, so a change shows with the next state like any other.
+
 ## 0.3.0-alpha.19
 
 - **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button

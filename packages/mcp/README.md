@@ -50,7 +50,9 @@ npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
 Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
 or nothing), `canvas_create`, `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
 `canvas_capture` (it needs the live editor or the Studio open in the chat, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
-(the project's DESIGN.md and PRODUCT.md) (from `createCanvasTools` in `canvas4agents/agent`).
+(the project's DESIGN.md and PRODUCT.md) and `canvas_arrange` (moves artboards and rows of a
+file's layout, such as A2 right below A, with a version check; `canvas_describe` without an `id`
+answers the layout and its `layoutVersion`) (from `createCanvasTools` in `canvas4agents/agent`).
 
 With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
 project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project,

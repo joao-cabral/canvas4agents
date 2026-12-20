@@ -12,6 +12,10 @@ export type StudioArtboard = {
   group?: string
   /** Desktop width in px. */
   width?: number
+  /** Its row in the file's layout (rows top to bottom); none: the unnamed row. */
+  row?: string
+  /** The column (1-based) it is anchored to in its row. */
+  column?: number
   version: string
   createdAt: number
   /** When its file last changed (ms). */

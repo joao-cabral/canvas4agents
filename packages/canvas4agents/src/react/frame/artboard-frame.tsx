@@ -95,6 +95,8 @@ export type ArtboardFrameProps = {
   height: number
   /** Left position in world px (the frame is absolutely positioned when set). */
   left?: number
+  /** Top position in world px, with `left`; default 0. */
+  top?: number
   /** Scale of the world around it (canvas zoom); 1 outside a canvas. */
   zoom?: number
   /** The chosen artboard: a focus ring on the frame. */
@@ -156,6 +158,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   width,
   height,
   left,
+  top = 0,
   zoom = 1,
   selected = false,
   selection,
@@ -234,7 +237,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
       className="c4a-artboard"
       data-artboard-id={id}
       data-selected={selected || undefined}
-      style={left === undefined ? { width } : { position: 'absolute', top: 0, left, width }}
+      style={left === undefined ? { width } : { position: 'absolute', top, left, width }}
     >
       {header ? (
         <div

@@ -55,6 +55,7 @@ import {
   resolveCamera,
 } from './camera-fit.js'
 import { type DockWidths, dockLevel } from './dock.js'
+import { gridPlaces } from './grid.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -64,6 +65,10 @@ const ZOOM_MAX = 4
 const ZOOM_STEP = 1.25
 const ZOOM_PRESETS = [0.25, 0.5, 1, 2] as const
 const GAP = 64
+/** Between rows of artboards: room for the headers of the row below, zoomed out too. */
+const ROW_GAP = 240
+/** World px of the last row a fit of several rows shows (about a first screen). */
+const FIT_ROW_HEIGHT = 800
 const PADDING = 32
 /** Room above the artboards for their header (screen px). */
 const HEADER_SPACE = 36
@@ -120,9 +125,13 @@ function naturalWidth(element: HTMLElement): number {
   return Math.ceil(content + gaps + box)
 }
 
-/** Fits an artboard's width at the top, refitted as the canvas changes size. */
-function spanHold(item: { left: number; width: number }): CameraHold {
-  return { kind: 'span', span: { left: item.left, width: item.width }, offset: { x: 0, y: 0 } }
+/** Fits an artboard's width at the top (of its row), refitted as the canvas changes size. */
+function spanHold(item: { left: number; top: number; width: number }): CameraHold {
+  return {
+    kind: 'span',
+    span: { left: item.left, width: item.width },
+    offset: { x: 0, y: item.top },
+  }
 }
 
 /** How the camera fits the canvas (`camera-fit.ts`), below `top` px of bars. */
@@ -276,8 +285,7 @@ export function ArtboardCanvas({
   )
   const layout = useMemo(() => {
     void documents.revision
-    let left = 0
-    return shownArtboards.map((artboard) => {
+    const sized = shownArtboards.map((artboard) => {
       const entry = documents.read(artboard.id)
       const frameHtml = entry?.frameHtml ?? artboard.html
       const frameKey = entry?.frameKey ?? 0
@@ -291,7 +299,6 @@ export function ArtboardCanvas({
         artboard,
         frameHtml,
         frameKey,
-        left,
         width,
         /** Height measured in this load: only with it can a still be rendered. */
         measured: current,
@@ -299,9 +306,23 @@ export function ArtboardCanvas({
         lastHeight: measured,
         height: artboardHeight(artboard.height, measured, viewport),
       }
-      left += width + GAP
       return item
     })
+    const places = gridPlaces(
+      sized.map((item) => ({
+        id: item.artboard.id,
+        ...(item.artboard.row ? { row: item.artboard.row } : {}),
+        ...(item.artboard.column ? { column: item.artboard.column } : {}),
+        width: item.width,
+        height: item.height,
+      })),
+      GAP,
+      ROW_GAP,
+    )
+    return sized.map((item) => ({
+      ...item,
+      ...(places.get(item.artboard.id) ?? { left: 0, top: 0 }),
+    }))
   }, [shownArtboards, viewport, heights, documents, canvasId])
   useEffect(() => {
     for (const item of layout) {
@@ -310,12 +331,19 @@ export function ArtboardCanvas({
     }
   }, [layout, canvasId, viewport])
 
-  const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
-  const worldHeight = layout.reduce((tallest, item) => Math.max(tallest, item.height), 0)
+  const worldWidth = layout.reduce((right, item) => Math.max(right, item.left + item.width), 0)
+  const worldHeight = layout.reduce((bottom, item) => Math.max(bottom, item.top + item.height), 0)
+  // With several rows, a fit shows the top of each row (the first screen of the last one), so
+  // the whole grid reads at once; one row fits its width, and tall pages scroll as before.
+  const lastTop = layout.reduce((top, item) => Math.max(top, item.top), 0)
+  const fitHeight = lastTop > 0 ? lastTop + FIT_ROW_HEIGHT : undefined
+  const fitWorld = useMemo(
+    () => ({ width: worldWidth, height: worldHeight, ...(fitHeight ? { fitHeight } : {}) }),
+    [worldWidth, worldHeight, fitHeight],
+  )
   const camera = useMemo(
-    () =>
-      resolveCamera(hold, box, { width: worldWidth, height: worldHeight }, fitOptions(topInset)),
-    [hold, box, worldWidth, worldHeight, topInset],
+    () => resolveCamera(hold, box, fitWorld, fitOptions(topInset)),
+    [hold, box, fitWorld, topInset],
   )
   const cameraRef = useRef(camera)
   cameraRef.current = camera
@@ -362,8 +390,8 @@ export function ArtboardCanvas({
   boxRef.current = box
   const layoutRef = useRef(layout)
   layoutRef.current = layout
-  const worldWidthRef = useRef(worldWidth)
-  worldWidthRef.current = worldWidth
+  const fitWorldRef = useRef(fitWorld)
+  fitWorldRef.current = fitWorld
   useEffect(
     () =>
       attachCamera(editor.camera, {
@@ -371,18 +399,20 @@ export function ArtboardCanvas({
         set: (next) => setHold({ kind: 'user', camera: { ...next, zoom: clampZoom(next.zoom) } }),
         panBy: (dx, dy) =>
           setHold((current) =>
-            panHold(current, dx, dy, cameraRef.current.zoom, worldWidthRef.current),
+            panHold(current, dx, dy, cameraRef.current.zoom, fitWorldRef.current),
           ),
         zoomAt,
         fit: () => setHold(FIT),
-        pin: () => setHold((current) => pinHold(current, worldWidthRef.current)),
+        pin: () => setHold((current) => pinHold(current, fitWorldRef.current)),
         focusArtboard: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
           if (item) setHold(spanHold(item))
         },
         artboardRect: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
-          return item ? { x: item.left, y: 0, width: item.width, height: item.height } : undefined
+          return item
+            ? { x: item.left, y: item.top, width: item.width, height: item.height }
+            : undefined
         },
         size: () => boxRef.current,
         element: () => viewportBox.current,
@@ -451,7 +481,7 @@ export function ArtboardCanvas({
       const pan = panToReveal(
         {
           x: x + (frame.left + rect.x) * zoom,
-          y: y + rect.y * zoom,
+          y: y + (frame.top + rect.y) * zoom,
           width: rect.width * zoom,
           height: rect.height * zoom,
         },
@@ -463,7 +493,7 @@ export function ArtboardCanvas({
         },
       )
       if (!pan) return
-      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, worldWidthRef.current))
+      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, fitWorldRef.current))
     },
     [layout, box, topInset],
   )
@@ -626,6 +656,7 @@ export function ArtboardCanvas({
         items: layout.map((item) => ({
           id: item.artboard.id,
           left: item.left,
+          top: item.top,
           width: item.width,
           height: item.height,
         })),
@@ -671,7 +702,7 @@ export function ArtboardCanvas({
       if (!frame) return { left: 0, top: 0 }
       return {
         left: camera.x + (frame.left + Math.min(rect.x + rect.width, frame.width)) * camera.zoom,
-        top: camera.y + rect.y * camera.zoom,
+        top: camera.y + (frame.top + rect.y) * camera.zoom,
       }
     },
     [layout, camera],
@@ -858,6 +889,7 @@ export function ArtboardCanvas({
                     id={artboard.id}
                     key={artboard.id}
                     left={item.left}
+                    top={item.top}
                     live={live}
                     name={artboard.name}
                     nameHint={t.artboardHint}

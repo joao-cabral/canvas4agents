@@ -25,7 +25,14 @@ const ENTER_MARGIN = 0.25
 /** ...and the wider margin in which a live one stays live, so panning at the edge does not flicker. */
 const KEEP_MARGIN = 0.6
 
-export type ResidencyItem = { id: string; left: number; width: number; height: number }
+/** An artboard's world rect; `top` is 0 when absent (one row). */
+export type ResidencyItem = {
+  id: string
+  left: number
+  top?: number
+  width: number
+  height: number
+}
 
 export type ResidencyInput = {
   items: readonly ResidencyItem[]
@@ -58,7 +65,7 @@ function onScreen(
   margin: number,
 ) {
   const left = camera.x + item.left * camera.zoom
-  const top = camera.y
+  const top = camera.y + (item.top ?? 0) * camera.zoom
   const right = left + item.width * camera.zoom
   const bottom = top + item.height * camera.zoom
   const dx = box.width * margin

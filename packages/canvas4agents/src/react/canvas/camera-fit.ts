@@ -11,8 +11,14 @@ import type { CanvasCamera } from './camera.js'
 
 export type FitBox = { width: number; height: number }
 
-/** World px shown across the canvas: from `left`, `width` wide. */
-export type CameraSpan = { left: number; width: number }
+/**
+ * World px shown across the canvas: from `left`, `width` wide; with `height`, also at most that
+ * many world px down from the top line (rows of a grid).
+ */
+export type CameraSpan = { left: number; width: number; height?: number }
+
+/** The world, from 0, 0; `fitHeight`: world px down a fit shows (none: it fits the width only). */
+export type FitWorld = FitBox & { fitHeight?: number }
 
 export type CameraHold =
   /** Fits every artboard: follows the canvas size and new artboards. */
@@ -42,7 +48,12 @@ const clamp = (zoom: number, options: FitOptions) =>
 /** The camera that shows `span` across the canvas, centered, at the top, never above 100%. */
 export function fitSpan(box: FitBox, span: CameraSpan, options: FitOptions): CanvasCamera {
   if (!(box.width > 0) || !(span.width > 0)) return { x: options.padding, y: options.top, zoom: 1 }
-  const zoom = clamp(Math.min(1, (box.width - options.padding * 2) / span.width), options)
+  const across = (box.width - options.padding * 2) / span.width
+  const down =
+    span.height && span.height > 0 && box.height > 0
+      ? (box.height - options.top - options.padding) / span.height
+      : Number.POSITIVE_INFINITY
+  const zoom = clamp(Math.min(1, across, down > 0 ? down : across), options)
   return {
     zoom,
     x: Math.max(options.padding, (box.width - span.width * zoom) / 2) - span.left * zoom,
@@ -71,11 +82,11 @@ export function keepVisible(camera: CanvasCamera, box: FitBox, world: FitBox): C
 export function resolveCamera(
   hold: CameraHold,
   box: FitBox,
-  world: FitBox,
+  world: FitWorld,
   options: FitOptions,
 ): CanvasCamera {
   if (hold.kind === 'user') return keepVisible(hold.camera, box, world)
-  if (hold.kind === 'fit') return fitSpan(box, { left: 0, width: world.width }, options)
+  if (hold.kind === 'fit') return fitSpan(box, fitSpanOf(world), options)
   const fitted = fitSpan(box, hold.span, options)
   return {
     zoom: fitted.zoom,
@@ -84,11 +95,20 @@ export function resolveCamera(
   }
 }
 
-/** Keep the artboards where they are while more are added: a fit becomes a span of the world. */
-export function pinHold(hold: CameraHold, worldWidth: number): CameraHold {
-  return hold.kind === 'fit'
-    ? { kind: 'span', span: { left: 0, width: worldWidth }, offset: { x: 0, y: 0 } }
-    : hold
+/** The span a fit of `world` shows. */
+function fitSpanOf(world: FitWorld): CameraSpan {
+  return world.fitHeight
+    ? { left: 0, width: world.width, height: world.fitHeight }
+    : { left: 0, width: world.width }
+}
+
+/**
+ * Keep the artboards where they are while more are added: a fit becomes a span of the world
+ * (`world`, or its width alone).
+ */
+export function pinHold(hold: CameraHold, world: number | FitWorld): CameraHold {
+  const span = fitSpanOf(typeof world === 'number' ? { width: world, height: 0 } : world)
+  return hold.kind === 'fit' ? { kind: 'span', span, offset: { x: 0, y: 0 } } : hold
 }
 
 /**
@@ -100,13 +120,13 @@ export function panHold(
   dx: number,
   dy: number,
   zoom: number,
-  worldWidth: number,
+  world: number | FitWorld,
 ): CameraHold {
   if (hold.kind === 'user') {
     const { camera } = hold
     return { kind: 'user', camera: { ...camera, x: camera.x + dx, y: camera.y + dy } }
   }
-  const span = pinHold(hold, worldWidth)
+  const span = pinHold(hold, world)
   if (span.kind !== 'span' || !(zoom > 0)) return span
   return {
     ...span,

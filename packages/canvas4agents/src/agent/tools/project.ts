@@ -1,3 +1,4 @@
+import type { ArrangeMove, ArrangePlace } from '../arrange.js'
 import type { CollectionStore } from '../collections.js'
 import type { DesignContext } from '../design-brief.js'
 import type {
@@ -10,8 +11,22 @@ import type {
 } from '../live.js'
 import type { DocumentStore } from '../store.js'
 
-/** An artboard as the tools list it: its place in the file's order, name and group. */
-export type ToolArtboard = { id: string; name: string; group?: string }
+/**
+ * An artboard as the tools list it: its place in the file's order, name and group, and its row
+ * and column anchor in the file's layout (`layoutRows` in `canvas4agents/agent`).
+ */
+export type ToolArtboard = {
+  id: string
+  name: string
+  group?: string
+  row?: string
+  column?: number
+}
+
+/** What `ToolFile.arrange` answers: the new layout, or `conflict` when it changed since `baseVersion`. */
+export type ToolArrangeResult =
+  | { ok: true; artboards: readonly ToolArtboard[] }
+  | { ok: false; conflict: true; artboards: readonly ToolArtboard[] }
 
 export type ToolArtboardInput = { name: string; html: string; width?: number }
 
@@ -39,8 +54,23 @@ export interface ToolFile {
   readonly location?: string
   /** Order, names and groups. */
   artboards(): Promise<readonly ToolArtboard[]>
-  /** New artboards after the others (variations share `group`). Without it, no canvas_create. */
-  create?(inputs: readonly ToolArtboardInput[], group?: string): Promise<ToolArtboard[]>
+  /**
+   * New artboards after the others (variations share `group`), or at `place` in the layout (only
+   * asked of a file with `arrange`; a bad place throws an `ArrangeError` before anything is
+   * written). Without it, no canvas_create.
+   */
+  create?(
+    inputs: readonly ToolArtboardInput[],
+    group?: string,
+    place?: ArrangePlace,
+  ): Promise<ToolArtboard[]>
+  /**
+   * Moves artboards and rows of the layout (`arrange` in `canvas4agents/agent`), only when it is
+   * still at `baseVersion` (`layoutVersion` of `artboards()`); a bad move throws an
+   * `ArrangeError` and changes nothing. Without it, the file cannot be arranged (canvas_arrange
+   * says so).
+   */
+  arrange?(moves: readonly ArrangeMove[], baseVersion: string): Promise<ToolArrangeResult>
   /**
    * Writes HTML without a version check, after the live editor took the write, so it survives
    * the editor closing before it saves.
@@ -74,6 +104,8 @@ export interface ToolProject {
   setOpen?(slug: string): Promise<void>
   /** `false`: no file takes new artboards (no canvas_create). Default `true`. */
   readonly canCreate?: boolean
+  /** `true`: its files have `arrange` (canvas_arrange is listed). Default `false`. */
+  readonly canArrange?: boolean
   /**
    * The project's design brief (`findDesignContext` in @canvas4agents/workspace). With it the tools
    * point the agent to it and canvas_design_context returns it. `extra` goes into that result as

@@ -20,6 +20,8 @@ export type CanvasCameraAnimation = {
 export type CanvasCameraDriver = {
   get: () => CanvasCamera
   set: (camera: CanvasCamera) => void
+  /** Moves the view without taking it from the fit (default: `set`). */
+  panBy?: (dx: number, dy: number) => void
   zoomAt: (ratio: number, at?: { x: number; y: number }) => void
   fit: () => void
   pin: () => void
@@ -36,8 +38,9 @@ const animations = new WeakMap<CanvasCameraControl, number>()
 
 /**
  * The camera of the canvas that shows an editor's artboards. Points passed in are client px
- * (`event.clientX`); rectangles are world px. Moving it by hand (`set`, `panBy`, `zoomAt`,
- * `animateTo`) stops the zoom to fit until `fit()`.
+ * (`event.clientX`); rectangles are world px. `set`, `zoomAt` and `animateTo` take it from the
+ * zoom to fit until `fit()`, as the person's own moves do; `pin`, `panBy` and `focusArtboard`
+ * keep refitting it (with their move) when the canvas changes size, until the person moves it.
  */
 export type CanvasCameraControl = {
   /** The camera now; `undefined` with no canvas mounted. */
@@ -50,7 +53,10 @@ export type CanvasCameraControl = {
   zoomAt: (ratio: number, at?: { clientX: number; clientY: number }) => void
   /** Back to zoom to fit (follows the canvas size and new artboards again). */
   fit: () => void
-  /** Keeps the camera where it is: adding artboards or resizing no longer refits it. */
+  /**
+   * Keeps the artboards where they are: adding artboards no longer refits the camera; a resize
+   * still fits the same ones, until the person moves it.
+   */
   pin: () => void
   /** Fits an artboard's width at the top (the double click on its name). */
   focusArtboard: (artboardId: string) => void
@@ -81,6 +87,7 @@ export function createCameraControl(): CanvasCameraControl {
       const driver = drivers.get(control)
       if (!driver) return
       stop(control)
+      if (driver.panBy) return driver.panBy(dx, dy)
       const camera = driver.get()
       driver.set({ ...camera, x: camera.x + dx, y: camera.y + dy })
     },

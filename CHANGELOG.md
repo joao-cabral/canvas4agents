@@ -58,6 +58,17 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     does not fit the canvas, and scrolls sideways if it still does not; `ArtboardCanvas` takes
     `topInset` (the room over the canvas for a host's bars, default 56). A popover that fits
     neither below nor above its trigger stays in the frame and scrolls.
+  - The camera fits the frame it ends up in. A host's frame often settles after the first paint
+    (a chat card that becomes a side panel); a camera that a program had placed meanwhile (kept
+    still while the agent adds artboards, an artboard shown, the agent's cursor followed) stayed
+    fitted to the old size, so a page started halfway down the panel and ran off its right edge.
+    Until the person moves the camera (wheel, pinch, drag, zoom keys or menu), it is refitted on
+    every resize, with what the program did kept; then it stays theirs, only kept in view
+    (`camera-fit.ts`, pure). `editor.camera.pin`, `panBy` and `focusArtboard` now follow the
+    canvas size; `set`, `zoomAt` and `animateTo` stop it, as before.
+  - The tool dock folds below its full width plus 24 px a side (was 8), measured from its items
+    (the comment tool's menu button included) and again when one changes size: a frame a few px
+    wider than what the host shows no longer cuts its last button.
 
 ## 0.3.0-alpha.18
 

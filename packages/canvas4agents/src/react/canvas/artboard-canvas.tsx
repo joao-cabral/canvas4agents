@@ -46,6 +46,14 @@ import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bub
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
 import type { CanvasComment, CanvasViewport } from '../types.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
+import {
+  type CameraHold,
+  FIT,
+  type FitOptions,
+  panHold,
+  pinHold,
+  resolveCamera,
+} from './camera-fit.js'
 import { dockCompact } from './dock.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
@@ -89,15 +97,37 @@ function clampZoom(zoom: number) {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
 }
 
-/** Camera that shows `width` world px from `left`, at the top, never above 100%. */
-function cameraFor(box: BoxSize, left: number, width: number, top = TOP_INSET): CanvasCamera {
-  if (!box.width || !width) return { x: PADDING, y: top + HEADER_SPACE, zoom: 1 }
-  const zoom = clampZoom(Math.min(1, (box.width - PADDING * 2) / width))
-  return {
-    zoom,
-    x: Math.max(PADDING, (box.width - width * zoom) / 2) - left * zoom,
-    y: top + HEADER_SPACE,
-  }
+/** The width a flex row would take with nothing capped: its items, gaps, padding and border. */
+function naturalWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element)
+  const items = [...element.children] as HTMLElement[]
+  const px = (value: string) => Number.parseFloat(value) || 0
+  const content = items.reduce((sum, item) => {
+    const itemStyle = getComputedStyle(item)
+    return (
+      sum +
+      item.getBoundingClientRect().width +
+      px(itemStyle.marginLeft) +
+      px(itemStyle.marginRight)
+    )
+  }, 0)
+  const gaps = px(style.columnGap) * Math.max(0, items.length - 1)
+  const box =
+    px(style.paddingLeft) +
+    px(style.paddingRight) +
+    px(style.borderLeftWidth) +
+    px(style.borderRightWidth)
+  return Math.ceil(content + gaps + box)
+}
+
+/** Fits an artboard's width at the top, refitted as the canvas changes size. */
+function spanHold(item: { left: number; width: number }): CameraHold {
+  return { kind: 'span', span: { left: item.left, width: item.width }, offset: { x: 0, y: 0 } }
+}
+
+/** How the camera fits the canvas (`camera-fit.ts`), below `top` px of bars. */
+function fitOptions(top: number): FitOptions {
+  return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
 }
 
 export type ArtboardCanvasProps = {
@@ -219,7 +249,8 @@ export function ArtboardCanvas({
   } = editor
   const [box, setBox] = useState<BoxSize>({ width: 0, height: 0 })
   // `null` = follows the box (zoom to fit); a manual camera starts at the first gesture.
-  const [manualCamera, setManualCamera] = useState<CanvasCamera | null>(null)
+  // The camera: fitted until the person moves it (`camera-fit.ts`).
+  const [hold, setHold] = useState<CameraHold>(FIT)
   const [panning, setPanning] = useState(false)
 
   useEffect(() => {
@@ -274,11 +305,12 @@ export function ArtboardCanvas({
   }, [layout, canvasId, viewport])
 
   const worldWidth = layout.length ? (layout.at(-1)?.left ?? 0) + (layout.at(-1)?.width ?? 0) : 0
-  const fitCamera = useMemo(
-    () => cameraFor(box, 0, worldWidth, topInset),
-    [box, worldWidth, topInset],
+  const worldHeight = layout.reduce((tallest, item) => Math.max(tallest, item.height), 0)
+  const camera = useMemo(
+    () =>
+      resolveCamera(hold, box, { width: worldWidth, height: worldHeight }, fitOptions(topInset)),
+    [hold, box, worldWidth, worldHeight, topInset],
   )
-  const camera = manualCamera ?? fitCamera
   const cameraRef = useRef(camera)
   cameraRef.current = camera
 
@@ -287,12 +319,12 @@ export function ArtboardCanvas({
   const [cameraPage, setCameraPage] = useState(pageId)
   if (cameraPage !== pageId) {
     setCameraPage(pageId)
-    setManualCamera(null)
+    setHold(FIT)
   }
 
   const updateCamera = useCallback(
     (change: (current: CanvasCamera) => CanvasCamera) =>
-      setManualCamera((current) => change(current ?? cameraRef.current)),
+      setHold(() => ({ kind: 'user', camera: change(cameraRef.current) })),
     [],
   )
   const zoomAt = useCallback(
@@ -314,27 +346,33 @@ export function ArtboardCanvas({
   const focusArtboard = useCallback(
     (artboardId: string) => {
       const item = layout.find((entry) => entry.artboard.id === artboardId)
-      if (item) setManualCamera(cameraFor(box, item.left, item.width, topInset))
+      if (item) setHold(spanHold(item))
       editor.selectArtboard(artboardId)
     },
-    [layout, box, editor.selectArtboard, topInset],
+    [layout, editor.selectArtboard],
   )
 
   const boxRef = useRef(box)
   boxRef.current = box
   const layoutRef = useRef(layout)
   layoutRef.current = layout
+  const worldWidthRef = useRef(worldWidth)
+  worldWidthRef.current = worldWidth
   useEffect(
     () =>
       attachCamera(editor.camera, {
         get: () => cameraRef.current,
-        set: (next) => setManualCamera({ ...next, zoom: clampZoom(next.zoom) }),
+        set: (next) => setHold({ kind: 'user', camera: { ...next, zoom: clampZoom(next.zoom) } }),
+        panBy: (dx, dy) =>
+          setHold((current) =>
+            panHold(current, dx, dy, cameraRef.current.zoom, worldWidthRef.current),
+          ),
         zoomAt,
-        fit: () => setManualCamera(null),
-        pin: () => setManualCamera((current) => current ?? cameraRef.current),
+        fit: () => setHold(FIT),
+        pin: () => setHold((current) => pinHold(current, worldWidthRef.current)),
         focusArtboard: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
-          if (item) setManualCamera(cameraFor(boxRef.current, item.left, item.width, topInset))
+          if (item) setHold(spanHold(item))
         },
         artboardRect: (artboardId) => {
           const item = layoutRef.current.find((entry) => entry.artboard.id === artboardId)
@@ -343,7 +381,7 @@ export function ArtboardCanvas({
         size: () => boxRef.current,
         element: () => viewportBox.current,
       }),
-    [editor.camera, zoomAt, viewportBox, topInset],
+    [editor.camera, zoomAt, viewportBox],
   )
   useEffect(() => {
     emitCamera(editor.camera, camera)
@@ -419,7 +457,7 @@ export function ArtboardCanvas({
         },
       )
       if (!pan) return
-      setManualCamera({ zoom, x: x - pan.x, y: y - pan.y })
+      setHold((current) => panHold(current, -pan.x, -pan.y, zoom, worldWidthRef.current))
     },
     [layout, box, topInset],
   )
@@ -439,7 +477,7 @@ export function ArtboardCanvas({
         return true
       }
       if (input.shift && input.code === 'Digit1') {
-        setManualCamera(null)
+        setHold(FIT)
         return true
       }
       if (input.shift && input.code === 'Digit0') {
@@ -495,7 +533,7 @@ export function ArtboardCanvas({
 
   const switchViewport = (next: CanvasViewport) => {
     editor.setViewport(next)
-    setManualCamera(null)
+    setHold(FIT)
   }
 
   // Virtualization (`residency.ts`): the artboard in use and the ones on screen are live; the
@@ -661,12 +699,20 @@ export function ArtboardCanvas({
   const insertMenu = usePopover()
   const [fullDockWidth, setFullDockWidth] = useState(0)
   const compactDock = dockCompact(box.width, fullDockWidth)
+  // Its natural width, from its items (the dock itself is capped at the canvas's width), again
+  // whenever one of them changes size (the comment tool's menu button comes and goes).
   useLayoutEffect(() => {
-    if (compactDock) return
     const element = dock.current
-    // Its natural width: the dock is capped at the canvas's width and scrolls past it.
-    const width = element ? element.scrollWidth + element.offsetWidth - element.clientWidth : 0
-    if (width && width !== fullDockWidth) setFullDockWidth(width)
+    if (compactDock || !element) return
+    const measure = () => {
+      const width = naturalWidth(element)
+      if (width) setFullDockWidth((current) => (current === width ? current : width))
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(measure)
+    for (const child of element.children) observer.observe(child)
+    return () => observer.disconnect()
   })
   const activeInsertable =
     insertMode && toolbarInsertables.find((insertable) => insertable.kind === editor.insertKind)
@@ -948,7 +994,7 @@ export function ArtboardCanvas({
               <MenuItem
                 icon={<FitIcon />}
                 onSelect={() => {
-                  setManualCamera(null)
+                  setHold(FIT)
                   zoomMenu.setOpen(false)
                 }}
                 shortcut="⇧1"

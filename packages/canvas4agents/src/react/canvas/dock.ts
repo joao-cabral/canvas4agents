@@ -1,7 +1,10 @@
 // How the canvas's tool dock (the toolbar at the bottom) fits a narrow canvas. No DOM.
 
-/** Room kept on each side of the dock. */
-export const DOCK_MARGIN = 8
+/**
+ * Room kept on each side of the dock before it folds: more than its 8 px of CSS margin, so a
+ * host's frame a few px wider than what it shows (or a font a bit wider) never cuts its ends.
+ */
+export const DOCK_MARGIN = 24
 
 /**
  * Whether the dock folds its insert tools into one "Insert" menu: when the full dock (measured

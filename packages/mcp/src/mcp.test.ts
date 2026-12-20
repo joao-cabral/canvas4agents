@@ -3,6 +3,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mcpStudioApi } from '@canvas4agents/studio'
 import { createStudioBackend } from '@canvas4agents/studio/server'
 import { openProject, toolProject, Workspace } from '@canvas4agents/workspace'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -529,6 +530,29 @@ describe('Studio app (MCP Apps)', () => {
   }
 
   const names = (tools: { name: string }[]) => tools.map((tool) => tool.name)
+
+  // The View's StudioApi is these tool calls: the Studio in a chat must read, save (with the
+  // version check), and get the server's words on a refusal, over the real tool.
+  it("serves the View's mcpStudioApi over canvas_studio", async () => {
+    const { client, key, file, dir } = await appServer()
+    const api = mcpStudioApi({
+      callServerTool: (params) =>
+        client.callTool(params) as ReturnType<Parameters<typeof mcpStudioApi>[0]['callServerTool']>,
+    })
+    const state = await api.state(key, 'pricing')
+    expect(state.projects[0]?.file.name).toBe('Pricing')
+    const home = await api.readArtboard(file, 'home')
+    expect(home?.html).toContain('Home')
+    const saved = await api.saveArtboard(file, 'home', '<h1>Hi</h1>', home?.version ?? '', [])
+    expect(saved.status).toBe('ok')
+    expect(
+      await api.saveArtboard(file, 'home', '<h1>Late</h1>', home?.version ?? '', []),
+    ).toMatchObject({ status: 'conflict', html: '<h1>Hi</h1>' })
+    expect(await api.readArtboard(file, 'gone')).toBeUndefined()
+    await expect(api.renameFile(key, 'nope', 'X')).rejects.toMatchObject({ code: 'not_found' })
+    const exported = await api.saveExport?.(key, 'home.svg', new Blob(['<svg/>']))
+    expect(await readFile(join(dir, exported?.path ?? ''), 'utf8')).toBe('<svg/>')
+  })
 
   // Claude Desktop shows MCP Apps without declaring the extension: the app goes to every client.
   it('lists canvas_open, the app-only canvas_studio and the View, declared or not', async () => {

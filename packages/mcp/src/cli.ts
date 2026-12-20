@@ -14,7 +14,7 @@ import {
 import { toolProject, Workspace, writeProjectFile } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
+import { ActivityHub, DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
 import type { CanvasAppOptions } from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
@@ -156,6 +156,8 @@ async function main() {
   let live: LiveHub | undefined
   let projectKey: string | undefined
   let hooks: CanvasMcpOptions['hooks']
+  // The agent's activity for the Studio app without a live hub: its View reads it (`activity`).
+  let appActivity: ActivityHub | undefined
   if (values.live) {
     const port = values.port ? Number(values.port) : DEFAULT_LIVE_PORT
     const hubOptions = {
@@ -187,10 +189,11 @@ async function main() {
     projectKey = opened.key
     log(`Serving the canvas files in ${opened.root}`)
     if (!values['no-app']) {
+      if (!live) appActivity = new ActivityHub()
       app = {
         backend: createStudioBackend({
           workspace,
-          ...(live ? { activity: live.activity } : {}),
+          activity: live?.activity ?? (appActivity as ActivityHub),
           // Open and Reveal run on this machine: only when the client is on it too (stdio).
           openExports: !values.http,
         }),
@@ -257,6 +260,7 @@ async function main() {
     createCanvasMcpServer({
       ...(project ? { project } : {}),
       ...(live ? { live } : {}),
+      ...(appActivity ? { activity: appActivity } : {}),
       ...(projectKey ? { projectKey } : {}),
       ...(hooks ? { hooks } : {}),
       ...(app ? { app } : {}),

@@ -1,97 +1,130 @@
-:root {
-  color-scheme: light dark;
-  --c4a-bg: #ffffff;
-  --c4a-fg: #1c1b1a;
-  --c4a-muted: #6b6762;
-  --c4a-line: #e4e1dc;
-  --c4a-accent: #2f5bd3;
-  font:
-    14px / 1.45 system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
-}
-
-.c4a-dark {
-  --c4a-bg: #1d1c1b;
-  --c4a-fg: #f1efec;
-  --c4a-muted: #a29d96;
-  --c4a-line: #36332f;
-  --c4a-accent: #8aa8ff;
-}
-
+/* The View's frame: the inline card in the chat, or the Studio filling the host's full view. */
+html,
 body {
   margin: 0;
-  background: var(--c4a-bg);
-  color: var(--c4a-fg);
+  background: transparent;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
 }
 
-.view {
+html.c4a-dark,
+html.c4a-dark body {
+  color-scheme: dark;
+}
+
+.view-studio {
   box-sizing: border-box;
-  max-width: 720px;
-  padding: 16px 20px;
+  min-height: 420px;
+  overflow: hidden;
 }
 
-.head {
+/* The Studio fills its frame and never scrolls the page: the canvas pans instead. */
+.view-studio > .c4a-root {
+  height: 100%;
+}
+
+.view-inline {
+  box-sizing: border-box;
+}
+
+.view-card {
+  color: var(--c4a-fg);
+  border: 1px solid var(--c4a-border);
+  border-radius: 12px;
+  background: var(--c4a-bg);
+  padding: 14px 16px 16px;
+}
+
+.view-card-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
-.status,
-.host,
-.meta {
-  color: var(--c4a-muted);
-  font-size: 13px;
-}
-
-.status.error {
-  color: #c4372b;
-}
-
-.lead {
-  margin: 8px 0 12px;
-}
-
-.project h2 {
-  margin: 0 0 4px;
+.view-card-head strong {
+  display: block;
   font-size: 15px;
 }
 
-.project ul {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--c4a-line);
+.view-card-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--c4a-fg-muted);
 }
 
-.project li {
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--c4a-line);
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  margin: 12px 0;
-}
-
-button {
+.view-open {
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--c4a-accent);
+  color: var(--c4a-accent-fg, #fff);
   font: inherit;
-  padding: 6px 12px;
-  border: 1px solid var(--c4a-line);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--c4a-accent);
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-button:disabled {
-  color: var(--c4a-muted);
-  cursor: default;
+.view-open:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 2px;
+}
+
+.view-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.view-thumbs li {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--c4a-fg-muted);
+}
+
+.view-thumbs li > span {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A page drawn at its width, scaled down to the card: a picture, not a page to use. */
+.view-thumb {
+  position: relative;
+  height: 110px;
+  overflow: hidden;
+  border: 1px solid var(--c4a-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.view-thumb iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 900px;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.view-more {
+  display: grid;
+  place-items: center;
+  height: 110px;
+  border: 1px dashed var(--c4a-border);
+  border-radius: 8px;
+}
+
+.view-error {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--c4a-danger);
 }

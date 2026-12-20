@@ -5,6 +5,29 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
+- **The Studio as an MCP App, now the real Studio (preview).** With `--project` (or `--studio`),
+  `canvas_open` and `canvas_create` show the Studio inside chat clients that show MCP Apps, such
+  as Claude Desktop. In the chat it is a card with the file, a few artboards and **Open the
+  Studio**; in full screen (Claude's side panel) it is the whole Studio, saving in the project
+  through `canvas_studio` with the usual version check.
+  - **Talk to the agent from the Studio:** a comment that mentions `@Agent` (or "Send to Agent"),
+    **Chat** on an element or artboard, and the Design menu send a note to the chat
+    (`ui/message`), which starts a turn; notes sent together go as one message. Claude asks the
+    person to allow each one, and the status line says so. The selection and the comments left
+    on the canvas go to the model's context (`ui/update-model-context`), so "this" in the next
+    message is the selected element. Exports save through the chat (`ui/download-file`) when the
+    host offers it. Each is feature-detected per host; without them the Studio hides its chat
+    actions.
+  - The agent's activity shows on the canvas: the View reads it every second. Without `--live`,
+    the server now keeps an activity hub for the app.
+  - `@canvas4agents/studio`: `mcpStudioApi(app)` (`StudioApi` over the app tool,
+    `McpStudioError`), `mcpHostAdapter(app)` (the host adapter above). `StudioApp` takes
+    `syncAddress={false}` (leave the page's address alone) and `stills={false}` (every artboard
+    live, for hosts that block `blob:` images); a host adapter may set `chat: false`, a
+    `sendNotice`, and answer `post` with a status text; the Studio sends a `comments` message with
+    the open comments left since it opened. The Export format is remembered in memory where
+    storage throws.
+  - `canvas4agents`: `ArtboardCanvas` takes `stills={false}`.
 - `canvas4agents`: the artboard bridge works in a host page with an opaque origin (`"null"`,
   a sandbox without `allow-same-origin`, as chat clients serve MCP Apps). It posted to the host's
   origin, which `postMessage` refuses for `"null"` with a SyntaxError, so the editor went silent.

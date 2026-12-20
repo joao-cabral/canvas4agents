@@ -91,6 +91,39 @@ app that embeds the Studio passes `host` (`StudioHostAdapter`): it gets `selecti
 `artboard`, `comment` and `choice` messages with a note for its agent, and can send `canvas` (show
 a project or file) and `submitted`.
 
+### In an MCP App
+
+`@canvas4agents/mcp` serves the Studio as an MCP App View (`STUDIO_MCP_APP_HTML` in
+`@canvas4agents/studio/server`: one HTML file, scripts and styles inline). Its entry runs the same
+`StudioApp` on an ext-apps `App`:
+
+```tsx
+import { App } from '@modelcontextprotocol/ext-apps'
+import { mcpHostAdapter, mcpStudioApi, StudioApp } from '@canvas4agents/studio'
+
+const app = new App({ name: 'canvas4agents Studio', version })
+await app.connect()
+<StudioApp
+  api={mcpStudioApi(app)} // each method calls the server's app tool canvas_studio
+  host={mcpHostAdapter(app, { hostName: app.getHostVersion()?.name })}
+  syncAddress={false} // the sandbox's address is not the Studio's
+  stills={blobImagesShow} // false where the host’s policy blocks blob: images
+/>
+```
+
+- `mcpStudioApi(app)` calls `canvas_studio` (`{ op, ...args }`) for each method. A refusal
+  rejects with `McpStudioError` (`code` and the server's text); `activity` reads the agent's
+  activity every second (`activityInterval`; the server keeps events for 5 s); `saveExport` sends
+  base64.
+- `mcpHostAdapter(app)` feature-detects what the host offers (`getHostCapabilities()`), never its
+  name: notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, batched
+  into one message; the selection, the comments left in the Studio (`comments` message) and kept
+  proposals → `ui/update-model-context`, one block that replaces the last; exports →
+  `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
+  text; without either, `chat` is `false` and the Studio hides its chat actions.
+- The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB: they throw in the
+  hosts' sandboxes. The Export format is remembered in memory.
+
 ## Export
 
 The Export menu (top right, ⇧⌘E; also in each artboard's header and the selection bubble) saves

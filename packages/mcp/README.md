@@ -74,8 +74,47 @@ With `--project` or `--studio`, the server also offers the Studio as an
   It is marked app-only, so hosts that honor that keep it from the model.
 - `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
 
-**For now the View is a placeholder.** It shows the project, its files and the artboards of the
-shown file. The Studio itself comes in the next version.
+**The View is the Studio.** In the chat it is a card with the file and a few of its artboards,
+and an **Open the Studio** button. In full screen (Claude Desktop's side panel, a host's full
+view) it is the whole Studio: pages, the inspector, comments, "Keep this", Export. Edits are saved
+in the project through `canvas_studio`, with the same version check as the browser Studio, so an
+edit never overwrites a change the agent made in the meantime.
+
+The person can talk to the agent from there:
+
+- **A comment that mentions `@Agent`** (or with "Send to Agent" checked), **Chat** on an element or
+  an artboard, and the Design menu send a note to the chat (`ui/message`): the chat starts a turn
+  with it. Notes sent together, or while the chat waits, go as one message. Claude asks the person
+  to allow each message; the Studio says so in its status line.
+- **The selection and the comments left on the canvas** go to the model's context
+  (`ui/update-model-context`): in the person's next message, "this" is the selected element.
+- **Export** saves through the chat (`ui/download-file`) when the host offers it, else in the
+  project's export folder.
+
+Each of these is used only when the host offers it. Without `ui/message`, a note waits in the
+context for the next message; without either, the Studio hides its chat actions.
+
+The agent's activity (what it is creating or editing) shows on the canvas: the View reads it
+every second.
+
+### Claude Desktop
+
+In `claude_desktop_config.json` (Settings › Developer › Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "canvas4agents": {
+      "command": "npx",
+      "args": ["-y", "@canvas4agents/mcp", "--project", "/path/to/your/project"]
+    }
+  }
+}
+```
+
+Restart Claude Desktop, then ask for a page: the result shows the Studio's card in the chat. Open
+it for the side panel. To try a local build, use `"command": "node"` and
+`"args": ["/path/to/canvas4agents/packages/mcp/dist/cli.js", "--project", "/path/to/project"]`.
 
 The app is offered to every client. Some hosts show MCP Apps without declaring that they do, and
 clients without them ignore it: they get the tools' text as before.

@@ -1547,9 +1547,21 @@
     0 0 0 3px var(--c4a-accent-soft),
     var(--c4a-shadow);
 }
-/* The host's message field: room for a placeholder that names the host's chat. */
+/* The host's message field: room for a placeholder that names the host's chat (narrower only
+   in a narrow canvas, from `promptPlacement`). */
 .c4a-prompt {
   width: 380px;
+}
+.c4a-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 0 0;
+}
+.c4a-prompt-header .c4a-breadcrumb {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0;
 }
 .c4a-breadcrumb {
   margin: 0;

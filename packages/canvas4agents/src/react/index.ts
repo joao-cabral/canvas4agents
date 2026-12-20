@@ -61,6 +61,12 @@ export {
   PromptComposer,
   useLocalComments,
 } from './comments/comments.js'
+export {
+  artboardPromptTarget,
+  type PromptBox,
+  type PromptPlace,
+  promptPlacement,
+} from './comments/prompt-placement.js'
 export { DrawLayer, PenOptions } from './draw/draw-tool.js'
 export {
   type CanvasPen,

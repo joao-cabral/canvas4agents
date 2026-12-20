@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { StudioOutMessage } from '../api.js'
-import { batchText, type McpHostApp, mcpHostAdapter } from './mcp-host.js'
+import {
+  batchText,
+  CONTEXT_ONLY,
+  type McpHostApp,
+  mcpHostAdapter,
+  referenceText,
+} from './mcp-host.js'
 
 // The person talks to the agent from the Studio inside the chat: a note they send must start a
 // turn with what they pointed at, what they select must reach the agent's context without a
@@ -68,9 +74,9 @@ describe('mcpHostAdapter', () => {
   test('a comment for the agent starts a turn with its note', async () => {
     vi.useFakeTimers()
     const { app, messages } = fakeApp(BOTH)
-    const host = mcpHostAdapter(app, { hostName: 'Claude' })
+    const host = mcpHostAdapter(app, { hostName: 'Example Chat' })
     expect(host.chat).toBe(true)
-    expect(host.sendNotice).toContain('Claude asks')
+    expect(host.sendNotice).toContain('Example Chat asks')
     const sent = host.post(comment('c1', 'Make it bigger'))
     await vi.advanceTimersByTimeAsync(300)
     await expect(sent).resolves.toBe(true)
@@ -128,9 +134,15 @@ describe('mcpHostAdapter', () => {
     })
     await vi.advanceTimersByTimeAsync(400)
     expect(contexts).toHaveLength(1)
-    expect(contexts[0]?.text).toContain('Selected now (what "this" means in their next message)')
-    expect(contexts[0]?.text).toContain('nodeId "0.1"')
-    expect(contexts[0]?.text).not.toContain('nodeId "0"')
+    const text = contexts[0]?.text ?? ''
+    expect(text.startsWith(CONTEXT_ONLY)).toBe(true)
+    expect(text).toContain(
+      'Currently selected (what "this" means if their message says "this"): the element with nodeId "0.1" in the artboard "Home" (id main:home)',
+    )
+    expect(text).not.toContain('nodeId "0"')
+    // Facts, not orders: the selection's own note (for a message they send) is not in it.
+    expect(text).not.toContain('Selected in artboard')
+    expect(text).not.toMatch(/\b(Pass|Continue from|before arranging)\b/)
     expect(contexts[0]?.text).toContain('Comment c9 on artboard "Home": Too generic')
     expect(contexts[0]?.structured).toMatchObject({
       studio: {
@@ -183,9 +195,9 @@ describe('mcpHostAdapter', () => {
   test('Chat asks for the instruction where a message starts a turn; it leads the message', async () => {
     vi.useFakeTimers()
     const { app, messages } = fakeApp(BOTH)
-    const host = mcpHostAdapter(app, { hostName: 'Claude' })
+    const host = mcpHostAdapter(app, { hostName: 'Example Chat' })
     expect(host.askInstruction).toBe(true)
-    expect(host.instructionPlaceholder).toBe('Ask the agent about this… or type in Claude')
+    expect(host.instructionPlaceholder).toBe('Ask the agent about this… or type in Example Chat')
     const sent = host.post({
       ...selection('0.1'),
       type: 'element',
@@ -197,11 +209,69 @@ describe('mcpHostAdapter', () => {
       'Make it bolder\n\nSelected in artboard "Home": element nodeId "0.1"',
     ])
 
+    // A host whose handshake gives no name (or a blank one) is "the chat".
+    expect(mcpHostAdapter(fakeApp(BOTH).app).instructionPlaceholder).toBe(
+      'Ask the agent about this… or type in the chat',
+    )
+    expect(mcpHostAdapter(fakeApp(BOTH).app, { hostName: ' ' }).sendNotice).toBe(
+      'Sending to the chat: allow the message if the chat asks you',
+    )
     // Without context, the field does not point at the host's own input.
     const alone = mcpHostAdapter(fakeApp({ message: { text: {} } }).app)
     expect(alone.instructionPlaceholder).toBe('Ask the agent about this…')
     // Without ui/message, the note waits for the person's own message: no field.
     expect(mcpHostAdapter(fakeApp({ updateModelContext: {} }).app).askInstruction).toBeUndefined()
+  })
+
+  test('where Chat asks first, an element or artboard without an instruction opens no turn', async () => {
+    vi.useFakeTimers()
+    const { app, messages } = fakeApp(BOTH)
+    const host = mcpHostAdapter(app)
+    expect(host.post({ ...selection('0.1'), type: 'element' })).toBe(false)
+    expect(host.post({ ...selection('0.1'), type: 'element', instruction: '  ' })).toBe(false)
+    expect(
+      host.post({ type: 'artboard', artboard: 'main:home', name: 'Home', project: 'site' }),
+    ).toBe(false)
+    // A comment is the person's own words: it still goes.
+    const sent = host.post(comment('c1', 'Bigger'))
+    await vi.advanceTimersByTimeAsync(300)
+    await expect(sent).resolves.toBe(true)
+    expect(messages).toEqual(['Comment c1 on artboard "Home": Bigger'])
+  })
+
+  test('kept proposals and moves reach the context as facts for reference', async () => {
+    vi.useFakeTimers()
+    const { app, contexts } = fakeApp(BOTH)
+    const host = mcpHostAdapter(app)
+    const choice = {
+      type: 'choice',
+      artboard: 'main:b',
+      name: 'Pricing B',
+      file: 'Main',
+      group: 'Pricing',
+      removed: ['Pricing A'],
+      note: { title: 'Kept Pricing B', text: 'Continue from this one' },
+    } as const
+    const move = {
+      type: 'move',
+      artboard: 'main:b',
+      name: 'Pricing B',
+      place: 'row 2, column 1',
+      note: { title: 'Moved Pricing B', text: 'before arranging artboards, get…' },
+    } as const
+    host.post(choice)
+    host.post(move)
+    await vi.advanceTimersByTimeAsync(0)
+    const text = contexts.at(-1)?.text ?? ''
+    expect(text.startsWith(CONTEXT_ONLY)).toBe(true)
+    expect(text).toContain(
+      'For reference: the person kept the proposal the artboard "Pricing B" (id main:b) in the file "Main", from the group "Pricing"; the other proposal (Pricing A) was deleted.',
+    )
+    expect(text).toContain(
+      'For reference: the person moved the artboard "Pricing B" (id main:b) by hand; it is now in row 2, column 1. The layoutVersion known before is out of date',
+    )
+    expect(text).not.toMatch(/Continue from|before arranging/)
+    expect(referenceText(move)).toMatch(/^For reference: /)
   })
 
   test('with neither, the Studio hides its chat actions', () => {
@@ -214,9 +284,9 @@ describe('mcpHostAdapter', () => {
 
   test('exports go through ui/download-file when offered', async () => {
     const { app, downloads } = fakeApp({ downloadFile: {} })
-    const host = mcpHostAdapter(app, { hostName: 'Claude' })
+    const host = mcpHostAdapter(app, { hostName: 'Example Chat' })
     const answer = await host.download?.('home@2x.png', new Blob([new Uint8Array([1, 2, 3])]))
-    expect(answer).toEqual({ name: 'home@2x.png', label: 'Saved home@2x.png through Claude' })
+    expect(answer).toEqual({ name: 'home@2x.png', label: 'Saved home@2x.png through Example Chat' })
     expect(downloads).toEqual([
       { uri: 'file:///home%402x.png', mimeType: 'image/png', blob: 'AQID' },
     ])

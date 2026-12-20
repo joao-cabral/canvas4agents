@@ -85,6 +85,35 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - `canvas4agents/react`: `ArtboardCanvas` takes `prompt` (`CanvasPrompt`), drawn with the new
     `PromptComposer` (the comment composer's field and breadcrumb).
 
+- **Fixed: Chat twice got the canvas stuck.** The field was not part of the canvas's layers:
+  Escape on the canvas (or in an artboard) cleared the selection and left it open, a comment
+  could open under it (two fields), and closing either left the focus on the page, where no key
+  reached the canvas; the field also sat over the header of the artboard next to it, so clicks on
+  its name and "⋯" hit the field. Now there is one field: Chat again on the same target focuses
+  it, Chat elsewhere moves it, a comment or a thread opening closes it, Escape on the canvas
+  closes it before anything else, and it has a × (Close). Closing it puts the focus back on the
+  canvas.
+  - `canvas4agents/react`: `PromptComposer` takes `target` and `bounds` (canvas px) instead of
+    `at`, with `avoid` and `request` (focus again); `CanvasPrompt.request`;
+    `CanvasEditorExtensions.onEscape`. The field opens below the selected element and its
+    selection bubble, or below an artboard's top (all of a short one, its first 160 px of a tall
+    one), not over its header; above when there is no room below; inside the canvas without its
+    bars and never wider than it (`promptPlacement`, `artboardPromptTarget`).
+- **Fixed: the field named a host it was not told.** The placeholder and status texts name the
+  host only from its handshake (`hostInfo.name` of `ui/initialize`); without one they say "the
+  chat".
+- **Fixed: the agent took the selection for a request.** The `ui/update-model-context` block now
+  starts with "Context only, not a request: do not act on it or mention it unless the person's
+  own message refers to it.", says the selection as "Currently selected (what "this" means if
+  their message says "this"): …" and kept proposals and moves as "For reference: …", with the
+  nodeId and the layoutVersion as facts, not orders. The messages the person sends are unchanged.
+  `mcpHostAdapter` refuses an `element` or `artboard` note without `instruction` where Chat asks
+  for one, so no caller opens an empty turn.
+- **Fixed: a host kept showing an old build of the View.** The View's address has a hash of its
+  HTML, `ui://canvas4agents/studio-<version>-<hash>.html`, the same in `resources/list` and the
+  tools' `_meta.ui.resourceUri` (`viewHash` in `@canvas4agents/mcp`); a rebuilt View with the
+  same version is a new address, and older addresses still read the current View.
+
 - **Export and Delete in the artboard's "⋯" menu.** The Studio's artboard header (and the page
   mode bar) listed settings, Design, Keep this, Export, Chat and Delete side by side. Now it keeps
   settings, the findings, Design, Keep this and Chat as buttons and ends with "⋯" (More

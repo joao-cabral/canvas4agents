@@ -162,8 +162,11 @@ await app.connect()
   name: notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, batched
   into one message; with `ui/message` it sets `askInstruction`, so Chat on an element or artboard
   first asks what to do in a field on the canvas and the message starts with that text (never the
-  bare selection); the selection, the comments left in the Studio (`comments` message) and kept
-  proposals → `ui/update-model-context`, one block that replaces the last; exports →
+  bare selection: an `element` or `artboard` note without `instruction` is refused); the
+  selection, the comments left in the Studio (`comments` message) and kept proposals →
+  `ui/update-model-context`, one block that replaces the last and starts by saying it is context,
+  not a request; `hostName` (the `hostInfo.name` of the handshake, if any; else "the chat") only
+  names the host in the status texts and the field's placeholder; exports →
   `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
   text; without either, `chat` is `false` and the Studio hides its chat actions.
 - The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB (they throw in the

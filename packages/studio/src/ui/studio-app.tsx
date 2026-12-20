@@ -1086,7 +1086,17 @@ function StudioCanvas({
 
   // Chat where a note starts a turn in the host's chat: a field asks what to do first, on the
   // artboard or on the selected element (its path); the selection moving elsewhere closes it.
-  const [asking, setAsking] = useState<{ artboardId: string; path?: string }>()
+  // One field: Chat again on the same target focuses it (`request`), elsewhere moves it.
+  const [asking, setAsking] = useState<{ artboardId: string; path?: string; request: number }>()
+  const ask = (artboardId: string, path?: string) => {
+    editor.setCommentDraft(undefined)
+    editor.setThread(undefined)
+    setAsking((current) => ({
+      artboardId,
+      ...(path !== undefined ? { path } : {}),
+      request: (current?.request ?? 0) + 1,
+    }))
+  }
   const askingNode =
     asking?.path !== undefined &&
     selection?.artboardId === asking.artboardId &&
@@ -1102,6 +1112,7 @@ function StudioCanvas({
       ? {
           artboardId: asking.artboardId,
           ...(askingNode ? { node: askingNode } : {}),
+          request: asking.request,
           placeholder: host?.instructionPlaceholder ?? 'Ask the agent about this…',
           onCancel: () => setAsking(undefined),
           onSubmit: (text) => {
@@ -1258,8 +1269,7 @@ function StudioCanvas({
     }
     const fix = chat && findings ? () => askDesign(id, 'fix', findings) : undefined
     const design = chat && designCommands.length > 0
-    const chatAbout = () =>
-      host?.askInstruction ? setAsking({ artboardId: id }) : sendArtboard(id)
+    const chatAbout = () => (host?.askInstruction ? ask(id) : sendArtboard(id))
     const folds: FoldedItem[] = [
       ...(findings?.length
         ? [
@@ -1363,9 +1373,8 @@ function StudioCanvas({
         onClick={() => {
           const current = editor.selection
           if (!current) return
-          if (host?.askInstruction) {
-            setAsking({ artboardId: current.artboardId, path: current.node.path })
-          } else sendElement()
+          if (host?.askInstruction) ask(current.artboardId, current.node.path)
+          else sendElement()
         }}
         onPointerDown={(event) => event.stopPropagation()}
         title={

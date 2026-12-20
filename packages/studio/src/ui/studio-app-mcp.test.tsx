@@ -143,7 +143,7 @@ describe('StudioApp in an MCP App', () => {
 
   test('shows the project through the host; "Chat" asks what to do, then sends one message', async () => {
     const { app, messages } = fakeHost({ message: { text: {} }, updateModelContext: {} })
-    const host = mcpHostAdapter(app, { hostName: 'Claude', batchDelay: 10 })
+    const host = mcpHostAdapter(app, { hostName: 'Example Chat', batchDelay: 10 })
     await renderStudio(app, host)
     expect(location.pathname + location.search).toBe('/chat')
 
@@ -151,7 +151,7 @@ describe('StudioApp in an MCP App', () => {
     expect(chat.length).toBeGreaterThan(0)
     await act(async () => chat[0]?.click())
     // A field opens on the artboard; nothing is sent yet, and an empty field sends nothing.
-    expect(field()?.placeholder).toBe('Ask the agent about this… or type in Claude')
+    expect(field()?.placeholder).toBe('Ask the agent about this… or type in Example Chat')
     expect(document.querySelector('.c4a-prompt')?.textContent).toContain('Home')
     expect(sendButton()?.disabled).toBe(true)
     type('   ')
@@ -181,6 +181,78 @@ describe('StudioApp in an MCP App', () => {
     type('Make it red')
     key('Escape')
     expect(field()).toBeNull()
+    await wait(50)
+    expect(messages).toEqual([])
+  })
+
+  test('one field at a time: Chat again focuses it, elsewhere moves it, and closing gives the canvas back', async () => {
+    const { app, messages } = fakeHost({ message: { text: {} }, updateModelContext: {} })
+    await renderStudio(app, mcpHostAdapter(app, { batchDelay: 10 }))
+    const chatOn = (id: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `.c4a-artboard[data-artboard-id$="${id}"] .c4a-artboard-actions [aria-label="Chat"]`,
+      )
+    const prompts = () => document.querySelectorAll('.c4a-prompt')
+    const canvas = () => document.querySelector<HTMLElement>('.c4a-root.c4a-canvas')
+    const selected = () =>
+      document.querySelector<HTMLElement>('.c4a-artboard[data-selected]')?.dataset.artboardId
+
+    // A double click on Chat: one field, with the focus in it.
+    await act(async () => {
+      chatOn('home')?.click()
+      chatOn('home')?.click()
+    })
+    expect(prompts()).toHaveLength(1)
+    expect(document.activeElement).toBe(field())
+    // Clicked again while the focus is elsewhere: still one, and it takes the focus back.
+    await act(async () => chatOn('home')?.focus())
+    await act(async () => chatOn('home')?.click())
+    expect(prompts()).toHaveLength(1)
+    expect(document.activeElement).toBe(field())
+
+    // Chat on another artboard moves it there.
+    await act(async () => chatOn('about')?.click())
+    expect(prompts()).toHaveLength(1)
+    expect(prompts()[0]?.textContent).toContain('About')
+    expect(prompts()[0]?.textContent).not.toContain('Home')
+
+    // The focus on the canvas: Escape closes the field before anything else.
+    await act(async () => canvas()?.focus())
+    await act(async () => {
+      canvas()?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(prompts()).toHaveLength(0)
+
+    // × closes it too, and the focus goes back to the canvas, not to the page.
+    await act(async () => chatOn('home')?.click())
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('.c4a-prompt [aria-label="Close"]')?.click(),
+    )
+    expect(prompts()).toHaveLength(0)
+    await act(async () => chatOn('home')?.click())
+    key('Escape')
+    expect(prompts()).toHaveLength(0)
+    expect(document.activeElement).toBe(canvas())
+
+    // The canvas works: a click selects, the wheel pans.
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '.c4a-artboard[data-artboard-id$="about"] .c4a-artboard-name',
+        )
+        ?.click(),
+    )
+    expect(selected()).toMatch(/about$/)
+    const world = () => document.querySelector<HTMLElement>('.c4a-world')?.style.transform
+    const before = world()
+    await act(async () => {
+      document
+        .querySelector('.c4a-viewport')
+        ?.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }))
+    })
+    expect(world()).not.toBe(before)
     await wait(50)
     expect(messages).toEqual([])
   })

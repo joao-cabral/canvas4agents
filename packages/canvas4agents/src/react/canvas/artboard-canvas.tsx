@@ -17,6 +17,7 @@ import {
   CommentToolSlot,
   PromptComposer,
 } from '../comments/comments.js'
+import { artboardPromptTarget } from '../comments/prompt-placement.js'
 import { DrawLayer, PenOptions } from '../draw/draw-tool.js'
 import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
@@ -161,10 +162,16 @@ function fitOptions(top: number): FitOptions {
   return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
 }
 
-/** A field for one message to a host's chat, next to an element (`node`) or an artboard. */
+/**
+ * A field for one message to a host's chat, below an element (`node`) or the top of an artboard.
+ * One at a time: a comment being written or a thread opening closes it (`onCancel`), and Escape
+ * on the canvas closes it before anything else.
+ */
 export type CanvasPrompt = {
   artboardId: string
   node?: Pick<ArtboardNode, 'path' | 'tag' | 'id' | 'marker' | 'text' | 'rect'>
+  /** Changes when the host opens it again on the same target: the field takes the focus back. */
+  request?: unknown
   placeholder: string
   /** The text typed, never empty. */
   onSubmit: (text: string) => void
@@ -884,6 +891,84 @@ export function ArtboardCanvas({
     [artboards],
   )
 
+  // The host's prompt: Escape on the canvas (or in an artboard) closes it first, and a comment
+  // being written or a thread opening closes it, so one field is open at a time.
+  const promptRef = useRef(prompt)
+  promptRef.current = prompt
+  useEffect(() => {
+    const extensions = editor.extensions.current
+    extensions.onEscape = () => {
+      const open = promptRef.current
+      if (!open) return false
+      open.onCancel()
+      return true
+    }
+    return () => {
+      extensions.onEscape = undefined
+    }
+  }, [editor.extensions])
+  useEffect(() => {
+    if (commentDraft || thread) promptRef.current?.onCancel()
+  }, [commentDraft, thread])
+  // A field that closes with the focus in it leaves it on `<body>`, where no key reaches the
+  // canvas (Escape, Delete, ⌘Z): it goes back to the canvas.
+  const fieldOpen = Boolean(prompt || commentDraft)
+  const fieldWasOpen = useRef(fieldOpen)
+  useEffect(() => {
+    const closed = fieldWasOpen.current && !fieldOpen
+    fieldWasOpen.current = fieldOpen
+    const active = document.activeElement
+    if (closed && (!active || active === document.body)) {
+      root.current?.focus({ preventScroll: true })
+    }
+  }, [fieldOpen, root])
+  /** Where the prompt goes and what it stays clear of, in canvas px. */
+  const promptPlace = () => {
+    if (!prompt) return undefined
+    const frame = layout.find((entry) => entry.artboard.id === prompt.artboardId)
+    const bounds = {
+      left: 12,
+      top: topInset,
+      right: box.width - 12,
+      bottom: box.height - REVEAL_BOTTOM,
+    }
+    if (!frame) return { target: { left: 12, top: topInset, right: 12, bottom: topInset }, bounds }
+    const { x, y, zoom } = camera
+    const left = x + frame.left * zoom
+    const top = y + frame.top * zoom
+    const rect = prompt.node?.rect
+    const target = rect
+      ? {
+          left: left + rect.x * zoom,
+          top: top + rect.y * zoom,
+          right: left + Math.min(rect.x + rect.width, frame.width) * zoom,
+          bottom: top + (rect.y + rect.height) * zoom,
+        }
+      : artboardPromptTarget(
+          { left, top, right: left + frame.width * zoom, bottom: top + frame.height * zoom },
+          bounds,
+          HEADER_SPACE,
+        )
+    return { target, bounds }
+  }
+  const placedPrompt = promptPlace()
+  /** The selection bubble, beside an element's prompt. */
+  const promptAvoid = () => {
+    const viewportElement = viewportBox.current
+    const bar = viewportElement?.querySelector('.c4a-selection-bar')
+    if (!viewportElement || !bar) return []
+    const origin = viewportElement.getBoundingClientRect()
+    const rect = bar.getBoundingClientRect()
+    return [
+      {
+        left: rect.left - origin.left,
+        top: rect.top - origin.top,
+        right: rect.right - origin.left,
+        bottom: rect.bottom - origin.top,
+      },
+    ]
+  }
+
   // A thread opened from the comments panel: bring its element into view once it is located.
   const revealedThread = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -1498,13 +1583,11 @@ export function ArtboardCanvas({
               typed={editor.composerTyped}
             />
           ) : null}
-          {prompt ? (
+          {prompt && placedPrompt ? (
             <PromptComposer
               artboardName={artboardName(prompt.artboardId)}
-              at={canvasPointOf(
-                prompt.artboardId,
-                prompt.node?.rect ?? { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: 0 },
-              )}
+              {...(prompt.node ? { avoid: promptAvoid } : {})}
+              bounds={placedPrompt.bounds}
               copy={t.comments}
               key={`${prompt.artboardId}\n${prompt.node?.path ?? ''}`}
               {...(prompt.node
@@ -1513,6 +1596,8 @@ export function ArtboardCanvas({
               onCancel={prompt.onCancel}
               onSubmit={prompt.onSubmit}
               placeholder={prompt.placeholder}
+              request={prompt.request}
+              target={placedPrompt.target}
             />
           ) : null}
           {thread && threadComment ? (

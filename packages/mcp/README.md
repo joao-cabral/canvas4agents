@@ -74,7 +74,9 @@ With `--project` or `--studio`, the server also offers the Studio as an
   the card in the chat or the side panel.
 - `canvas_studio` is the tool the View calls (`{ op, ...args }`, the ops of `createStudioBackend`).
   It is marked app-only, so hosts that honor that keep it from the model.
-- `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
+- `ui://canvas4agents/studio-<version>-<hash>.html` is the View, one HTML file (`<hash>`: of its
+  HTML, so a host that caches by address loads a rebuilt View; any older address still reads the
+  current one).
 
 **The View is the Studio.** In the chat it is a card that is a piece of the canvas: every artboard
 of the file at one scale, in a row that scrolls sideways and starts at the one edited last, with

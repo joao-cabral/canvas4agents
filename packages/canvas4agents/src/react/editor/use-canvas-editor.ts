@@ -83,6 +83,8 @@ export type CanvasCommentDraft = {
 export type CanvasEditorExtensions = {
   /** Keys after undo and before the tools (zoom keys). `true` = handled. */
   onKey?: (input: CanvasKeyInput) => boolean
+  /** Escape, before anything else it closes (a field the canvas shows for its host). `true` = handled. */
+  onEscape?: () => boolean
   /** Escape with nothing open or selected. `true` = handled. */
   onEscapeIdle?: () => boolean
   /** Wheel/pinch forwarded by a bridge, in page px of that artboard. */
@@ -491,6 +493,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         return true
       }
       if (key === 'escape') {
+        if (extensions.current.onEscape?.()) return true
         const layer = layers.current
         if (layer.insert) {
           setTool('select')

@@ -28,6 +28,12 @@ import {
 } from '../icons.js'
 import { MenuItem, OVERLAY_ATTRIBUTE, Popover, usePopover } from '../popover.js'
 import type { CanvasComment, CanvasCommentReply, CanvasCommentsAdapter } from '../types.js'
+import {
+  PROMPT_GAP,
+  type PromptBox,
+  type PromptPlace,
+  promptPlacement,
+} from './prompt-placement.js'
 
 /**
  * Comments on elements: a comment mode in the toolbar, pins with the author's avatar (double when
@@ -611,13 +617,19 @@ export function CommentComposer({
   )
 }
 
+/** The prompt's width where the canvas has room for it. */
+const PROMPT_WIDTH = 380
+
 /**
- * A field for one message to a host's chat, anchored like the composer: Enter sends the text
- * (never an empty one), Shift+Enter breaks a line, Escape gives up.
+ * A field for one message to a host's chat, below what it is about (`promptPlacement`): Enter
+ * sends the text (never an empty one), Shift+Enter breaks a line, Escape or × gives up.
  */
 export function PromptComposer({
   copy,
-  at,
+  target,
+  bounds,
+  avoid,
+  request,
   artboardName,
   label,
   text,
@@ -626,8 +638,14 @@ export function PromptComposer({
   onSubmit,
 }: {
   copy: CommentsCopy
-  /** Where the element's (or the artboard's) top right corner is, in px of the canvas. */
-  at: { left: number; top: number }
+  /** What the field is about (the element, or the artboard's top), in px of the canvas. */
+  target: PromptBox
+  /** The part of the canvas it stays in (without the bars over it), in px of the canvas. */
+  bounds: PromptBox
+  /** Boxes next to the target it should not cover either (the selection bubble), measured when placed. */
+  avoid?: () => readonly PromptBox[]
+  /** Changes when the host asks for the field again while it is open: it takes the focus back. */
+  request?: unknown
   artboardName: string
   label?: string
   text?: string
@@ -635,24 +653,67 @@ export function PromptComposer({
   onCancel: () => void
   onSubmit: (text: string) => void
 }) {
-  const { root, style } = useFloatingBox(at, 380)
+  const root = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<PromptPlace>()
+  useLayoutEffect(() => {
+    const element = root.current
+    if (!element) return
+    const next = promptPlacement({
+      target,
+      avoid: avoid?.() ?? [],
+      size: { width: PROMPT_WIDTH, height: element.offsetHeight },
+      bounds,
+    })
+    setPlace((current) =>
+      current?.left === next.left && current.top === next.top && current.width === next.width
+        ? current
+        : next,
+    )
+  })
+  const first = useRef(true)
+  useEffect(() => {
+    void request
+    if (first.current) {
+      first.current = false
+      return
+    }
+    root.current?.querySelector('textarea')?.focus({ preventScroll: true })
+  }, [request])
   return (
     <div
       aria-label={placeholder}
       className="c4a-comment-box c4a-composer c4a-prompt"
+      data-side={place?.side}
+      onKeyDown={(event) => {
+        // Escape on its × (the field takes its own keys first).
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
       onPointerDown={(event) => event.stopPropagation()}
       ref={root}
       role="dialog"
-      style={style}
+      style={
+        place
+          ? { left: place.left, top: place.top, width: place.width }
+          : // Placed before the first paint, once its height is known.
+            { left: target.left, top: target.bottom + PROMPT_GAP }
+      }
       {...overlay}
     >
-      {label ? (
-        <Breadcrumb artboard={artboardName} label={label} text={text} />
-      ) : (
-        <p className="c4a-breadcrumb" title={artboardName}>
-          <strong>{artboardName}</strong>
-        </p>
-      )}
+      <div className="c4a-prompt-header">
+        {label ? (
+          <Breadcrumb artboard={artboardName} label={label} text={text} />
+        ) : (
+          <p className="c4a-breadcrumb" title={artboardName}>
+            <strong>{artboardName}</strong>
+          </p>
+        )}
+        <IconButton label={copy.close} onClick={onCancel}>
+          <CloseIcon />
+        </IconButton>
+      </div>
       <MessageField
         autoFocus
         busy={false}

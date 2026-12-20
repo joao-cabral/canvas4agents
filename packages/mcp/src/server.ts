@@ -36,6 +36,7 @@ import {
   showsView,
   studioResourceMeta,
   studioResourceUri,
+  viewHash,
 } from './app.js'
 import { type LiveHub, notConnected } from './live-hub.js'
 import { SKILL_NAME, skillDescription, skillText } from './skill.js'
@@ -123,7 +124,7 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
   const project = projectOf(options)
   const { app } = options
   const version = options.version ?? '0.0.0'
-  const resourceUri = studioResourceUri(app?.version ?? version)
+  const viewVersion = app?.version ?? version
   const onCreate = app?.onCreate !== false
   // `server` is set below; the tools only ask once a client is connected.
   let server: Server | undefined
@@ -166,6 +167,17 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
     })
     return html
   }
+  /**
+   * The View's address: the version and a hash of the HTML, the same in `resources/list` and
+   * the tools' `_meta.ui.resourceUri`. Without the HTML (a failed read), the version alone.
+   */
+  const resourceUri = async () => {
+    try {
+      return studioResourceUri(viewVersion, await viewHash(await viewHtml()))
+    } catch {
+      return studioResourceUri(viewVersion)
+    }
+  }
   server = new Server(
     { name: options.name ?? 'canvas4agents', version },
     {
@@ -205,7 +217,7 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
     server.setRequestHandler(ListResourcesRequestSchema, async () => ({
       resources: [
         {
-          uri: resourceUri,
+          uri: await resourceUri(),
           name: 'canvas4agents Studio',
           description: 'The Studio, shown in the chat: the artboards of the project.',
           mimeType: MCP_APP_MIME_TYPE,
@@ -233,6 +245,7 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
     })
   }
   server.setRequestHandler(ListToolsRequestSchema, async () => {
+    const view = app ? showsView(await resourceUri()) : undefined
     return {
       tools: [
         ...tools.map((tool) => ({
@@ -243,13 +256,9 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
           annotations: tool.readOnly
             ? { readOnlyHint: true }
             : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-          ...(app && onCreate && tool.name === 'canvas_create'
-            ? { _meta: showsView(resourceUri) }
-            : {}),
+          ...(view && onCreate && tool.name === 'canvas_create' ? { _meta: view } : {}),
         })),
-        ...(app
-          ? [{ ...CANVAS_OPEN_TOOL, _meta: showsView(resourceUri) }, CANVAS_STUDIO_TOOL]
-          : []),
+        ...(view ? [{ ...CANVAS_OPEN_TOOL, _meta: view }, CANVAS_STUDIO_TOOL] : []),
       ],
     }
   })

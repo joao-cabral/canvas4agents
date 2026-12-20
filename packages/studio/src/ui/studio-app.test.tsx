@@ -176,6 +176,13 @@ describe('StudioApp', () => {
                       message: 'Text under 12px',
                       nodeId: '1',
                     },
+                    {
+                      rule: 'low-contrast',
+                      severity: 'warning',
+                      message: 'Hard to read',
+                      nodeId: '0',
+                      approximate: true,
+                    },
                   ],
                 },
                 { id: 'about', name: 'About', html: '<h1>About</h1>' },
@@ -199,7 +206,7 @@ describe('StudioApp', () => {
         '.c4a-artboard[data-artboard-id="home"] .c4a-studio-findings',
       )
     await until(() => Boolean(badge()))
-    expect(badge()?.textContent).toBe('1')
+    expect(badge()?.textContent).toBe('2')
     expect(badge()?.dataset.severity).toBe('error')
     expect(
       document.querySelector('.c4a-artboard[data-artboard-id="about"] .c4a-studio-findings'),
@@ -209,6 +216,8 @@ describe('StudioApp', () => {
     const list = document.querySelector<HTMLElement>('.c4a-studio-findings-list')
     expect(list?.textContent).toContain('Text under 12px')
     expect(list?.textContent).toContain('error · tiny-text')
+    expect(list?.textContent).not.toContain('tiny-text · near')
+    expect(list?.textContent).toContain('warning · low-contrast · near')
     await act(async () => button('Ask the agent to fix them', list ?? document)?.click())
     expect(posted.find((message) => message.type === 'design')).toMatchObject({
       type: 'design',
@@ -216,7 +225,10 @@ describe('StudioApp', () => {
       project: 'demo',
       artboard: 'main:home',
       name: 'Home',
-      findings: [expect.objectContaining({ rule: 'tiny-text', file: 'main', artboard: 'home' })],
+      findings: [
+        expect.objectContaining({ rule: 'tiny-text', file: 'main', artboard: 'home' }),
+        expect.objectContaining({ rule: 'low-contrast', approximate: true }),
+      ],
     })
 
     const design = document.querySelector<HTMLButtonElement>(

@@ -2,6 +2,7 @@
 // "Proposal A" and "Proposal B") keeps its place and the rest of its group goes, with an undo.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
+import { CheckIcon } from '../icons.js'
 import type { CanvasArtboard } from '../types.js'
 
 type Grouped = { id: string; name?: string; group?: string }
@@ -226,6 +227,7 @@ export function KeepProposalButton({
   const t = editor.copy.proposals
   return (
     <button
+      aria-label={t.keep}
       className="c4a-keep-button"
       data-keep
       disabled={state.busy}
@@ -233,7 +235,8 @@ export function KeepProposalButton({
       title={t.keepTitle}
       type="button"
     >
-      {t.keep}
+      <CheckIcon className="c4a-action-icon" size={14} />
+      <span className="c4a-action-label">{t.keep}</span>
     </button>
   )
 }

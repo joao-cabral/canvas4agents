@@ -53,6 +53,16 @@ export type StudioState = {
   projects: StudioProject[]
 }
 
+/** How {@link StudioApi.state} answers. */
+export type StudioStateOptions = {
+  /**
+   * Only the project asked for (else the first one): the page gets no other project's name or
+   * folder. A request of the page, not a limit: a host that must keep the page on its projects
+   * passes `allowedProjects` to the server (`createStudioHandler`).
+   */
+  only?: boolean
+}
+
 export type StudioSaveResult =
   | { status: 'ok'; version: string }
   | { status: 'conflict'; version: string; html: string }
@@ -79,8 +89,14 @@ export interface StudioApi {
   /**
    * The projects; `project` (a key) and `file` (a slug) pick the one shown and its file. Over HTTP:
    * `GET /api/state?project=<key>&file=<slug>` answers `{ hubPort, hubError, projects }`.
+   * `options.only`: only that project (else the first one), as a Studio locked on one project
+   * (`StudioAppProps.lockProject`) asks; over HTTP `&scope=project`.
    */
-  state(project?: string | null, file?: string | null): Promise<StudioState>
+  state(
+    project?: string | null,
+    file?: string | null,
+    options?: StudioStateOptions,
+  ): Promise<StudioState>
 
   createFile(project: string, input: { name?: string; from?: string }): Promise<StudioFile>
   renameFile(project: string, fileSlug: string, name: string): Promise<StudioFile>

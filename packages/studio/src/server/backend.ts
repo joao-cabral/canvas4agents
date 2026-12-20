@@ -116,8 +116,14 @@ export type StudioActivity = {
  * `readArtboard` (`null` when the artboard is gone).
  */
 export type StudioOps = {
-  /** The projects; `project` and `slug` pick the one shown and its file. */
-  state: { args: { project?: string | null; slug?: string | null }; result: StudioState }
+  /**
+   * The projects; `project` and `slug` pick the one shown and its file. `only`: just that project
+   * (none when unknown), else the first listed; the others are not read.
+   */
+  state: {
+    args: { project?: string | null; slug?: string | null; only?: boolean }
+    result: StudioState
+  }
   /** A new file: `name`, or a copy of the file `from` (a slug). */
   createFile: { args: { project: string; name?: string; from?: string }; result: StudioFile }
   renameFile: { args: { project: string; slug: string; name: string }; result: StudioFile }
@@ -286,9 +292,12 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     (await file.state()).find((artboard) => artboard.id === id)
 
   const ops: { [K in StudioOp]: (args: StudioOpArgs<K>) => Promise<StudioOpResult<K>> } = {
-    async state({ project: shown = null, slug: requested = null }) {
+    async state({ project: shown = null, slug: requested = null, only = false }) {
+      // Only the project asked for: the others are not even read.
+      const asked = only && typeof shown === 'string' ? workspace.byKey(shown) : undefined
+      const read = only && typeof shown === 'string' ? (asked ? [asked] : []) : workspace.list()
       const listedProjects = await Promise.all(
-        workspace.list().map(async (project) => {
+        read.map(async (project) => {
           await project.sync()
           const ask = project.key === shown ? requested : null
           const file =
@@ -314,12 +323,13 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
           }
         }),
       )
+      const projects = listedProjects.filter(
+        (project) => project.files.some((file) => file.count > 0) || project.key === shown,
+      )
       return {
         hubPort: options.hubPort?.() ?? null,
         hubError: options.hubError?.() ?? null,
-        projects: listedProjects.filter(
-          (project) => project.files.some((file) => file.count > 0) || project.key === shown,
-        ),
+        projects: only ? projects.slice(0, 1) : projects,
       }
     },
 

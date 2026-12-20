@@ -388,7 +388,10 @@ gives (`StudioProject.findings`); a finding selects its element.
 Over HTTP the Studio server answers `GET /api/state?project=<key>&file=<slug>` with `{ hubPort,
 hubError, projects }` (each project with its files, the shown file's artboards and `findings`),
 and the rest under `/api/canvases/<project or file key>/…`. Its live session reports the project
-it shows, so one live hub can serve every project of the workspace.
+it shows, so one live hub can serve every project of the workspace. A host whose page belongs to
+one folder passes `lockProject` to the Studio (no project switcher; the state asked with
+`&scope=project`) and `allowedProjects` to the server, which refuses the other projects on every
+route (see the [Studio's README](packages/studio/README.md#one-project-per-page)).
 
 ## Export
 

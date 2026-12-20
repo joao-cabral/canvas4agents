@@ -3,6 +3,25 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
+  agent's session) can keep it there; before, the project switcher listed every folder with a
+  canvas the process knew, and the page could open them while the agent stayed on its own.
+  - `@canvas4agents/studio`: `StudioApp` (and `mountStudio`) take `lockProject`: no project
+    switcher, a host's `canvas` message for another project and later changes of the address are
+    ignored, files of the project still switch. The state is asked for that project only:
+    `StudioApi.state(project, file, { only: true })` (`StudioStateOptions`), which
+    `httpStudioApi` sends as `GET /api/state?project=<key>&scope=project`, `mcpStudioApi` as the
+    `only` argument and `memoryStudioApi` honors.
+  - `@canvas4agents/studio/server`: `createStudioHandler({ allowedProjects: (request, url) =>
+    keys })`, the limit a host relies on: the state lists only those projects, and every route of
+    another project or file key (files, artboards, comments, components, keep, restore, the
+    activity stream, stop, exports with Open and Reveal, and a message naming it) answers `403`,
+    unknown keys included. The backend's `state` op takes `only`.
+  - The MCP App View is locked on the server's project. The browser Studio (`--studio`) still
+    lists every project.
+
 ## 0.3.0-alpha.18
 
 - **The Studio as an MCP App, now the real Studio (preview).** With `--project` (or `--studio`),

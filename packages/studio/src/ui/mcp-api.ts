@@ -116,10 +116,11 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
   }
 
   return {
-    async state(project, file) {
+    async state(project, file, scope) {
       const state = await call<StudioState>('state', {
         ...(project ? { project } : {}),
         ...(project && file ? { slug: file } : {}),
+        ...(scope?.only ? { only: true } : {}),
       })
       // The View cannot reach a live hub: activity comes through `activity`.
       return { ...state, hubPort: null }

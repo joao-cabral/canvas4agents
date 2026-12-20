@@ -44,7 +44,8 @@ const projectOf = (wire: WireProject): StudioProject => ({
 })
 
 /**
- * {@link StudioApi} over the Studio server's routes: `/api/state`, and per project or file key
+ * {@link StudioApi} over the Studio server's routes: `/api/state` (`?project=<key>&file=<slug>`,
+ * and `&scope=project` for only that project), and per project or file key
  * `/api/canvases/<key>/…` (files, open, components, keep, restore, comments, artboards, activity,
  * stop), and per project `/api/exports/<key>` (the list, a save, `/open`, `/reveal`). Errors
  * carry the server's `error` text.
@@ -70,10 +71,11 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
   }
 
   return {
-    async state(project, file) {
+    async state(project, file, scope) {
       const params = new URLSearchParams()
       if (project) params.set('project', project)
       if (project && file) params.set('file', file)
+      if (scope?.only) params.set('scope', 'project')
       const query = params.toString()
       const res = await request(query ? `/api/state?${query}` : '/api/state')
       if (!res.ok) throw new Error(`state: ${res.status}`)

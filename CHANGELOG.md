@@ -5,6 +5,25 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
+- **The chat's card is a piece of the canvas.** The MCP App's inline card was a name, a big button
+  and up to four small thumbnails on an empty box. Now every artboard of the file is drawn at one
+  scale on the Studio's dotted ground, legible for the one edited last (the row starts there and
+  scrolls sideways: wheel, trackpad or drag), with a peek of the next one; a tall page is cut at
+  the card with a fade, and an artboard too small to see at the shared scale gets a size of its
+  own. Floating pills give the file (a menu of the others when there are several) and its count,
+  **Open**, and "Agent edited Home · 2 min ago" or "Agent is writing Checkout…", with the open
+  comments. A click on an artboard (or Enter on it) opens the Studio on it. The card is 280 px tall
+  (260 in a narrow chat), follows the host's light or dark theme, and loads only the artboards
+  near the view.
+  - `@canvas4agents/studio`: `StudioApp` takes `artboard` (selected and fitted once it is on the
+    canvas). The state gives each artboard `updatedAt` and `editedBy`, and each project
+    `openComments` (when some are open) and `agent` (`busy`, `writing`) when the server tracks the
+    agent, for a page that does not read the activity. The card's layout is a pure function
+    (`card-layout.ts`).
+  - `@canvas4agents/workspace`: `ArtboardState` has `updatedAt` and `editedBy`;
+    `CanvasFile.commentsSummary()` gives the comments' version and how many are open in one read.
+  - `canvas4agents/react`: `ExpandIcon`.
+
 - **The Studio on one project.** A host whose Studio page belongs to one folder (a panel of an
   agent's session) can keep it there; before, the project switcher listed every folder with a
   canvas the process knew, and the page could open them while the agent stayed on its own.

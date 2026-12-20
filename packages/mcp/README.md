@@ -74,8 +74,10 @@ With `--project` or `--studio`, the server also offers the Studio as an
   It is marked app-only, so hosts that honor that keep it from the model.
 - `ui://canvas4agents/studio-<version>.html` is the View, one HTML file.
 
-**The View is the Studio.** In the chat it is a card with the file and a few of its artboards,
-and an **Open the Studio** button. In full screen (Claude Desktop's side panel, a host's full
+**The View is the Studio.** In the chat it is a card that is a piece of the canvas: every artboard
+of the file at one scale, in a row that scrolls sideways and starts at the one edited last, with
+the file (a menu of the others), **Open**, and what the agent did last (or is doing) as floating
+pills. A click on an artboard opens the Studio on it. In full screen (Claude Desktop's side panel, a host's full
 view) it is the whole Studio: pages, the inspector, comments, "Keep this", Export. Edits are saved
 in the project through `canvas_studio`, with the same version check as the browser Studio, so an
 edit never overwrites a change the agent made in the meantime.

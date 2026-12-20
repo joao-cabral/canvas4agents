@@ -18,7 +18,7 @@ export type ViewContext = {
   containerDimensions?: { height?: number; maxHeight?: number } | Record<string, unknown>
 }
 
-/** The inline card (with "Open the Studio"), or the Studio at a CSS height. */
+/** The inline card (a piece of the canvas that opens the Studio), or the Studio at a CSS height. */
 export type ViewLayout = { kind: 'card' } | { kind: 'studio'; height: string }
 
 const size = (value: unknown) =>

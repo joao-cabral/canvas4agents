@@ -28,104 +28,313 @@ html.c4a-dark body {
   box-sizing: border-box;
 }
 
-.view-card {
-  color: var(--c4a-fg);
+/* The inline card: a piece of the canvas (canvas-card.tsx). Tokens only, so the host's theme
+   (light or dark) carries through. */
+.c4a-card {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--c4a-border);
   border-radius: 12px;
-  background: var(--c4a-bg);
-  padding: 14px 16px 16px;
-}
-
-.view-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.view-card-head strong {
-  display: block;
-  font-size: 15px;
-}
-
-.view-card-meta {
-  display: block;
-  margin-top: 2px;
-  font-size: 12.5px;
-  color: var(--c4a-fg-muted);
-}
-
-.view-open {
-  flex: none;
-  border: 0;
-  border-radius: 8px;
-  padding: 8px 14px;
-  background: var(--c4a-accent);
-  color: var(--c4a-accent-fg, #fff);
-  font: inherit;
+  background-color: var(--c4a-canvas);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--c4a-fg) 13%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+  color: var(--c4a-fg);
+  font-family: var(--c4a-font);
   font-size: 13px;
-  font-weight: 600;
+}
+
+.c4a-card-world {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+}
+
+/* A row wider than the card is dragged sideways. */
+.c4a-card-world[data-scrolls] {
+  cursor: grab;
+}
+
+.c4a-card-world[data-scrolls]:active {
+  cursor: grabbing;
+}
+
+.c4a-card-row {
+  position: relative;
+}
+
+.c4a-card-board {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.view-open:focus-visible {
-  outline: 2px solid var(--c4a-accent);
-  outline-offset: 2px;
-}
-
-.view-thumbs {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 12px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.view-thumbs li {
-  min-width: 0;
-  font-size: 12px;
+/* The name above the page, as on the canvas; the width shows on hover and focus. */
+.c4a-card-name {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  display: flex;
+  gap: 6px;
+  max-width: max(100%, 120px);
   color: var(--c4a-fg-muted);
-}
-
-.view-thumbs li > span {
-  display: block;
-  margin-top: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11.5px;
+  line-height: 14px;
   white-space: nowrap;
 }
 
-/* A page drawn at its width, scaled down to the card: a picture, not a page to use. */
-.view-thumb {
-  position: relative;
-  height: 110px;
+.c4a-card-name-text {
   overflow: hidden;
-  border: 1px solid var(--c4a-border);
-  border-radius: 8px;
-  background: #fff;
+  text-overflow: ellipsis;
 }
 
-.view-thumb iframe {
+.c4a-card-width {
+  display: none;
+  color: var(--c4a-fg-subtle);
+  font-family: var(--c4a-mono);
+  font-size: 10.5px;
+}
+
+.c4a-card-board:hover .c4a-card-width,
+.c4a-card-board:focus-visible .c4a-card-width {
+  display: inline;
+}
+
+.c4a-card-board:hover .c4a-card-name,
+.c4a-card-board:focus-visible .c4a-card-name,
+.c4a-card-board[data-latest] .c4a-card-name {
+  color: var(--c4a-fg);
+}
+
+.c4a-card-page {
   position: absolute;
-  top: 0;
-  left: 0;
-  height: 900px;
-  border: 0;
-  transform-origin: 0 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--c4a-frame-shadow);
+  transition: box-shadow 120ms ease;
+}
+
+/* Hover is quieter than focus: a neutral ring; the blue is the keyboard's (and the selection's). */
+.c4a-card-board:hover .c4a-card-page {
+  box-shadow: 0 0 0 1.5px var(--c4a-fg-subtle);
+}
+
+.c4a-card-board:focus-visible {
+  outline: none;
+}
+
+.c4a-card-board:focus-visible .c4a-card-page {
+  box-shadow: 0 0 0 2px var(--c4a-accent);
+}
+
+/* A page taller than the card: cut at the bottom, fading into the canvas. */
+.c4a-card-board[data-cropped] .c4a-card-page::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  background: linear-gradient(transparent, var(--c4a-canvas));
   pointer-events: none;
 }
 
-.view-more {
-  display: grid;
-  place-items: center;
-  height: 110px;
-  border: 1px dashed var(--c4a-border);
-  border-radius: 8px;
+.c4a-card-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  background: #fff;
 }
 
-.view-error {
-  margin: 10px 0 0;
-  font-size: 12.5px;
+.c4a-card-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  pointer-events: none;
+}
+
+.c4a-card-edge[data-side="start"] {
+  left: 0;
+  background: linear-gradient(90deg, var(--c4a-canvas), transparent);
+}
+
+.c4a-card-edge[data-side="end"] {
+  right: 0;
+  background: linear-gradient(270deg, var(--c4a-canvas), transparent);
+}
+
+.c4a-card-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 24px;
+  color: var(--c4a-fg-muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The chrome: floating pills, as the Studio's toolbars. */
+.c4a-card-pill {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  height: 34px;
+  box-sizing: border-box;
+  padding: 3px;
+  border: 1px solid var(--c4a-border);
+  border-radius: 10px;
+  background: var(--c4a-surface);
+  box-shadow: var(--c4a-shadow);
+  color: var(--c4a-fg);
+  font: inherit;
+}
+
+.c4a-card-pill[data-place="top-start"] {
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 120px);
+}
+
+.c4a-card-pill[data-place="top-end"] {
+  top: 10px;
+  right: 10px;
+}
+
+.c4a-card-pill[data-place="bottom-start"] {
+  bottom: 10px;
+  left: 10px;
+}
+
+.c4a-card-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+button.c4a-card-seg {
+  cursor: pointer;
+}
+
+button.c4a-card-seg:hover,
+button.c4a-card-seg[aria-expanded="true"] {
+  background: var(--c4a-hover);
+}
+
+.c4a-card-file {
+  font-weight: 600;
+}
+
+.c4a-card-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c4a-card-muted {
+  color: var(--c4a-fg-muted);
+}
+
+.c4a-card-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--c4a-border);
+}
+
+.c4a-card-open {
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.c4a-card-open:hover {
+  background: color-mix(in srgb, var(--c4a-surface) 88%, var(--c4a-fg));
+}
+
+.c4a-card-seg:focus-visible,
+.c4a-card-open:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+
+.c4a-card-status {
+  overflow: hidden;
+  color: var(--c4a-fg-muted);
+  text-overflow: ellipsis;
+}
+
+.c4a-card-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c4a-fg-subtle);
+}
+
+/* The agent's color, only where the agent acted. */
+.c4a-card-status[data-agent] .c4a-card-dot {
+  background: #c6f135;
+  box-shadow: 0 0 0 3px rgb(198 241 53 / 0.18);
+}
+
+.c4a-card-status[data-busy] {
+  color: var(--c4a-fg);
+}
+
+.c4a-card-status[data-busy] .c4a-card-dot {
+  animation: c4a-card-pulse 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+@keyframes c4a-card-pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgb(198 241 53 / 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c4a-card-status[data-busy] .c4a-card-dot {
+    animation: none;
+  }
+}
+
+.c4a-card-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.c4a-card-error {
   color: var(--c4a-danger);
+  white-space: normal;
 }

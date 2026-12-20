@@ -1,5 +1,5 @@
-// The Studio as an MCP App View. Inline (a card in the chat) it is a preview of the file with an
-// "Open the Studio" button; in full screen (Claude's side panel, a host's full view) it is the
+// The Studio as an MCP App View. Inline (a card in the chat) it is a piece of the canvas
+// (canvas-card.tsx) that opens the Studio; in full screen (Claude's side panel, a host's full view) it is the
 // Studio, on `canvas_studio` through the host. The build (vite.config.ts) inlines all of it into
 // one HTML file, as hosts serve the View from a sandbox that loads nothing else.
 //
@@ -10,9 +10,9 @@ import 'canvas4agents/react/styles.css'
 import '../src/styles.css'
 import './view.css'
 import { App, type McpUiHostContext } from '@modelcontextprotocol/ext-apps/app-with-deps'
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
+import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { StudioApi, StudioProject } from '../src/api.js'
+import { CanvasCard, type CardTarget } from '../src/ui/canvas-card.js'
 import { mcpStudioApi } from '../src/ui/mcp-api.js'
 import { type McpHostAdapter, mcpHostAdapter } from '../src/ui/mcp-host.js'
 import { onPageZoomChange, pageZoomNow, startPageZoomInput } from '../src/ui/page-zoom-input.js'
@@ -25,8 +25,6 @@ declare const __STUDIO_VERSION__: string
 type Shown = { project?: string; file?: string }
 
 const AGENT = 'Agent'
-/** Thumbnails on the inline card. */
-const PREVIEWS = 4
 
 // Made in the document that shows the View (not in the shell).
 let app: App
@@ -123,7 +121,11 @@ function View({
     ? `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`
     : undefined
 
-  const open = () => {
+  // What the card's click opens: the Studio on that file, and on that artboard.
+  const [target, setTarget] = useState<CardTarget>()
+  const open = (next: CardTarget) => {
+    setTarget(next)
+    setError(undefined)
     // Hosts grant full screen only right after a click: this runs in the click.
     app
       .requestDisplayMode({ mode: 'fullscreen' })
@@ -136,7 +138,13 @@ function View({
   if (layout.kind === 'card') {
     return (
       <div className="view-inline" style={{ padding }}>
-        <PreviewCard api={api} error={error} onOpen={open} shown={shown} />
+        <CanvasCard
+          api={api}
+          onOpen={open}
+          {...(error ? { error } : {})}
+          {...(shown.project ? { project: shown.project } : {})}
+          {...(shown.file ? { file: shown.file } : {})}
+        />
       </div>
     )
   }
@@ -146,123 +154,15 @@ function View({
         agentName={AGENT}
         api={api}
         host={host}
-        key={`${shown.project ?? ''}/${shown.file ?? ''}`}
+        key={`${shown.project ?? ''}/${target?.file || shown.file || ''}`}
         // The server has one project: the View never lists or switches projects.
         lockProject
         stills={stills}
         syncAddress={false}
         {...(shown.project ? { project: shown.project } : {})}
-        {...(shown.file ? { file: shown.file } : {})}
+        {...(target?.file || shown.file ? { file: target?.file || shown.file } : {})}
+        {...(target?.artboard ? { artboard: target.artboard } : {})}
       />
-    </div>
-  )
-}
-
-/** The inline card: the file, a few of its artboards, and the button that opens the Studio. */
-function PreviewCard({
-  api,
-  shown,
-  error,
-  onOpen,
-}: {
-  api: StudioApi
-  shown: Shown
-  error: string | undefined
-  onOpen: () => void
-}) {
-  const [project, setProject] = useState<StudioProject | null>()
-  const [pages, setPages] = useState<Record<string, string>>({})
-  const [failed, setFailed] = useState<string>()
-
-  useEffect(() => {
-    let live = true
-    const read = async () => {
-      try {
-        const state = await api.state(shown.project ?? null, shown.file ?? null)
-        if (!live) return
-        const found =
-          state.projects.find((entry) => entry.key === shown.project) ?? state.projects[0] ?? null
-        setProject(found)
-        setFailed(undefined)
-        for (const artboard of found?.artboards.slice(0, PREVIEWS) ?? []) {
-          const page = await api.readArtboard(found?.file.key ?? '', artboard.id)
-          if (!live) return
-          if (page) setPages((current) => ({ ...current, [artboard.id]: page.html }))
-        }
-      } catch (cause) {
-        if (live) setFailed(cause instanceof Error ? cause.message : String(cause))
-      }
-    }
-    void read()
-    // The agent may still be writing: read the file again now and then.
-    const timer = setInterval(() => void read(), 5000)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [api, shown.project, shown.file])
-
-  const artboards = project?.artboards ?? []
-  return (
-    <section className="c4a-root view-card">
-      <header className="view-card-head">
-        <div>
-          <strong>{project ? project.file.name : 'canvas4agents Studio'}</strong>
-          <span className="view-card-meta">
-            {project
-              ? `${project.name} · ${artboards.length} artboard${artboards.length === 1 ? '' : 's'}`
-              : failed
-                ? `Could not read the project: ${failed}`
-                : project === null
-                  ? 'No artboards yet'
-                  : 'Reading the project…'}
-          </span>
-        </div>
-        <button className="view-open" onClick={onOpen} type="button">
-          Open the Studio
-        </button>
-      </header>
-      {artboards.length ? (
-        <ul className="view-thumbs">
-          {artboards.slice(0, PREVIEWS).map((artboard) => (
-            <li key={artboard.id}>
-              <Thumb html={pages[artboard.id]} title={artboard.name} width={artboard.width} />
-              <span>{artboard.name}</span>
-            </li>
-          ))}
-          {artboards.length > PREVIEWS ? (
-            <li className="view-more">+{artboards.length - PREVIEWS}</li>
-          ) : null}
-        </ul>
-      ) : null}
-      {error ? <p className="view-error">{error}</p> : null}
-    </section>
-  )
-}
-
-/** A page drawn at its width and scaled down to the card: a picture, not a page to use. */
-function Thumb({ html, title, width = 1280 }: { html?: string; title: string; width?: number }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(0)
-  useEffect(() => {
-    const element = box.current
-    if (!element) return
-    const observer = new ResizeObserver(() => setScale(element.clientWidth / width))
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [width])
-  return (
-    <div className="view-thumb" inert ref={box}>
-      {html !== undefined && scale ? (
-        <iframe
-          // Scripts run as on the canvas (an opaque origin): many pages need them to draw.
-          sandbox="allow-scripts"
-          srcDoc={html}
-          style={{ width, transform: `scale(${scale})` }}
-          tabIndex={-1}
-          title={title}
-        />
-      ) : null}
     </div>
   )
 }

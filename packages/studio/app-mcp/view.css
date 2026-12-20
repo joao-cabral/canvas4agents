@@ -4,10 +4,15 @@ body {
   margin: 0;
   background: transparent;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* The scheme is the body's, not the root's: a document whose root scheme differs from its
+   frame's (the host's iframe, or the page zoom shell's) gets an opaque backdrop, which showed
+   in the card's rounded corners. */
+body {
   color-scheme: light;
 }
 
-html.c4a-dark,
 html.c4a-dark body {
   color-scheme: dark;
 }

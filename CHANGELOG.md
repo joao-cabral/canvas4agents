@@ -3,6 +3,13 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **`liveUrl` can follow the state's hub port.** `StudioApp` / `mountStudio` take `liveUrl` as a
+  function of the `hubPort` the state reports (`(hubPort) => url | undefined`), so a host that
+  binds each panel to its project with a token in the hub's path no longer needs the hub's port in
+  the page's address. A string works as before; the default is still `ws://127.0.0.1:<hubPort>`.
+
 ## 0.3.0-alpha.21
 
 - **The live hub, one project per panel.** `startLiveHub` (`@canvas4agents/mcp`) takes

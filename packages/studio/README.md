@@ -62,7 +62,8 @@ session) keeps it there in two places:
   them: files, open, components, artboards, keep, restore, comments, the activity stream and stop,
   and the exports with Open and Reveal; `POST /api/message` too, for a message naming another
   project. An unknown key gets the same `403`, so a page cannot probe for projects. The host's
-  own `routes`, the static app and the live hub (a separate server) are not limited.
+  own `routes` and the static app are not limited. The live hub is a separate server: limit it
+  with its own `allowedProjects` (below).
 - **The page**: `StudioApp`'s `lockProject` (below) asks the state for its project only
   (`GET /api/state?project=<key>&scope=project`, which any server answers with that project
   alone) and never switches project. `scope=project` is the page's request, not a limit: rely on
@@ -75,6 +76,48 @@ createStudioHandler({
   allowedProjects: (request, url) => panelProjects(request, url),
 })
 ```
+
+#### The live hub, per panel
+
+The Studio's live session (the agent's reads, writes, captures and activity) goes over the live
+hub's WebSocket, which by default takes any local page and any project key it names.
+`startLiveHub` (`@canvas4agents/mcp`) takes the same `allowedProjects(request, url)`, called once
+at the WebSocket upgrade with the upgrade's HTTP request and URL. The hub accepts any path, so the
+host gives each panel a URL that names it, such as `ws://127.0.0.1:<port>/<panel token>/live` or
+`?token=`, passes it to the Studio as `liveUrl`, and maps the token to the panel's project:
+
+```ts
+const live = await startLiveHub({
+  allowedProjects: (request, url) => {
+    const panel = panels.get(url.pathname.split('/')[1] ?? '') // the host's token → project
+    return panel ? [panel.projectKey] : [] // [] for an unknown token; undefined = every project
+  },
+})
+
+mountStudio(element, {
+  api: httpStudioApi(),
+  project: panel.projectKey,
+  lockProject: true,
+  liveUrl: `ws://127.0.0.1:${live.port}/${panel.token}/live`,
+})
+```
+
+The connection is then bound to those keys:
+
+- A `hello` or `documents` message must name one of them as its `project`, and every document
+  and comment it sends must be of them. Another project, an unknown key and no project at all are
+  refused alike: an `error` message `{ code: 'project', message: 'This connection may not reach
+  that project.' }`, then the connection closes with code `4003` (`LIVE_CLOSE_PROJECT`), and the
+  editor stops retrying (`useAgentSession` reports the message). An empty list closes the
+  connection at once the same way. A throw in `allowedProjects` refuses the upgrade (`403`).
+- The hub never sends a list of projects, and the agent's requests go only to editors that hold
+  the document in the agent's project. A bound connection gets the agent's activity (tool
+  events, turn status, drafts) of its projects only, also when it opens in the middle of a turn.
+- Origins are checked first, at the upgrade: by default only `localhost`, `127.0.0.1` and
+  `[::1]` pages (and programs, which send no `Origin`) connect; with `allowedOrigins` only those
+  origins (and no program without an `Origin`). Another origin gets `403` and no connection.
+
+Without `allowedProjects` nothing changes (`mcp --studio`, `--live` and the MCP App).
 
 ### Without HTTP
 

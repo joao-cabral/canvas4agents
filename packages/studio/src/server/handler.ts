@@ -72,7 +72,7 @@ export type StudioHandlerOptions = StudioBackendOptions & {
    * project. Unknown keys answer `403` too, so a page cannot probe for projects. This is the limit
    * to rely on: the page's `?scope=project` (`StudioAppProps.lockProject`) only asks the state for
    * less. The host's {@link routes} and the static app are not limited; nor is the live hub at
-   * `hubPort`, a separate server.
+   * `hubPort`, a separate server with its own `allowedProjects` (`startLiveHub`).
    */
   allowedProjects?: (
     request: IncomingMessage,

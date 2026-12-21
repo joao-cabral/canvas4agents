@@ -11,6 +11,7 @@ import {
   documentInfo,
   EMPTY_ACTIVITY,
   findCollection,
+  LIVE_CLOSE_PROJECT,
   LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
   LIVE_PROTOCOLS,
@@ -37,10 +38,28 @@ export type LiveHubOptions = {
   /** Default `127.0.0.1`: only this machine can connect. */
   host?: string
   /**
-   * Page origins allowed to connect. Default: any `localhost` / `127.0.0.1` / `[::1]` origin, so
-   * a site on the internet cannot feed documents to the agent.
+   * Page origins allowed to connect (checked at the upgrade: another origin gets `403` and no
+   * connection). Default: any `localhost` / `127.0.0.1` / `[::1]` origin, so a site on the
+   * internet cannot feed documents to the agent. A client that sends no `Origin` (a program, not
+   * a browser) is accepted by the default and refused when this list is given.
    */
   allowedOrigins?: readonly string[]
+  /**
+   * The projects (keys) a connection may reach, or `undefined` for all, read once at the
+   * WebSocket upgrade from its HTTP request and URL (`ws://127.0.0.1:<port>/<token>/live`,
+   * `?token=`: the hub accepts any path). A host whose panel belongs to one folder passes its
+   * page a URL that names it (the Studio's `liveUrl`) and answers its keys here. The connection is
+   * then bound to them: a `hello` or `documents` without a `project`, or naming another (a
+   * document, a comment or the project shown), gets an `error` message (`code: 'project'`) and
+   * the connection is closed with {@link LIVE_CLOSE_PROJECT} (the editor stops retrying). Unknown
+   * keys are refused the same way, and an empty list closes the connection at once, so a page
+   * cannot probe for projects. Such a connection gets only the agent's activity of its projects.
+   * A throw refuses the upgrade (`403`).
+   */
+  allowedProjects?: (
+    request: IncomingMessage,
+    url: URL,
+  ) => readonly string[] | undefined | Promise<readonly string[] | undefined>
   /** How long to wait for the editor to answer a write or capture. Default 15 s. */
   timeoutMs?: number
   log?: (message: string) => void
@@ -119,6 +138,10 @@ type Editor = {
   project: string | undefined
   /** When a person last used it (hello, focus, an edit): requests go to the latest first. */
   usedAt: number
+  /** The projects the connection is bound to (`allowedProjects`), or `undefined` for all. */
+  bound: ReadonlySet<string> | undefined
+  /** Stops the activity of its projects (a bound connection). */
+  unsubscribe?: () => void
 }
 
 /** How long an editor may take to draw one export. */
@@ -145,6 +168,19 @@ const inScope = (project: string | undefined, scope: string | undefined) =>
 
 const refOf = (document: LiveDocument) => qualifyId(document.collection, document.id)
 
+/**
+ * Whether what a bound connection reports stays in its projects: it names one of them as the
+ * project shown, and every document and comment (with that one as default) is of them too.
+ */
+function staysIn(bound: ReadonlySet<string>, project: unknown, items: unknown = []): boolean {
+  if (typeof project !== 'string' || !bound.has(project) || !Array.isArray(items)) return false
+  return (items as { project?: unknown }[]).every(
+    (item) => item.project === undefined || bound.has(String(item.project)),
+  )
+}
+
+const PROJECT_REFUSED = 'This connection may not reach that project.'
+
 export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHub> {
   const host = options.host ?? '127.0.0.1'
   const timeoutMs = options.timeoutMs ?? 15_000
@@ -161,7 +197,8 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       type: 'activity',
       activity: message,
     } satisfies LiveServerActivity)
-    for (const editor of editors.values()) editor.socket.send(data)
+    // A bound connection gets its projects' activity from its own subscriptions.
+    for (const editor of editors.values()) if (!editor.bound) editor.socket.send(data)
   }
   const unsubscribe = activity.subscribeAll(forward)
   let nextRequest = 1
@@ -186,11 +223,38 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
     else editor.documents.splice(index, 1)
   }
 
+  // The projects each upgrade request may reach (`allowedProjects`), until its connection opens.
+  const bindings = new WeakMap<IncomingMessage, ReadonlySet<string>>()
+  const allowedProjects = options.allowedProjects
   const server = new WebSocketServer({
     host,
     port: options.port ?? DEFAULT_LIVE_PORT,
-    verifyClient: ({ origin }: { origin: string; req: IncomingMessage }) =>
-      allowed ? allowed.includes(origin) : localOrigin(origin),
+    verifyClient: (
+      { origin, req }: { origin: string; req: IncomingMessage },
+      done: (result: boolean, code?: number, message?: string) => void,
+    ) => {
+      if (!(allowed ? allowed.includes(origin) : localOrigin(origin))) {
+        done(false, 403, 'Forbidden')
+        return
+      }
+      if (!allowedProjects) {
+        done(true)
+        return
+      }
+      const url = new URL(req.url ?? '/', `http://${req.headers.host ?? host}`)
+      Promise.resolve()
+        .then(() => allowedProjects(req, url))
+        .then(
+          (keys) => {
+            if (keys) bindings.set(req, new Set(keys))
+            done(true)
+          },
+          (error: unknown) => {
+            log(`allowedProjects failed: ${error instanceof Error ? error.message : String(error)}`)
+            done(false, 403, 'Forbidden')
+          },
+        )
+    },
   })
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
@@ -210,7 +274,10 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
   })
 
   const dropEditor = (socket: WebSocket) => {
-    if (!editors.delete(socket)) return
+    const editor = editors.get(socket)
+    if (!editor) return
+    editors.delete(socket)
+    editor.unsubscribe?.()
     log(`Editor disconnected (${editors.size} left).`)
     for (const [id, request] of pending) {
       if (request.socket !== socket) continue
@@ -220,7 +287,22 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
     }
   }
 
-  server.on('connection', (socket) => {
+  /** Refuses a bound connection that named another project (or none), and closes it. */
+  const refuseProject = (socket: WebSocket) => {
+    dropEditor(socket)
+    const refusal: LiveServerError = { type: 'error', code: 'project', message: PROJECT_REFUSED }
+    socket.send(JSON.stringify(refusal))
+    socket.close(LIVE_CLOSE_PROJECT, 'project')
+  }
+
+  server.on('connection', (socket, upgrade: IncomingMessage) => {
+    const bound = bindings.get(upgrade)
+    bindings.delete(upgrade)
+    // No project at all: nothing this connection could do (an unknown token, say).
+    if (bound && !bound.size) {
+      refuseProject(socket)
+      return
+    }
     socket.on('message', (raw) => {
       let message: LiveClientMessage
       try {
@@ -228,7 +310,23 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
       } catch {
         return
       }
+      if (!message || typeof message !== 'object') return
       const editor = editors.get(socket)
+      if (
+        bound &&
+        ((message.type === 'hello' &&
+          LIVE_PROTOCOLS.includes(message.protocol) &&
+          !staysIn(bound, message.project, message.documents)) ||
+          (editor &&
+            message.type === 'documents' &&
+            !staysIn(bound, message.project, message.documents)) ||
+          (editor &&
+            message.type === 'comments' &&
+            !staysIn(bound, editor.project, message.comments)))
+      ) {
+        refuseProject(socket)
+        return
+      }
       if (message.type === 'hello') {
         if (!LIVE_PROTOCOLS.includes(message.protocol)) {
           const refusal: LiveServerError = {
@@ -248,15 +346,27 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
           shown: message.shown,
           project: message.project,
           usedAt: 0,
+          bound,
         }
+        editor?.unsubscribe?.()
         touch(next)
         editors.set(socket, next)
         const send = (message: ActivityMessage) =>
           socket.send(
             JSON.stringify({ type: 'activity', activity: message } satisfies LiveServerActivity),
           )
-        if (current.status.busy) send({ type: 'status', status: current.status })
+        if (bound) {
+          const stops = [...bound].map((project) => activity.subscribe(project, send))
+          next.unsubscribe = () => {
+            for (const stop of stops) stop()
+          }
+          const status = [...bound]
+            .map((project) => activity.status(project))
+            .find((entry) => entry.busy)
+          if (status) send({ type: 'status', status })
+        } else if (current.status.busy) send({ type: 'status', status: current.status })
         for (const draft of current.drafts) {
+          if (bound && !bound.has(draft.project)) continue
           if (draft.state === 'writing' || draft.state === 'creating')
             send({ type: 'draft', draft })
         }

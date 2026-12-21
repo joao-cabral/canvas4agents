@@ -173,4 +173,31 @@ describe('httpStudioApi', () => {
       body: JSON.stringify({ path: '.canvas4agents/exports/a-2.png' }),
     })
   })
+
+  test('Save as… sends the file and a name, never a path; an older server fails', async () => {
+    const { calls, fetch } = stub((call) =>
+      call.url.startsWith('/api/exports/old')
+        ? json({ error: 'not found' }, 404)
+        : json({
+            status: 'saved',
+            export: { name: 'h.png', path: '/Users/ana/h.png' },
+            open: true,
+          }),
+    )
+    const api = httpStudioApi({ fetch })
+    const answer = await api.saveExportAs?.(
+      'abc123',
+      'home.png',
+      new Blob(['x'], { type: 'image/png' }),
+    )
+    expect(answer).toMatchObject({ status: 'saved', export: { path: '/Users/ana/h.png' } })
+    expect(calls[0]).toMatchObject({
+      url: '/api/exports/abc123/save-as?name=home.png',
+      method: 'POST',
+      headers: { 'content-type': 'image/png' },
+    })
+    await expect(api.saveExportAs?.('old', 'home.png', new Blob(['x']))).rejects.toThrow(
+      'not found',
+    )
+  })
 })

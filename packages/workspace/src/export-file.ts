@@ -1,5 +1,6 @@
 import type { FileHandle } from 'node:fs/promises'
 import { lstat, mkdir, open, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import {
   DEFAULT_EXPORT_FOLDER,
@@ -89,6 +90,91 @@ export async function writeProjectFile(
     throw error
   }
   return shown(created.path)
+}
+
+/** `path` with a leading `~` made the home folder (`home`, default this user's). */
+export function expandHome(where: string, home = homedir()): string {
+  if (where === '~') return home
+  if (/^~[/\\]/.test(where)) return path.join(home, where.slice(2))
+  return where
+}
+
+export type WriteFileAtOptions = {
+  /** Replace a file there. Default: keep it, and number the new one or refuse ({@link numbered}). */
+  overwrite?: boolean
+  /** A name taken gets `-2`, `-3`… before the extension; else the write is refused. */
+  numbered?: boolean
+  /** The home folder `~` stands for. Default this user's. */
+  home?: string
+}
+
+/**
+ * Writes an exported file anywhere on this machine, where a person asked for it (canvas_export's
+ * absolute or `~` `path`, a save dialog): `target` is the file, absolute or starting with `~`;
+ * its name must end in an export extension and not start with a dot, and its folder must exist
+ * (it is not made). An existing file is replaced only with `overwrite`; with `numbered` the new
+ * one gets `-2`, `-3`…, else the write is refused. Returns the absolute path written.
+ */
+export async function writeFileAt(
+  target: string,
+  data: Uint8Array,
+  options: WriteFileAtOptions = {},
+): Promise<string> {
+  const expanded = expandHome(target.trim(), options.home)
+  if (!path.isAbsolute(expanded)) {
+    throw new Error(`The path "${target}" is not absolute: start it with / or ~.`)
+  }
+  const file = path.resolve(expanded)
+  const name = path.basename(file)
+  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  if (
+    name.startsWith('.') ||
+    !name.includes('.') ||
+    !(EXPORT_EXTENSIONS as readonly string[]).includes(extension)
+  ) {
+    throw new Error(
+      `"${name}" is not a name an export may have: end it in .${EXPORT_EXTENSIONS.join(', .')}.`,
+    )
+  }
+  const folder = path.dirname(file)
+  const info = await stat(folder).catch(() => undefined)
+  if (!info?.isDirectory()) throw new Error(`The folder "${folder}" does not exist.`)
+  if (options.overwrite) {
+    await atomicWrite(file, data)
+    return file
+  }
+  if (options.numbered) {
+    const created = await uniqueExportPath(folder, name)
+    try {
+      await created.handle.writeFile(data)
+      await created.handle.close()
+    } catch (error) {
+      await created.handle.close().catch(() => {})
+      await rm(created.path, { force: true })
+      throw error
+    }
+    return created.path
+  }
+  let handle: FileHandle
+  try {
+    handle = await open(file, 'wx')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `"${file}" already exists: pass overwrite: true to replace it, or another name.`,
+      )
+    }
+    throw error
+  }
+  try {
+    await handle.writeFile(data)
+    await handle.close()
+  } catch (error) {
+    await handle.close().catch(() => {})
+    await rm(file, { force: true })
+    throw error
+  }
+  return file
 }
 
 /** A file in a project's export folder ({@link listExports}). */

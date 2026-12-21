@@ -113,7 +113,7 @@ export function declaresMcpApps(capabilities: unknown): boolean {
 /** The ops `canvas_studio` takes: the backend's, but `message` (the View has `ui/message`). */
 export const CANVAS_STUDIO_OPS: readonly StudioOp[] = STUDIO_OPS.filter((op) => op !== 'message')
 
-/** Largest `dataBase64` of a `saveExport`. */
+/** Largest `dataBase64` of a `saveExport` or `saveExportAs`. */
 const BASE64_LIMIT = Math.ceil(STUDIO_EXPORT_LIMIT / 3) * 4
 
 export const CANVAS_STUDIO_TOOL = {
@@ -143,7 +143,7 @@ const errorResult = (code: StudioErrorCode | 'server_error', message: string): C
 /**
  * Runs a `canvas_studio` call (`{ op, ...args }`) on the backend: the op's result as
  * `structuredContent` (`{ result }` when it is not an object), a refusal as a tool error with the
- * `StudioError` code. `saveExport` takes the file as `dataBase64`.
+ * `StudioError` code. `saveExport` and `saveExportAs` take the file as `dataBase64`.
  */
 export async function runCanvasStudio(
   backend: StudioBackend,
@@ -154,7 +154,7 @@ export async function runCanvasStudio(
     if (typeof op !== 'string' || !(CANVAS_STUDIO_OPS as readonly string[]).includes(op)) {
       throw new StudioError('bad_input', `unknown op "${String(op)}"`)
     }
-    if (op === 'saveExport') {
+    if (op === 'saveExport' || op === 'saveExportAs') {
       if (typeof dataBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(dataBase64)) {
         throw new StudioError('bad_input', 'dataBase64 must be the file in base64')
       }

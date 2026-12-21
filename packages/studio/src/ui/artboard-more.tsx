@@ -12,7 +12,7 @@ import {
   usePopover,
 } from 'canvas4agents/react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { ExportMenuItems, type ExportRequest } from './export.js'
+import { type ExportDestinations, ExportMenuItems, type ExportRequest } from './export.js'
 
 /**
  * When a header action folds into "⋯": `first` (Keep this, the findings) in a header under
@@ -72,6 +72,7 @@ export function ArtboardMoreMenu({
   busy,
   onExport,
   onDelete,
+  destinations,
 }: {
   /** The artboard's name. */
   name: string
@@ -81,6 +82,8 @@ export function ArtboardMoreMenu({
   busy?: boolean
   onExport: (request: ExportRequest) => void
   onDelete: () => void
+  /** Save as… or in the project, in the Export submenu. */
+  destinations?: ExportDestinations | undefined
 }) {
   const menu = usePopover()
   const rows = useRef<HTMLDivElement>(null)
@@ -120,6 +123,7 @@ export function ArtboardMoreMenu({
         {back('Export')}
         <ExportMenuItems
           {...(busy !== undefined ? { busy } : {})}
+          destinations={destinations}
           onExport={(request) => {
             close()
             onExport(request)

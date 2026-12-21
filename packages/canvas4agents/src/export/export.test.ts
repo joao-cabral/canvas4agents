@@ -2,7 +2,16 @@
 import { describe, expect, it } from 'vitest'
 import { mediaMatches, pinViewportUnits, resolveMedia } from './css.js'
 import { inflate } from './deflate.js'
-import { exportBaseName, exportFolder, uniqueNames } from './files.js'
+import { exportedFileName } from './export.js'
+import {
+  exportBaseName,
+  exportDestination,
+  exportFolder,
+  extensionOf,
+  isOutsidePath,
+  joinOutside,
+  uniqueNames,
+} from './files.js'
 import { elementDocument } from './html.js'
 import { createPdf, PDF_MAX_PAGE_PX, pageHeights } from './pdf.js'
 import { decodePng, encodePng, readPng } from './png.js'
@@ -250,5 +259,71 @@ describe('export file names and folder', () => {
     expect(() => exportFolder('~/Desktop')).toThrow('not inside the project')
     expect(() => exportFolder('C:/x')).toThrow('not inside the project')
     expect(() => exportFolder('a\\b')).toThrow('use "/"')
+  })
+
+  it('tells a place outside the project from a folder inside it', () => {
+    for (const where of [
+      '/Users/ana',
+      '~',
+      '~/Desktop',
+      'C:\\Users',
+      'c:/x',
+      '\\\\server\\share',
+    ]) {
+      expect([where, isOutsidePath(where)]).toEqual([where, true])
+    }
+    for (const where of ['exports', '.', '', '~ana', 'a/~']) {
+      expect([where, isOutsidePath(where)]).toEqual([where, false])
+    }
+    expect(extensionOf('/a.b/home@2x.PNG')).toBe('png')
+    expect(extensionOf('/a.b/home')).toBe('')
+    expect(extensionOf('.hidden')).toBe('')
+  })
+
+  it('reads canvas_export’s path: the project, a folder or a file outside', () => {
+    expect(exportDestination(undefined, 'png')).toEqual({
+      kind: 'project',
+      folder: '.canvas4agents/exports',
+    })
+    expect(exportDestination('out', 'png')).toEqual({ kind: 'project', folder: 'out' })
+    expect(exportDestination('~/Desktop/', 'png')).toEqual({ kind: 'folder', path: '~/Desktop' })
+    expect(exportDestination('/', 'png')).toEqual({ kind: 'folder', path: '/' })
+    // A folder whose name has a dot is still a folder.
+    expect(exportDestination('/Users/ana/my.site', 'pdf')).toEqual({
+      kind: 'folder',
+      path: '/Users/ana/my.site',
+    })
+    expect(exportDestination(' ~/Desktop/Home.PNG ', 'png')).toEqual({
+      kind: 'file',
+      path: '~/Desktop/Home.PNG',
+    })
+    expect(exportDestination('C:\\Users\\Ana\\a.pdf', 'pdf')).toEqual({
+      kind: 'file',
+      path: 'C:\\Users\\Ana\\a.pdf',
+    })
+    expect(() => exportDestination('~/Desktop/a.svg', 'png')).toThrow(
+      'ends in .svg, but the format is png',
+    )
+    expect(() => exportDestination('~/Desktop/.a.png', 'png')).toThrow('must not start with a dot')
+    expect(() => exportDestination('~/Desktop/a.jpg', 'png')).toThrow('does not write')
+    expect(() => exportDestination('/Users/ana/../bob', 'png')).toThrow('has ".."')
+    expect(() => exportDestination('/a\u0000b', 'png')).toThrow('characters')
+    expect(() => exportDestination('../out', 'png')).toThrow('goes out of the project')
+    expect(joinOutside('~/Desktop/', 'a.png')).toBe('~/Desktop/a.png')
+    expect(joinOutside('C:\\Users\\Ana', 'a.png')).toBe('C:\\Users\\Ana\\a.png')
+  })
+
+  it('knows the name of an export before drawing it', () => {
+    const one = [{ name: 'Home Page' }]
+    expect(exportedFileName(one, { format: 'png', scale: 2, name: 'Main' })).toBe(
+      'home-page@2x.png',
+    )
+    expect(exportedFileName(one, { format: 'png', scale: 1, name: 'Main' })).toBe('home-page.png')
+    expect(exportedFileName([{ name: 'Home', path: '0.1' }], { format: 'svg', name: 'Main' })).toBe(
+      'home-element.svg',
+    )
+    const two = [{ name: 'A' }, { name: 'B' }]
+    expect(exportedFileName(two, { format: 'pdf', name: 'My Site' })).toBe('my-site.pdf')
+    expect(exportedFileName(two, { format: 'html', name: 'My Site' })).toBe('my-site-html.zip')
   })
 })

@@ -120,6 +120,19 @@ export interface ToolProject {
    * `overwrite`. Returns the path written, to show the agent. Without it, no canvas_export.
    */
   writeFile?(path: string, data: Uint8Array, options?: { overwrite?: boolean }): Promise<string>
+  /**
+   * Writes an exported file outside the project, where the person asked ("on my Desktop"):
+   * `path` is the file, absolute or starting with `~`, its extension already checked by the
+   * tools. Its folder must exist. A file there is never replaced unless `overwrite`; with
+   * `numbered` the new one gets `-2`, `-3`… instead, else the write is refused (`writeFileAt` in
+   * `@canvas4agents/workspace`). Returns the path written. Without it, canvas_export takes only
+   * folders inside the project.
+   */
+  writeFileAt?(
+    path: string,
+    data: Uint8Array,
+    options?: { overwrite?: boolean; numbered?: boolean },
+  ): Promise<string>
 }
 
 /**
@@ -157,6 +170,8 @@ export function storeProject(
     comments?: ToolFile['comments']
     /** Where exports go (canvas_export); see {@link ToolProject.writeFile}. */
     writeFile?: ToolProject['writeFile']
+    /** Exports outside the folder, where the person asked; see {@link ToolProject.writeFileAt}. */
+    writeFileAt?: ToolProject['writeFileAt']
   } = {},
 ): ToolProject {
   const file: ToolFile = {
@@ -181,6 +196,7 @@ export function storeProject(
       [file.slug, file.name.toLowerCase()].includes(ref.trim().toLowerCase()) ? file : undefined,
     defaultFile: async () => file,
     ...(options.writeFile ? { writeFile: options.writeFile } : {}),
+    ...(options.writeFileAt ? { writeFileAt: options.writeFileAt } : {}),
   }
 }
 

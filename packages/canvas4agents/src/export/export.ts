@@ -51,7 +51,26 @@ export type ExportedFile = {
   missing?: string[]
 }
 
-const suffix = (target: ExportTarget) => (target.path ? '-element' : '')
+const suffix = (target: Pick<ExportTarget, 'path'>) => (target.path ? '-element' : '')
+
+/**
+ * The name {@link exportArtboards} gives its file, known before drawing it (a save dialog opens
+ * first): `home@2x.png`, `home-element.svg`, `<name>.pdf` or `<name>-png.zip` for several.
+ */
+export function exportedFileName(
+  targets: readonly Pick<ExportTarget, 'name' | 'path'>[],
+  options: Pick<ExportOptions, 'format' | 'scale'> & { name: string },
+): string {
+  if (targets.length > 1) {
+    const base = exportBaseName(options.name, 'canvas')
+    return options.format === 'pdf' ? `${base}.pdf` : `${base}-${options.format}.zip`
+  }
+  const target = targets[0] ?? { name: options.name }
+  const base = `${exportBaseName(target.name)}${suffix(target)}`
+  const scale = options.scale ?? 2
+  if (options.format === 'png') return `${base}${scale === 1 ? '' : `@${scale}x`}.png`
+  return `${base}.${options.format}`
+}
 
 /** One artboard (or element) in one format. For PDF, a document of its page(s). */
 export async function exportArtboard(

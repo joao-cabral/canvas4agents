@@ -13,6 +13,7 @@ import type {
   StudioFile,
   StudioKeepResult,
   StudioProject,
+  StudioSaveAsResult,
   StudioSaveResult,
   StudioState,
 } from '../api.js'
@@ -48,7 +49,8 @@ const projectOf = (wire: WireProject): StudioProject => ({
  * {@link StudioApi} over the Studio server's routes: `/api/state` (`?project=<key>&file=<slug>`,
  * and `&scope=project` for only that project), and per project or file key
  * `/api/canvases/<key>/…` (files, open, components, keep, restore, comments, artboards, activity,
- * stop), and per project `/api/exports/<key>` (the list, a save, `/open`, `/reveal`). Errors
+ * stop), and per project `/api/exports/<key>` (the list, a save, `/save-as`, `/open`,
+ * `/reveal`). Errors
  * carry the server's `error` text.
  */
 export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
@@ -224,6 +226,24 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
         time: answer.time ?? Date.now(),
         ...(answer.size !== undefined ? { size: answer.size } : {}),
       }
+    },
+    async saveExportAs(project, name, blob) {
+      const res = await request(
+        `${exportsPath(project)}/save-as?name=${encodeURIComponent(name)}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': blob.type || 'application/octet-stream' },
+          body: blob,
+        },
+      )
+      const answer = (await res.json().catch(() => ({}))) as Partial<StudioSaveAsResult> & {
+        error?: string
+      }
+      const statuses = ['saved', 'canceled', 'project']
+      if (!res.ok || !statuses.includes(answer.status as string)) {
+        throw new Error(answer.error ?? `save ${name}: ${res.status}`)
+      }
+      return answer as StudioSaveAsResult
     },
     openExport: (project, path) => send<void>('POST', `${exportsPath(project)}/open`, { path }),
     revealExport: (project, path) => send<void>('POST', `${exportsPath(project)}/reveal`, { path }),

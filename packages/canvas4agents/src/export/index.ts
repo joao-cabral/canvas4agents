@@ -16,16 +16,22 @@ export {
   type ExportTarget,
   exportArtboard,
   exportArtboards,
+  exportedFileName,
 } from './export.js'
 export {
   DEFAULT_EXPORT_FOLDER,
   EXPORT_EXTENSIONS,
   EXPORT_FORMATS,
   EXPORT_MIME,
+  type ExportDestination,
   type ExportFormat,
   exportBaseName,
+  exportDestination,
   exportFileName,
   exportFolder,
+  extensionOf,
+  isOutsidePath,
+  joinOutside,
   numberedName,
   uniqueNames,
 } from './files.js'

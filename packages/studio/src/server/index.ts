@@ -42,6 +42,25 @@ export {
   type StudioHandlerOptions,
 } from './handler.js'
 export { type OpenerCommand, openerCommand, openOnThisMachine } from './opener.js'
+export {
+  DIALOG_CONFIRMS_OVERWRITE,
+  type DialogOutcome,
+  type DialogRunner,
+  onPath,
+  parseSaveDialog,
+  runDialog,
+  SAVE_DIALOG_TIMEOUT,
+  type SaveDialogAnswer,
+  type SaveDialogChoice,
+  type SaveDialogCommand,
+  type SaveDialogRequest,
+  type SaveDialogTool,
+  type ShowSaveDialogOptions,
+  saveDialogCommand,
+  saveDialogTool,
+  showSaveDialog,
+  withExtension,
+} from './save-dialog.js'
 
 export type StudioServerOptions = Omit<StudioHandlerOptions, 'origin'> & {
   /** Default 0: a free port. */

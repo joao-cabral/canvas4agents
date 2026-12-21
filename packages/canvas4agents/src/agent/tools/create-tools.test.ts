@@ -707,8 +707,15 @@ describe('canvas_export', () => {
       nodeId?: string
       transparent?: boolean
     }[] = []
+    const outside = new Map<string, { data: Uint8Array; options: unknown }>()
     const withWrites: ToolProject = {
       ...project,
+      // As writeFileAt: the folder must exist (here, ~/Desktop and /tmp/out).
+      writeFileAt: async (path, data, options) => {
+        if (!/^(~\/Desktop|\/tmp\/out)\//.test(path)) throw new Error('The folder does not exist.')
+        outside.set(path, { data, options })
+        return path.replace(/^~/, '/Users/ana')
+      },
       // As writeProjectFile: a name taken gets -2, -3…, unless overwrite.
       writeFile: async (path, data, options) => {
         let where = path
@@ -757,7 +764,7 @@ describe('canvas_export', () => {
       editorUrl: () => 'http://127.0.0.1:5000/',
       options: { editorName: 'the Studio' },
     })
-    return { tools, written, requests }
+    return { tools, written, requests, outside }
   }
 
   it('is there only when the project can write files', () => {
@@ -805,7 +812,6 @@ describe('canvas_export', () => {
     await expect(run({ format: 'html', path: '../elsewhere' })).rejects.toThrow(
       'goes out of the project',
     )
-    await expect(run({ format: 'html', path: '/etc' })).rejects.toThrow('is not inside the project')
     await expect(run({ format: 'html', nodeId: '0' })).rejects.toThrow('pass its artboard as `id`')
     await expect(run({ format: 'html', id: 'home', artboards: ['pricing'] })).rejects.toThrow(
       'not both',
@@ -824,6 +830,50 @@ describe('canvas_export', () => {
       overwrite: false,
     })
     expect(parseExportInput({ format: 'png', overwrite: true }).overwrite).toBe(true)
+  })
+
+  it('saves where the person asked: a folder or a file outside the project', async () => {
+    const { tools, written, outside } = setup({ live: 'export' })
+    const run = (input: Record<string, unknown>) => tool(tools, 'canvas_export').run(input)
+    expect((await run({ format: 'html', id: 'home', path: '~/Desktop' })).text).toBe(
+      'Exported 1 file:\n- /Users/ana/Desktop/home.html',
+    )
+    // In a folder, a name taken is numbered by the writer; overwrite is passed on.
+    expect(outside.get('~/Desktop/home.html')?.options).toEqual({
+      overwrite: false,
+      numbered: true,
+    })
+    await run({ format: 'png', id: 'home', path: '/tmp/out/hero.png', overwrite: true })
+    expect(outside.get('/tmp/out/hero.png')?.options).toEqual({ overwrite: true })
+    // A combined PDF is one file.
+    await run({ format: 'pdf', path: '/tmp/out/site.pdf' })
+    expect(outside.has('/tmp/out/site.pdf')).toBe(true)
+    await expect(run({ format: 'png', path: '/tmp/out/all.png' })).rejects.toThrow(
+      'names one file, but this export makes 2',
+    )
+    await expect(run({ format: 'png', id: 'home', path: '~/Desktop/home.jpg' })).rejects.toThrow(
+      'which canvas_export does not write',
+    )
+    await expect(run({ format: 'png', id: 'home', path: '~/Desktop/home.svg' })).rejects.toThrow(
+      'ends in .svg, but the format is png',
+    )
+    await expect(run({ format: 'html', id: 'home', path: '/nowhere' })).rejects.toThrow(
+      'does not exist',
+    )
+    await expect(run({ format: 'html', id: 'home', path: '~/Desktop/../x' })).rejects.toThrow(
+      'has ".."',
+    )
+    expect(written.size).toBe(0)
+  })
+
+  it('keeps exports in the project where the server writes only there', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', name: 'Home', html: '<p>x</p>' }] })
+    const tools = createCanvasTools({
+      project: { ...project, writeFile: async (path) => path },
+    })
+    await expect(
+      tool(tools, 'canvas_export').run({ format: 'html', path: '~/Desktop' }),
+    ).rejects.toThrow('this server writes exports only there')
   })
 
   it('needs the editor for images, and says where to open it', async () => {

@@ -39,6 +39,11 @@ export type CanvasAppOptions = {
   backend: StudioBackend
   /** The project the tools work on: its key in the backend's workspace. */
   projectKey: string
+  /**
+   * Its folder, for people and models: `canvas_open` names it, so a model with two canvas4agents
+   * servers (two connectors) opens the one that holds the canvas asked for.
+   */
+  projectDirectory?: string
   /** The View's HTML (`STUDIO_MCP_APP_HTML`, read), or how to get it; read once. */
   html: string | (() => string | Promise<string>)
   /**
@@ -66,10 +71,12 @@ export type CanvasAppOptions = {
 
 /**
  * The address of the Studio View of a version and, with `hash` (`viewHash`), of that build of
- * it: a host that caches the View by address loads a rebuilt one with the same version too.
+ * it: a host that caches the View by address loads a rebuilt one with the same version too. With
+ * `project` (its key), the View of that project: two servers on other projects (two connectors
+ * in one chat) never share an address, so a host cannot show one's View with the other's data.
  */
-export const studioResourceUri = (version: string, hash?: string) =>
-  `ui://canvas4agents/studio-${version}${hash ? `-${hash}` : ''}.html`
+export const studioResourceUri = (version: string, hash?: string, project?: string) =>
+  `ui://canvas4agents/${project ? `${project}/` : ''}studio-${version}${hash ? `-${hash}` : ''}.html`
 
 /** A short hash of the View's HTML (the first 10 hex digits of its SHA-256). */
 export async function viewHash(html: string): Promise<string> {
@@ -81,7 +88,24 @@ export async function viewHash(html: string): Promise<string> {
 
 /** Any version's address: a host that cached an older one still gets the current View. */
 export const isStudioResourceUri = (uri: string) =>
-  /^ui:\/\/canvas4agents\/studio-[^/]+\.html$/.test(uri)
+  /^ui:\/\/canvas4agents\/(?:[0-9a-f]{12}\/)?studio-[^/]+\.html$/.test(uri)
+
+/** The `<meta>` name that tells the View which project it belongs to (`studioViewHtml`). */
+export const VIEW_PROJECT_META = 'canvas4agents-project'
+
+/**
+ * The View's HTML for a project: with `<meta name="canvas4agents-project" content="<key>">`, so the
+ * View knows the project of the server that served it even when the host gives it no tool result
+ * (or another tool's), and says so when the server answering it serves another project.
+ */
+export function studioViewHtml(html: string, project: string): string {
+  if (!/^[0-9a-f]{12}$/.test(project)) return html
+  const meta = `<meta name="${VIEW_PROJECT_META}" content="${project}">`
+  const head = /<head[^>]*>/i.exec(html)
+  if (!head) return `${meta}${html}`
+  const at = head.index + head[0].length
+  return `${html.slice(0, at)}${meta}${html.slice(at)}`
+}
 
 /** `_meta.ui` of the resource: the View's policy and how it is shown. */
 export function studioResourceMeta(
@@ -193,9 +217,25 @@ export const CANVAS_OPEN_TOOL = {
   annotations: { readOnlyHint: true },
 }
 
+/**
+ * `canvas_open` of a project: its description names the project's folder and says to open the
+ * server that holds the canvas asked for, as a chat may have two canvas4agents servers.
+ */
+export function canvasOpenTool(directory?: string) {
+  if (!directory) return CANVAS_OPEN_TOOL
+  return {
+    ...CANVAS_OPEN_TOOL,
+    description: `${CANVAS_OPEN_TOOL.description} This server's project is the folder ${directory}; if the canvas asked for is not one of its files (canvas_list), it is another server's.`,
+  }
+}
+
 /** What `canvas_open` answers: the project, the file shown and its artboards, without HTML. */
 export type CanvasOpenResult = {
   project: string
+  /** The project's folder. */
+  directory?: string
+  /** The project's files, by name. */
+  files?: string[]
   file: { key: string; slug: string; name: string }
   artboards: { id: string; name: string; version: string; group?: string }[]
 }
@@ -209,8 +249,11 @@ export async function runCanvasOpen(
   const state: StudioState = await backend.state({ project: projectKey, slug: slug ?? null })
   const project = state.projects.find((entry) => entry.key === projectKey)
   if (!project) throw new Error('The project is not in the Studio.')
+  const files = project.files.map((entry) => entry.name)
   const opened: CanvasOpenResult = {
     project: project.key,
+    ...(project.directory ? { directory: project.directory } : {}),
+    files,
     file: project.file,
     artboards: project.artboards.map(({ id, name, version, group }) => ({
       id,
@@ -224,7 +267,9 @@ export async function runCanvasOpen(
     content: [
       {
         type: 'text',
-        text: `Opened the Studio on "${project.file.name}" (${count} artboard${count === 1 ? '' : 's'}).`,
+        text:
+          `Opened the Studio on "${project.file.name}" (${count} artboard${count === 1 ? '' : 's'})` +
+          `${project.directory ? ` of the project in ${project.directory}` : ''}. Its files: ${files.join(', ')}.`,
       },
     ],
     structuredContent: opened,

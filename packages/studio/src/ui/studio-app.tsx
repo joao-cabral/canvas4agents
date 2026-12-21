@@ -214,6 +214,13 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
+/**
+ * A Studio locked on a project the server does not serve: in a chat with two canvas4agents
+ * servers (two connectors), the host reached the other one.
+ */
+export const WRONG_SERVER_HINT =
+  'The canvas4agents server that answered does not serve this project: another canvas4agents connector may have answered. Keep one enabled, or ask the agent to open the Studio from the one that holds this canvas.'
+
 const EMPTY_HINT =
   'No artboards yet. Ask the agent for a page or a component, or for a few variations of one.'
 const USER = 'You'
@@ -366,7 +373,7 @@ export function StudioApp(props: StudioAppProps) {
             : !state
               ? ''
               : lockProject && projectKey !== null
-                ? 'This project has no canvas here yet.'
+                ? WRONG_SERVER_HINT
                 : EMPTY_HINT}
         </p>
       </div>

@@ -24,9 +24,9 @@ import {
   validateInput,
 } from 'canvas4agents/agent'
 import {
-  CANVAS_OPEN_TOOL,
   CANVAS_STUDIO_TOOL,
   type CanvasAppOptions,
+  canvasOpenTool,
   declaresMcpApps,
   isStudioResourceUri,
   MCP_APP_MIME_TYPE,
@@ -36,6 +36,7 @@ import {
   showsView,
   studioResourceMeta,
   studioResourceUri,
+  studioViewHtml,
   viewHash,
 } from './app.js'
 import { type LiveHub, notConnected } from './live-hub.js'
@@ -160,7 +161,9 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
   let html: Promise<string> | undefined
   const viewHtml = () => {
     const source = app?.html ?? ''
-    html ??= Promise.resolve(typeof source === 'function' ? source() : source)
+    html ??= Promise.resolve(typeof source === 'function' ? source() : source).then((text) =>
+      app ? studioViewHtml(text, app.projectKey) : text,
+    )
     // A failed read is tried again on the next request.
     html.catch(() => {
       html = undefined
@@ -173,9 +176,9 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
    */
   const resourceUri = async () => {
     try {
-      return studioResourceUri(viewVersion, await viewHash(await viewHtml()))
+      return studioResourceUri(viewVersion, await viewHash(await viewHtml()), app?.projectKey)
     } catch {
-      return studioResourceUri(viewVersion)
+      return studioResourceUri(viewVersion, undefined, app?.projectKey)
     }
   }
   server = new Server(
@@ -258,7 +261,9 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
             : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
           ...(view && onCreate && tool.name === 'canvas_create' ? { _meta: view } : {}),
         })),
-        ...(view ? [{ ...CANVAS_OPEN_TOOL, _meta: view }, CANVAS_STUDIO_TOOL] : []),
+        ...(view
+          ? [{ ...canvasOpenTool(app?.projectDirectory), _meta: view }, CANVAS_STUDIO_TOOL]
+          : []),
       ],
     }
   })
@@ -288,7 +293,12 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
     const problem = validateInput(tool.input, input)
     if (problem) return failure(new Error(problem))
     try {
-      return result(await tool.run(input))
+      const output = result(await tool.run(input))
+      // The View that canvas_create shows learns its project from this result.
+      if (app && tool.name === 'canvas_create' && !output.isError) {
+        return { ...output, structuredContent: { project: app.projectKey } }
+      }
+      return output
     } catch (error) {
       return failure(error)
     }

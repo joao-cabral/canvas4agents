@@ -20,7 +20,13 @@ import {
 } from 'canvas4agents/agent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
-import { type CanvasAppOptions, MCP_APP_MIME_TYPE, MCP_APPS_EXTENSION, viewHash } from './app.js'
+import {
+  type CanvasAppOptions,
+  MCP_APP_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  studioViewHtml,
+  viewHash,
+} from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { createCanvasMcpServer } from './server.js'
@@ -504,6 +510,7 @@ describe('Studio app (MCP Apps)', () => {
       app: {
         backend: createStudioBackend({ workspace }),
         projectKey: opened.key,
+        projectDirectory: dir,
         html: () => {
           reads++
           return VIEW
@@ -559,13 +566,17 @@ describe('Studio app (MCP Apps)', () => {
     const declared = await appServer({ apps: true })
     expect(names((await declared.client.listTools()).tools)).toContain('canvas_studio')
     expect((await declared.client.listResources()).resources).toHaveLength(1)
-    const { client, reads } = await appServer()
+    const { client, reads, key, dir } = await appServer()
     const { tools } = await client.listTools()
-    // The version and a hash of the build: a rebuilt View of the same version is a new address.
-    const hash = await viewHash(VIEW)
+    // The project, the version and a hash of the build: a rebuilt View of the same version is a
+    // new address, and another project's View is another one.
+    const hash = await viewHash(studioViewHtml(VIEW, key))
     expect(hash).toMatch(/^[0-9a-f]{10}$/)
     expect(await viewHash(`${VIEW} `)).not.toBe(hash)
-    const uri = `ui://canvas4agents/studio-9.9.9-${hash}.html`
+    const uri = `ui://canvas4agents/${key}/studio-9.9.9-${hash}.html`
+    expect(tools.find((tool) => tool.name === 'canvas_open')?.description).toContain(
+      `This server's project is the folder ${dir};`,
+    )
     const byName = (name: string) => tools.find((tool) => tool.name === name)
     expect(byName('canvas_open')?._meta).toEqual({
       ui: { resourceUri: uri },
@@ -591,6 +602,7 @@ describe('Studio app (MCP Apps)', () => {
     }
     expect(content.mimeType).toBe('text/html;profile=mcp-app')
     expect(content.text).toMatch(/^<!doctype html>/)
+    expect(content.text).toContain(`<head><meta name="canvas4agents-project" content="${key}">`)
     expect(content._meta.ui.csp.resourceDomains).toEqual(
       expect.arrayContaining(['https://fonts.googleapis.com', 'https://cdn.example.com']),
     )
@@ -685,14 +697,19 @@ describe('Studio app (MCP Apps)', () => {
   })
 
   it('opens the Studio on a file with canvas_open', async () => {
-    const { client, key } = await appServer({ apps: true })
+    const { client, key, dir } = await appServer({ apps: true })
     const opened = (await client.callTool({ name: 'canvas_open', arguments: {} })) as {
       content: { text: string }[]
       structuredContent: Record<string, unknown>
     }
-    expect(opened.content[0]?.text).toBe('Opened the Studio on "Main" (1 artboard).')
+    // Which project, where, and its files: a model with two servers sees it opened the wrong one.
+    expect(opened.content[0]?.text).toBe(
+      `Opened the Studio on "Main" (1 artboard) of the project in ${dir}. Its files: Main, Pricing.`,
+    )
     expect(opened.structuredContent).toEqual({
       project: key,
+      directory: dir,
+      files: ['Main', 'Pricing'],
       file: expect.objectContaining({ slug: 'main', name: 'Main' }),
       artboards: [{ id: 'home', name: 'Home', version: expect.any(String) }],
     })
@@ -711,6 +728,31 @@ describe('Studio app (MCP Apps)', () => {
     }
     expect(missing.isError).toBe(true)
     expect(missing.content[0]?.text).toContain('No file \\"Nope\\". The files: Main, Pricing.')
+  })
+
+  // ChatGPT with two canvas4agents connectors (other projects): each server's View has its own
+  // address and knows its project, and canvas_create says which project its View shows, so a host
+  // never shows one server's View on the other's data (an empty "Main").
+  it('keeps two servers on other projects apart', async () => {
+    const one = await appServer({ apps: true })
+    const two = await appServer({ apps: true })
+    const [a] = (await one.client.listResources()).resources
+    const [b] = (await two.client.listResources()).resources
+    expect(a?.uri).toContain(`/${one.key}/`)
+    expect(b?.uri).toContain(`/${two.key}/`)
+    expect(a?.uri).not.toBe(b?.uri)
+    const html = async (server: typeof one, uri: string) =>
+      ((await server.client.readResource({ uri })).contents[0] as { text: string }).text
+    expect(await html(one, a?.uri ?? '')).toContain(`content="${one.key}"`)
+    expect(await html(two, b?.uri ?? '')).toContain(`content="${two.key}"`)
+    const created = (await two.client.callTool({
+      name: 'canvas_create',
+      arguments: { artboards: [{ name: 'Hero', html: '<h1>Hero</h1>' }] },
+    })) as { structuredContent?: Record<string, unknown> }
+    expect(created.structuredContent).toEqual({ project: two.key })
+    // The other server does not serve that project: the View, locked on it, gets nothing.
+    const crossed = await one.studio({ op: 'state', project: two.key, only: true })
+    expect(crossed.structuredContent).toMatchObject({ projects: [] })
   })
 
   it('tells the host whether the client declared MCP Apps, for its log', async () => {

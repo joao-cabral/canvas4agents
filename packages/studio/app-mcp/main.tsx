@@ -60,6 +60,17 @@ function blobImagesLoad(): Promise<boolean> {
   })
 }
 
+/**
+ * The project of the server that served this View (`<meta name="canvas4agents-project">`, which
+ * `@canvas4agents/mcp` writes into the HTML): what it shows when no tool result names one, so a
+ * View never falls back on whatever project another server would answer.
+ */
+function servedProject(): string | undefined {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="canvas4agents-project"]')
+  const key = meta?.content
+  return key && /^[0-9a-f]{12}$/.test(key) ? key : undefined
+}
+
 function shownOf(content: unknown): Shown {
   const value = content as { project?: unknown; file?: { slug?: unknown } } | undefined
   return {
@@ -181,6 +192,8 @@ async function start() {
     first = shownOf(result.structuredContent)
   }
   const [stills] = await Promise.all([blobImagesLoad(), app.connect()])
+  const served = servedProject()
+  if (!first.project && served) first = { ...first, project: served }
   const context = app.getHostContext()
   applyTheme(context)
   const view = createRoot(root)

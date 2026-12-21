@@ -38,7 +38,8 @@ Usage:
 
 Options:
   --project [<folder>]    Serve a project's canvas files (default: the current folder, or
-                          ~/canvas4agents when that is / or not writable, as in desktop apps).
+                          ~/canvas4agents when that is /, not writable, the home folder or a
+                          hidden folder in it, as desktop apps start servers there).
   --folder <path>         The canvas folder inside the project. Default .canvas4agents.
   --studio [<folder>]     A project with the live editor and the Studio app on this machine
                           (implies --project and --live). The agent's tools give the Studio's
@@ -218,6 +219,7 @@ async function main() {
           saveDialog: !values.http,
         }),
         projectKey: opened.key,
+        projectDirectory: opened.directory,
         html: () => readFile(STUDIO_MCP_APP_HTML, 'utf8'),
         onClient: ({ name, version, declaresApps }) =>
           log(

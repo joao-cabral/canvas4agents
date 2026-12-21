@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.21
 
 - **The live hub, one project per panel.** `startLiveHub` (`@canvas4agents/mcp`) takes
   `allowedProjects(request, url)`, like `createStudioHandler`: read once at the WebSocket

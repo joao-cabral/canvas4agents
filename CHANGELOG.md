@@ -55,6 +55,22 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - `@canvas4agents/mcp`: over stdio and with `--studio` the server shows the save dialog and
     `canvas_export` writes outside the project; over `--http` neither.
 
+- **The Studio in a chat shows the project of the server that opened it.** In a chat with two
+  canvas4agents connectors on other projects (the ChatGPT app, where one served `~/.codex`), the
+  Studio could show the other server's empty "Main".
+  - `@canvas4agents/mcp`: the View's address has the project key
+    (`ui://canvas4agents/<project>/studio-<version>-<hash>.html`, `studioResourceUri(version, hash,
+    project)`), so two servers never share it; its HTML names the project (`<meta
+    name="canvas4agents-project">`, `studioViewHtml`); `canvas_create`'s result gives the project
+    (`structuredContent.project`). `canvas_open`'s description names the project's folder
+    (`canvasOpenTool`, `CanvasAppOptions.projectDirectory`), and its result says the folder and
+    lists the files (`directory`, `files`).
+  - The Studio View shows the project its HTML names when no tool result gives one; a Studio
+    locked on a project the server does not serve says another canvas4agents server answered
+    (`WRONG_SERVER_HINT`) instead of "This project has no canvas here yet".
+  - Without a folder, `--project` and `--studio` no longer make a project in the home folder or a
+    hidden folder in it (an app's own, such as `~/.codex`): they use `~/canvas4agents`.
+
 ## 0.3.0-alpha.20
 
 - **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to

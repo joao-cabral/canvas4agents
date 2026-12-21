@@ -1,6 +1,6 @@
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, parse, resolve } from 'node:path'
+import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 
 export type ProjectFolderOptions = { cwd?: string; home?: string }
 
@@ -18,9 +18,10 @@ function writable(directory: string): boolean {
 
 /**
  * The project folder of --project / --studio. A folder given on the command line is used as is.
- * Without one it is the current folder, unless that is the file system's root or a folder this
- * process cannot write: desktop chat apps (Claude Desktop and others) start MCP servers in `/`.
- * Then it is `~/canvas4agents`, created if missing.
+ * Without one it is the current folder, unless that is the file system's root, a folder this
+ * process cannot write (desktop chat apps, such as Claude Desktop, start MCP servers in `/`), the
+ * home folder itself, or a hidden folder in it (some apps start them in their own, such as
+ * `~/.codex`). Then it is `~/canvas4agents`, created if missing.
  */
 export function projectFolder(
   given: string | undefined,
@@ -34,7 +35,12 @@ export function projectFolder(
     return { directory: resolve(cwd, expanded), fallback: false }
   }
   const current = resolve(cwd)
-  if (current !== parse(current).root && writable(current)) {
+  const inHome = relative(resolve(home), current)
+  const top = inHome.split(sep)[0] ?? ''
+  const underHome = top !== '..' && !isAbsolute(inHome)
+  // The home folder, or a hidden folder in it (`~/.codex`, `~/.codex/sessions`).
+  const hidden = underHome && (inHome === '' || top.startsWith('.'))
+  if (current !== parse(current).root && writable(current) && !hidden) {
     return { directory: current, fallback: false }
   }
   const directory = join(home, DEFAULT_PROJECT_NAME)

@@ -32,7 +32,8 @@ Other clients with a JSON config:
 ```
 
 Without a folder, `--project` and `--studio` use the current one. Desktop chat apps (Claude
-Desktop and others) start servers in `/`; then the project is `~/canvas4agents`. Pass a folder
+Desktop and others) start servers in `/`, and some in a hidden folder of their own (the ChatGPT
+app in `~/.codex`); there, and in the home folder itself, the project is `~/canvas4agents`. Pass a folder
 after the flag (`--studio ~/work/site`) to choose another.
 
 Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--no-open`, `--port`, `--allow-origin`,
@@ -77,12 +78,18 @@ With `--project` or `--studio`, the server also offers the Studio as an
 [MCP App](https://modelcontextprotocol.io/extensions/overview), shown inside chat clients that support them:
 
 - `canvas_open` (`file`: a slug or name) and `canvas_create` show the View. In the host, that is
-  the card in the chat or the side panel.
+  the card in the chat or the side panel. `canvas_open`'s description names the project's folder
+  and its result lists the project's files (a file that does not exist is refused with them), so
+  a model with two canvas4agents servers opens the one that holds the canvas asked for.
 - `canvas_studio` is the tool the View calls (`{ op, ...args }`, the ops of `createStudioBackend`).
   It is marked app-only, so hosts that honor that keep it from the model.
-- `ui://canvas4agents/studio-<version>-<hash>.html` is the View, one HTML file (`<hash>`: of its
-  HTML, so a host that caches by address loads a rebuilt View; any older address still reads the
-  current one).
+- `ui://canvas4agents/<project>/studio-<version>-<hash>.html` is the View, one HTML file
+  (`<project>`: the project's key, so two servers on other projects never share an address;
+  `<hash>`: of its HTML, so a host that caches by address loads a rebuilt View; any older address
+  still reads the current one). The HTML names its project (`<meta
+  name="canvas4agents-project">`), and `canvas_create`'s result does too: the View shows that
+  project, and when the server answering it serves another one (the host reached another
+  canvas4agents connector) it says so instead of showing an empty canvas.
 
 **The View is the Studio.** In the chat it is a card that is a piece of the canvas: every artboard
 of the file at one scale, in a row that scrolls sideways and starts at the one edited last, with

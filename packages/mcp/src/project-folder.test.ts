@@ -50,6 +50,22 @@ describe('projectFolder', () => {
     expect((await stat(result.directory)).isDirectory()).toBe(true)
   })
 
+  it('falls back in the home folder and in an app’s hidden folder (ChatGPT starts it in ~/.codex)', async () => {
+    const home = await temp()
+    const fallback = { directory: path.join(home, 'canvas4agents'), fallback: true }
+    for (const where of ['.codex', '.codex/sessions', '']) {
+      const cwd = path.join(home, where)
+      await mkdir(cwd, { recursive: true })
+      expect([where, projectFolder(undefined, { cwd, home })]).toEqual([where, fallback])
+    }
+    // A plain folder of home, or outside it, is a project.
+    const work = path.join(home, 'work', '.site')
+    await mkdir(work, { recursive: true })
+    expect(projectFolder(undefined, { cwd: work, home }).fallback).toBe(false)
+    const outside = await temp()
+    expect(projectFolder(undefined, { cwd: outside, home }).fallback).toBe(false)
+  })
+
   it.skipIf(process.getuid?.() === 0)(
     'falls back when the current folder is not writable',
     async () => {

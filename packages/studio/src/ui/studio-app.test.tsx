@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { StudioHostAdapter, StudioInMessage, StudioOutMessage } from '../api.js'
 import { rememberDestination } from './export.js'
 import { memoryStudioApi } from './memory-api.js'
-import { StudioApp } from './studio-app.js'
+import { StudioApp, WRONG_SERVER_HINT } from './studio-app.js'
 
 // The Studio is what a person sees of a project: it must show the file asked for, follow a switch
 // of file (and keep it in the address), let them keep one proposal with an undo right there, and
@@ -96,6 +96,18 @@ describe('StudioApp', () => {
     expect(new URLSearchParams(location.search).get('canvas')).toBe('demo')
     // The backend remembers it as the file shown.
     expect((await api.state('demo')).projects[0]?.file.slug).toBe('proposals')
+  })
+
+  test('locked on a project the server does not serve, says another server answered', async () => {
+    // A View of one connector whose calls reached another canvas4agents server (another project):
+    // never that server's empty "Main".
+    await act(async () =>
+      root.render(<StudioApp api={seed()} lockProject pollInterval={20} project="0123456789ab" />),
+    )
+    const hint = () => document.querySelector('.c4a-studio-hint')?.textContent ?? ''
+    await until(() => hint().length > 0)
+    expect(hint()).toBe(WRONG_SERVER_HINT)
+    expect(shown()).toEqual([])
   })
 
   test('keeps a proposal, tells the host, and undoes from the status line', async () => {

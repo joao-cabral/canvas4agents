@@ -8,10 +8,13 @@ export {
   CANVAS_STUDIO_OPS,
   type CanvasAppOptions,
   type CanvasOpenResult,
+  canvasOpenTool,
   MCP_APP_MIME_TYPE,
   MCP_APPS_EXTENSION,
   STUDIO_APP_DOMAINS,
   studioResourceUri,
+  studioViewHtml,
+  VIEW_PROJECT_META,
   viewHash,
 } from './app.js'
 export {

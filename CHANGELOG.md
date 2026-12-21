@@ -18,6 +18,43 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   or `allowedOrigins`). Without the option nothing changes (`mcp --studio`, `--live`, the MCP
   App).
 
+- **Save as…: the person picks where an export goes.** Exports no longer land unseen in
+  `.canvas4agents/exports/`.
+  - The Studio's Export menu has a **Save** choice: **Save as…** (the default) or **In the
+    project**, remembered by the page. Save as… uses a host's `download` first (an MCP App's
+    `ui/download-file`, the host's own dialog); in a browser tab, the browser's save dialog
+    (`window.showSaveFilePicker`, with the suggested name and type, opened before the file is
+    drawn), else a download to Downloads; inside a host without `download`, the server's dialog
+    (`StudioApi.saveExportAs`). After a save the status line says the file and the folder, with
+    Show in Finder (Explorer, the folder) and Open; "Canceled" when the dialog was closed. The
+    recent exports keep the real path. `saveExported` answers a `SaveOutcome`; `exportedStatus`
+    takes it; `browserSavePicker`, `revealLabel`. A status line may have several actions.
+  - `@canvas4agents/studio/server`: `saveExportAs` (op, `POST
+    /api/exports/<project>/save-as?name=`, and through `canvas_studio`) with the backend's new
+    `saveDialog` option shows the system's save dialog on the server's machine and writes only the
+    path that dialog answered: macOS `osascript` (`choose file name`, brought to the front),
+    Windows PowerShell `SaveFileDialog`, Linux `zenity` or `kdialog` with a display
+    (`showSaveDialog`, `saveDialogTool`, `saveDialogCommand`, `parseSaveDialog`, no shell). The
+    page never names a path; the route has the Origin and content-type rules of the others; one
+    dialog at a time; a file is replaced only when the dialog asked the person. Without a dialog
+    (off, SSH, no display, no program) the file goes to the export folder with the `reason`. The
+    dialog opens in the folder chosen last for the project, else `~/Downloads`. `exports` lists
+    the files saved this way, and Open and Reveal reach them.
+  - `@canvas4agents/workspace`: `writeFileAt` (an export anywhere, its folder must exist, never
+    over a file unless `overwrite`, or `numbered`), `expandHome`; the canvas folder's
+    `settings.json` keeps the last folder and the files saved outside (`exportDialogFolder`,
+    `rememberSavedExport`, `listSavedExports`, `savedExportFileOf`). `toolProject` gives
+    `writeFileAt` (option `writeFileAt: false` to keep exports inside).
+  - `canvas_export`: `path` may also be absolute or `~`, where the person asked ("save it on my
+    Desktop"): a folder that exists, or one file whose extension is the format's; never replaced
+    unless `overwrite` (`ToolProject.writeFileAt`, `exportDestination`). Without it the tool
+    refuses such a path, as before. The default stays the project folder, and an agent's call
+    never opens a dialog.
+  - `canvas4agents/export`: `exportedFileName` (an export's name before drawing it),
+    `exportDestination`, `isOutsidePath`, `extensionOf`, `joinOutside`.
+  - `@canvas4agents/mcp`: over stdio and with `--studio` the server shows the save dialog and
+    `canvas_export` writes outside the project; over `--http` neither.
+
 ## 0.3.0-alpha.20
 
 - **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to

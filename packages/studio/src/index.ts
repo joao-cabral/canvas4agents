@@ -22,6 +22,7 @@ export {
   type StudioOutMessage,
   type StudioPostResult,
   type StudioProject,
+  type StudioSaveAsResult,
   type StudioSaveResult,
   type StudioState,
   type StudioStateOptions,

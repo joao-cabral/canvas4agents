@@ -1,8 +1,10 @@
 import {
+  DEFAULT_EXPORT_FOLDER,
   EXPORT_FORMATS,
   type ExportFormat,
   exportBaseName,
-  exportFolder,
+  exportDestination,
+  joinOutside,
   uniqueNames,
 } from '../../export/files.js'
 import { elementDocument } from '../../export/html.js'
@@ -327,6 +329,11 @@ export type ExportInput = {
   combine: boolean
   /** Folder relative to the project, `/` between folders (`''` is the project folder). */
   folder: string
+  /**
+   * Instead of `folder`: a folder or a file outside the project (absolute or `~`), where the
+   * person asked for it.
+   */
+  outside?: { kind: 'folder' | 'file'; path: string }
   /** Replace files of the same name; else a new file is numbered (`-2`, `-3`…). */
   overwrite: boolean
 }
@@ -370,6 +377,10 @@ export function parseExportInput(input: unknown): ExportInput {
   }
   const one = id ?? (nodeId ? artboards?.[0] : undefined)
   const file = typeof raw.file === 'string' && raw.file.trim() ? raw.file.trim() : undefined
+  if (raw.path !== undefined && typeof raw.path !== 'string') {
+    throw new Error('`path` must be a folder inside the project, or an absolute or ~ path.')
+  }
+  const where = exportDestination(raw.path as string | undefined, format as ExportFormat)
   return {
     format: format as ExportFormat,
     ...(one ? { id: one } : artboards?.length ? { artboards } : {}),
@@ -378,10 +389,13 @@ export function parseExportInput(input: unknown): ExportInput {
     scale,
     transparent: raw.transparent === true,
     combine: raw.combine !== false,
-    folder: exportFolder(raw.path === undefined ? undefined : (raw.path as string)),
+    folder: where.kind === 'project' ? where.folder : '',
+    ...(where.kind === 'project' ? {} : { outside: { kind: where.kind, path: where.path } }),
     overwrite: raw.overwrite === true,
   }
 }
+
+type WriteFileAt = NonNullable<ToolProject['writeFileAt']>
 
 const labelOf = (artboard: Pick<ToolArtboard, 'name' | 'group'>) =>
   artboard.group ? `${artboard.group} · ${artboard.name}` : artboard.name
@@ -1073,9 +1087,16 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   )
 
   const writeFile = project.writeFile?.bind(project)
+  const writeFileAt = project.writeFileAt?.bind(project)
   if (writeFile) {
     add('canvas_export', async (input, call = {}) => {
       const request = parseExportInput(input)
+      const { outside } = request
+      if (outside && !writeFileAt) {
+        throw new Error(
+          `The path "${outside.path}" is not inside the project, and this server writes exports only there: pass a folder relative to the project, such as "${DEFAULT_EXPORT_FOLDER}".`,
+        )
+      }
       const within = request.file ? { file: request.file } : {}
       const picked: { file: ToolFile; id: string }[] = []
       if (request.id) picked.push(await target({ id: request.id, ...within }))
@@ -1092,6 +1113,12 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
             `No artboard "${id}" in the file "${file.name}". List them with canvas_list.`,
           )
         }
+      }
+      const count = request.format === 'pdf' && request.combine ? 1 : picked.length
+      if (outside?.kind === 'file' && count > 1) {
+        throw new Error(
+          `The path "${outside.path}" names one file, but this export makes ${count}: pass a folder (such as "~/Desktop"), or export one artboard.`,
+        )
       }
       const first = picked[0] as { file: ToolFile; id: string }
       const oneFile = picked.every((entry) => entry.file === first.file)
@@ -1197,8 +1224,18 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         const names = uniqueNames(files.map((entry) => entry.name))
         const written: string[] = []
         for (const [index, entry] of files.entries()) {
-          const path = `${request.folder ? `${request.folder}/` : ''}${names[index]}`
-          const where = await writeFile(path, entry.data, { overwrite: request.overwrite })
+          const name = names[index] as string
+          const { overwrite } = request
+          const where = !outside
+            ? await writeFile(`${request.folder ? `${request.folder}/` : ''}${name}`, entry.data, {
+                overwrite,
+              })
+            : outside.kind === 'file'
+              ? await (writeFileAt as WriteFileAt)(outside.path, entry.data, { overwrite })
+              : await (writeFileAt as WriteFileAt)(joinOutside(outside.path, name), entry.data, {
+                  overwrite,
+                  numbered: true,
+                })
           written.push(`- ${where}${entry.size ? ` (${entry.size})` : ''}`)
         }
         return json(

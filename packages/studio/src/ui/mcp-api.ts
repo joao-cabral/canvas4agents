@@ -16,6 +16,7 @@ import type {
   StudioExport,
   StudioFile,
   StudioKeepResult,
+  StudioSaveAsResult,
   StudioSaveResult,
   StudioState,
 } from '../api.js'
@@ -75,7 +76,7 @@ const textOf = (content: readonly unknown[] | undefined) => {
  * {@link StudioApi} over an MCP App's host (`new App(…)` from `@modelcontextprotocol/ext-apps`,
  * connected): every method is a `canvas_studio` call. A refusal rejects with an
  * {@link McpStudioError} carrying the server's text; `activity` reads the agent's activity every
- * second (the host has no stream), `saveExport` sends the file in base64.
+ * second (the host has no stream), `saveExport` and `saveExportAs` send the file in base64.
  */
 export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {}): StudioApi {
   const tool = options.tool ?? 'canvas_studio'
@@ -225,6 +226,13 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
     },
     async saveExport(project, name, blob) {
       return call<StudioExport>('saveExport', {
+        project,
+        name,
+        dataBase64: await base64Of(blob),
+      })
+    },
+    async saveExportAs(project, name, blob) {
+      return call<StudioSaveAsResult>('saveExportAs', {
         project,
         name,
         dataBase64: await base64Of(blob),

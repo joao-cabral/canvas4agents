@@ -163,7 +163,7 @@ async function route(
     return void res.writeHead(204).end()
   }
 
-  const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal))?$/.exec(pathname)
+  const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal|save-as))?$/.exec(pathname)
   if (exported) {
     if (allowed && !allowed.has(exported[1] ?? '')) throw new HttpError(403, NOT_ALLOWED)
     const project = workspace.byKey(exported[1] ?? '')
@@ -392,11 +392,14 @@ async function filesRoute(
 }
 
 /**
- * A project's exports: `GET` lists the export folder (`{ exports, open }`, newest first), `POST
- * ?name=<file name>` saves the body there without replacing a file (`201`, the entry; `-2`,
- * `-3`… on a repeat), and `POST open` / `POST reveal` (`{ path }`, a file of that folder) open it
- * or show it in its folder when {@link StudioHandlerOptions.openExports} allows. An export folder
- * that is a link out of the project is refused (`403`) for all four.
+ * A project's exports: `GET` lists the export folder and the files saved elsewhere with "Save
+ * as…" (`{ exports, open }`, newest first), `POST ?name=<file name>` saves the body there without
+ * replacing a file (`201`, the entry; `-2`, `-3`… on a repeat), `POST save-as?name=<file name>`
+ * shows the system's save dialog and writes the body where the person chose (`200`, `{ status,
+ * export?, reason?, open }`; no path comes from the page), and `POST open` / `POST reveal` (`{
+ * path }`, a file of that folder or one saved with "Save as…") open it or show it in its folder
+ * when {@link StudioHandlerOptions.openExports} allows. An export folder that is a link out of the
+ * project is refused (`403`).
  */
 async function exportsRoute(
   options: StudioHandlerOptions,
@@ -412,7 +415,7 @@ async function exportsRoute(
     return json(res, 200, await backend.exports({ project }))
   }
   if (req.method !== 'POST') return drained(req, res, 405, { error: 'method' })
-  if (action === undefined) {
+  if (action === undefined || action === 'save-as') {
     const name = url.searchParams.get('name') ?? ''
     if (!exportFileName(name)) return drained(req, res, 400, { error: 'bad file name' })
     // A form of another site can only send these types (or none) without asking first.
@@ -424,10 +427,13 @@ async function exportsRoute(
     if (Number(req.headers['content-length'] ?? 0) > STUDIO_EXPORT_LIMIT) {
       throw new HttpError(413, tooLarge)
     }
-    // Before reading the body, which may be large.
-    await assertExportFolder(directory)
+    // Before reading the body, which may be large (a save as with a dialog checks its way).
+    if (action === undefined || !options.saveDialog) await assertExportFolder(directory)
     const data = await readBytes(req, STUDIO_EXPORT_LIMIT)
     if (!data) return json(res, 413, { error: tooLarge })
+    if (action === 'save-as') {
+      return json(res, 200, await backend.saveExportAs({ project, name, data }))
+    }
     return json(res, 201, await backend.saveExport({ project, name, data }))
   }
   if (!options.openExports) return drained(req, res, 404, { error: 'opening exports is off' })

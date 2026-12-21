@@ -13,7 +13,7 @@ import {
   startStudioServer,
   studioUrl,
 } from '@canvas4agents/studio/server'
-import { toolProject, Workspace, writeProjectFile } from '@canvas4agents/workspace'
+import { toolProject, Workspace, writeFileAt, writeProjectFile } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ActivityHub, DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
@@ -188,7 +188,9 @@ async function main() {
     const workspace = new Workspace(values.folder ? { folder: values.folder } : {})
     const opened = workspace.open(directory)
     await opened.sync(0)
-    project = toolProject(opened)
+    // canvas_export writes outside the project, where the person asked, only for a client on this
+    // machine (stdio).
+    project = toolProject(opened, values.http ? { writeFileAt: false } : {})
     projectKey = opened.key
     log(`Serving the canvas files in ${opened.root}`)
     if (!values['no-app']) {
@@ -210,8 +212,10 @@ async function main() {
           workspace,
           activity: live?.activity ?? (appActivity as ActivityHub),
           captures,
-          // Open and Reveal run on this machine: only when the client is on it too (stdio).
+          // Open, Reveal and the save dialog of "Save as…" run on this machine: only when the
+          // client is on it too (stdio). Over HTTP, "Save as…" saves in the project.
           openExports: !values.http,
+          saveDialog: !values.http,
         }),
         projectKey: opened.key,
         html: () => readFile(STUDIO_MCP_APP_HTML, 'utf8'),
@@ -230,8 +234,10 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
-        // The server runs on the person's machine: the Export menu's Open and Reveal work here.
+        // The server runs on the person's machine: the Export menu's Open and Reveal work here,
+        // and its "Save as…" shows this machine's save dialog when the page has no picker.
         openExports: true,
+        saveDialog: true,
         onError: (error, request) =>
           log(`Studio: ${request.method} ${request.url} failed: ${String(error)}`),
       })
@@ -267,6 +273,8 @@ async function main() {
         return made
       },
       writeFile: (path, data, options) => writeProjectFile(directory, path, data, options),
+      // Where the person asked (canvas_export's absolute or ~ path); over HTTP, the project only.
+      ...(values.http ? {} : { writeFileAt }),
     })
     log(`Serving the HTML files in ${directory}`)
   }

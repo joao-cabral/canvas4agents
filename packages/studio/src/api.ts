@@ -213,6 +213,14 @@ export interface StudioApi {
    * /api/exports/<project>?name=<file name>`, the file as the body.
    */
   saveExport?(project: string, name: string, blob: Blob): Promise<StudioExport>
+  /**
+   * "Save as…": the server shows the system's save dialog on its machine and writes the file
+   * where the person chose (`saved`, `path` absolute), or nothing when they closed it
+   * (`canceled`). A server that cannot show one saves it in the export folder instead
+   * (`project`, with the `reason`). The page never names a path. Over HTTP: `POST
+   * /api/exports/<project>/save-as?name=<file name>`, the file as the body.
+   */
+  saveExportAs?(project: string, name: string, blob: Blob): Promise<StudioSaveAsResult>
   /** Opens an export (its `path`) in the default app of this machine. */
   openExport?(project: string, path: string): Promise<void>
   /** Shows an export in its folder (Finder, Explorer, the file manager). */
@@ -223,7 +231,10 @@ export interface StudioApi {
 export type StudioExport = {
   /** File name, such as `home@2x.png`. */
   name: string
-  /** Relative to the project folder, when it is in it. */
+  /**
+   * Relative to the project folder when it is in it; absolute for a file the person saved
+   * elsewhere ("Save as…").
+   */
   path?: string
   /** `png`, `svg`, `pdf`, `html` or `zip`. */
   format: string
@@ -232,6 +243,20 @@ export type StudioExport = {
   size?: number
   /** What the host says about it ("Saved in Downloads"), shown instead of "Exported <name>". */
   label?: string
+}
+
+/** What {@link StudioApi.saveExportAs} answers. */
+export type StudioSaveAsResult = {
+  /**
+   * `saved` where the person chose, `canceled` (they closed the dialog: nothing written), or
+   * `project`: in the export folder, as the server shows no dialog (`reason`).
+   */
+  status: 'saved' | 'canceled' | 'project'
+  /** The file written (`saved`, `project`). */
+  export?: StudioExport
+  reason?: string
+  /** Whether the server opens and reveals it (`openExport`, `revealExport`). */
+  open?: boolean
 }
 
 /** An export as the host adapter's `openExport` and `revealExport` get it. */

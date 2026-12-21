@@ -68,6 +68,94 @@ export function exportFileName(name: unknown): string | undefined {
 }
 
 /**
+ * Whether `path` names a place outside the project: absolute (`/Users/ana`, `C:\Users\ana`,
+ * `\\server\share`) or in the home folder (`~`, `~/Desktop`).
+ */
+export function isOutsidePath(path: string): boolean {
+  return /^(\/|~(?:$|[/\\])|[a-z]:[/\\]|\\\\)/i.test(path.trim())
+}
+
+/** The extension of a file name, lower case, without the dot (`''` without one). */
+export function extensionOf(name: string): string {
+  const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
+  const dot = base.lastIndexOf('.')
+  return dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
+}
+
+/** Extensions of files canvas_export does not write: such a path is a file asked for, not a folder. */
+const OTHER_FILE_EXTENSIONS = [
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'avif',
+  'heic',
+  'bmp',
+  'tif',
+  'tiff',
+  'txt',
+  'md',
+  'json',
+  'doc',
+  'docx',
+]
+
+/** Where canvas_export writes: a folder of the project, or a folder or file outside it. */
+export type ExportDestination =
+  | { kind: 'project'; folder: string }
+  | { kind: 'folder'; path: string }
+  | { kind: 'file'; path: string }
+
+/**
+ * Where an export goes, from the `path` an agent passed: nothing, or a relative folder, is a
+ * folder of the project ({@link exportFolder}); an absolute or `~` path is outside it, a file
+ * when it ends in an export extension (which must be `format`'s: `.png` for PNG) and a folder
+ * otherwise. Pure: whether the folder exists is the writer's check. Throws with the reason.
+ */
+export function exportDestination(
+  path: string | undefined,
+  format: ExportFormat,
+): ExportDestination {
+  if (typeof path !== 'string' || !isOutsidePath(path)) {
+    return { kind: 'project', folder: exportFolder(path) }
+  }
+  const trimmed = path.trim()
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
+  if (/[\u0000-\u001f]/.test(trimmed)) {
+    throw new Error(`The path "${path}" has characters a file name cannot have.`)
+  }
+  const parts = trimmed.split(/[/\\]/)
+  if (parts.some((part) => part === '..')) {
+    throw new Error(`The path "${path}" has "..": pass the folder itself, such as "~/Desktop".`)
+  }
+  const extension = extensionOf(trimmed)
+  if (OTHER_FILE_EXTENSIONS.includes(extension)) {
+    throw new Error(
+      `The file "${path}" ends in .${extension}, which canvas_export does not write: name it .${format}, or pass a folder.`,
+    )
+  }
+  if (!(EXPORT_EXTENSIONS as readonly string[]).includes(extension)) {
+    return { kind: 'folder', path: trimmed.replace(/(?<=.)[/\\]+$/, '') }
+  }
+  if (extension !== format) {
+    throw new Error(
+      `The file "${path}" ends in .${extension}, but the format is ${format}: name it .${format}, or pass a folder.`,
+    )
+  }
+  if ((parts.at(-1) ?? '').startsWith('.')) {
+    throw new Error(`The file name in "${path}" must not start with a dot.`)
+  }
+  return { kind: 'file', path: trimmed }
+}
+
+/** `name` in the folder `folder` (outside the project), with the folder's own separator. */
+export function joinOutside(folder: string, name: string): string {
+  const windows = /^([a-z]:\\|\\\\)/i.test(folder) && !folder.includes('/')
+  const separator = windows ? '\\' : '/'
+  return `${folder.replace(/[/\\]+$/, '')}${separator}${name}`
+}
+
+/**
  * A folder inside the project, from what the agent passed: relative, with `/` between folders,
  * no `..`, no drive or home. Throws with the reason otherwise. `''` and `.` are the project folder.
  */

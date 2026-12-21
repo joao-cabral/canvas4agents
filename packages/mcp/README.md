@@ -55,15 +55,21 @@ file's layout, such as A2 right below A, with a version check; `canvas_describe`
 answers the layout and its `layoutVersion`) (from `createCanvasTools` in `canvas4agents/agent`).
 
 With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
-project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project,
-and a path outside it is refused): `format` `png` (`scale` 1 or 2, default 2; `transparent` with a
+project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project)
+or, where the user asked ("save it on my Desktop"), outside it: an absolute or `~` `path` names a
+folder that exists (`~/Desktop`) or one file whose extension is the format's
+(`~/Desktop/home.png`; one file only, a combined PDF included). A file there is never replaced
+unless `overwrite: true`; in a folder the new one is numbered. Over `--http` exports stay inside
+the project. An agent's call never opens a dialog. `format` `png` (`scale` 1 or 2, default 2; `transparent` with a
 `nodeId`), `svg`, `pdf` (one file with a page per artboard, or one each with `combine: false`) or
 `html`; `id` (and `nodeId` for one element), `artboards`, or every artboard of the file. HTML is
 read from the files; PNG, SVG and PDF are drawn by the open editor (the Studio), so they need it
 connected, like `canvas_capture`. A file of the same name is kept: the new one gets `-2`, `-3`…
 before the extension (`overwrite: true` replaces it), and the result gives the paths written.
-With `--studio`, the Studio's Export menu saves into the same folder, lists the recent exports
-there, and opens one or shows it in Finder, Explorer or the file manager.
+With `--studio`, the Studio's Export menu saves where the person picks (**Save as…**, the default:
+the browser's save dialog in Chrome and Edge, else a download to Downloads) or in the same
+folder (**In the project**), lists the recent exports, and opens one or shows it in Finder,
+Explorer or the file manager.
 
 ## In chat clients (MCP Apps), preview
 
@@ -96,8 +102,13 @@ The person can talk to the agent from there:
   message. Claude asks the person to allow each message; the Studio says so in its status line.
 - **The selection and the comments left on the canvas** go to the model's context
   (`ui/update-model-context`): in the person's next message, "this" is the selected element.
-- **Export** saves through the chat (`ui/download-file`) when the host offers it, else in the
-  project's export folder.
+- **Export** (Save as…) saves through the chat's own save dialog (`ui/download-file`) when the
+  host offers it. Else the server, which runs on the person's machine over stdio, shows the
+  system's save dialog (macOS, Windows, Linux with zenity or kdialog), brought to the front,
+  opening in the folder chosen last for the project (else `~/Downloads`), and writes the file
+  there; closing it saves nothing. Without a dialog (over `--http`, SSH, no display), the file
+  goes to the project's export folder and the status line says where, with Show in Finder or
+  Explorer. **In the project** in the Export menu always saves there.
 
 Each of these is used only when the host offers it. Without `ui/message`, a note waits in the
 context for the next message; without either, the Studio hides its chat actions.

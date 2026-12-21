@@ -467,8 +467,17 @@ function useViewBarRight(main: RefObject<HTMLElement | null>, sidePanel: string 
   return right
 }
 
-/** A status, or one with a button such as Undo (it stays longer). */
-export type Status = string | { text: string; action: { label: string; run: () => void } }
+/** A button of a status line. */
+export type StatusAction = { label: string; run: () => void }
+
+/**
+ * A status, or one with a button such as Undo, or several (Show in Finder, Open): it stays
+ * longer.
+ */
+export type Status =
+  | string
+  | { text: string; action: StatusAction }
+  | { text: string; actions: readonly StatusAction[] }
 
 /** How long a status line stays (errors stay until the next one). */
 const STATUS_MS = 3500
@@ -497,13 +506,14 @@ export function StatusLine({
   const line = sticky ?? shown
   if (!line) return null
   const words = typeof line === 'string' ? line : line.text
-  const action = typeof line === 'string' ? undefined : line.action
+  const actions = typeof line === 'string' ? [] : 'actions' in line ? line.actions : [line.action]
   return (
     <p aria-live="polite" className="c4a-studio-status" data-error={sticky ? true : undefined}>
       {words}
-      {action ? (
+      {actions.map((action) => (
         <button
           className="c4a-studio-status-action"
+          key={action.label}
           onClick={() => {
             setShown(undefined)
             action.run()
@@ -512,7 +522,7 @@ export function StatusLine({
         >
           {action.label}
         </button>
-      ) : null}
+      ))}
     </p>
   )
 }

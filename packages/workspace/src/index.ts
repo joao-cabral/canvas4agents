@@ -27,15 +27,26 @@ export {
 export { findDesignContext } from './design-context.js'
 export {
   type ExportEntry,
+  expandHome,
   exportFileOf,
   exportFolderLeavesProject,
   listExports,
   OutsideProjectError,
   saveExport,
   uniqueExportPath,
+  type WriteFileAtOptions,
   type WriteProjectFileOptions,
+  writeFileAt,
   writeProjectFile,
 } from './export-file.js'
+export {
+  exportDialogFolder,
+  listSavedExports,
+  rememberSavedExport,
+  SAVED_EXPORTS_LIMIT,
+  SETTINGS_FILE,
+  savedExportFileOf,
+} from './export-settings.js'
 export {
   COMPONENTS_FILE,
   DEFAULT_FOLDER,

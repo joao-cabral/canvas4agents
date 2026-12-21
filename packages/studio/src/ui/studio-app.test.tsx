@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { StudioHostAdapter, StudioInMessage, StudioOutMessage } from '../api.js'
+import { rememberDestination } from './export.js'
 import { memoryStudioApi } from './memory-api.js'
 import { StudioApp } from './studio-app.js'
 
@@ -66,6 +67,7 @@ describe('StudioApp', () => {
   let container: HTMLDivElement
   let root: Root
   beforeEach(() => {
+    rememberDestination('choose')
     history.replaceState(null, '', '/')
     container = document.createElement('div')
     document.body.append(container)
@@ -325,6 +327,10 @@ describe('StudioApp', () => {
     // The server cannot open files here: listed, no actions.
     expect(ui.recent()).toEqual([{ name: 'agent.png', actions: [] }])
     expect(ui.menu()?.textContent).toContain('PNG · 5 min ago')
+    // Save as… by default; the project's folder is the other choice, remembered.
+    expect(ui.item('Save as…')?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => ui.item('In the project')?.click())
+    expect(ui.item('In the project')?.getAttribute('aria-checked')).toBe('true')
     await act(async () => ui.item('HTML')?.click())
     await act(async () => ui.item('This artboard')?.click())
     await until(() => ui.status().includes('Exported home-2.html in .canvas4agents/exports'))
@@ -339,6 +345,93 @@ describe('StudioApp', () => {
     ])
     await act(async () => ui.action('agent.png', 'Reveal')?.click())
     await until(() => calls.includes('reveal demo .canvas4agents/exports/agent.png'))
+  })
+
+  test('Save as… in its own tab: the browser’s save dialog, else a download', async () => {
+    const picked: { suggestedName?: string }[] = []
+    const written: string[] = []
+    const win = window as { showSaveFilePicker?: unknown }
+    win.showSaveFilePicker = async (options: { suggestedName?: string }) => {
+      picked.push(options)
+      return {
+        name: 'landing.html',
+        createWritable: async () => ({
+          write: async (data: Blob) => void written.push(await data.text()),
+          close: async () => {},
+        }),
+      }
+    }
+    const saveExport = async () => {
+      throw new Error('must not save in the project')
+    }
+    try {
+      await act(async () =>
+        root.render(<StudioApp api={{ ...seed(), saveExport }} pollInterval={20} />),
+      )
+      await until(() => shown().length === 2)
+      const ui = exportMenuOf()
+      await ui.open()
+      await act(async () => ui.item('HTML')?.click())
+      await act(async () => ui.item('This artboard')?.click())
+      await until(() => ui.status().includes('Saved landing.html'))
+      expect(picked[0]?.suggestedName).toBe('home.html')
+      expect(written).toEqual(['<h1>Home</h1>'])
+    } finally {
+      delete win.showSaveFilePicker
+    }
+  })
+
+  test('Save as… in a host without downloads: the server’s dialog, then Show in Finder', async () => {
+    const calls: string[] = []
+    const api = {
+      ...seed(),
+      saveExport: async () => {
+        throw new Error('must not save in the project')
+      },
+      saveExportAs: async (project: string, name: string) => {
+        calls.push(`save-as ${project} ${name}`)
+        return calls.length === 1
+          ? {
+              status: 'saved' as const,
+              export: {
+                name: 'hero.html',
+                path: '/Users/ana/Desktop/hero.html',
+                format: 'html',
+                time: Date.now(),
+              },
+              open: true,
+            }
+          : { status: 'canceled' as const }
+      },
+      revealExport: async (project: string, path: string) => {
+        calls.push(`reveal ${project} ${path}`)
+      },
+      openExport: async (project: string, path: string) => {
+        calls.push(`open ${project} ${path}`)
+      },
+    }
+    const host: StudioHostAdapter = { post: () => true }
+    await act(async () => root.render(<StudioApp api={api} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const ui = exportMenuOf()
+    await ui.open()
+    await act(async () => ui.item('HTML')?.click())
+    await act(async () => ui.item('This artboard')?.click())
+    await until(() => ui.status().includes('Saved hero.html in Desktop'))
+    const reveal = [...document.querySelectorAll<HTMLButtonElement>('.c4a-studio-status-action')]
+    expect(reveal.map((action) => action.textContent)).toEqual([
+      expect.stringMatching(/^Show in /),
+      'Open',
+    ])
+    await act(async () => reveal[0]?.click())
+    await until(() => calls.includes('reveal demo /Users/ana/Desktop/hero.html'))
+
+    // The list keeps the real path; a canceled dialog writes nothing and says so.
+    await ui.open()
+    expect(ui.recent()[0]).toEqual({ name: 'hero.html', actions: ['Open', 'Reveal'] })
+    await act(async () => ui.item('This artboard')?.click())
+    await until(() => ui.status().includes('Canceled: home.html was not saved'))
+    expect(calls.filter((call) => call.startsWith('save-as'))).toHaveLength(2)
   })
 
   test("shows the agent's reply written on the server, and keeps it when the page saves", async () => {

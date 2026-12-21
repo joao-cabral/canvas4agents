@@ -1,16 +1,23 @@
 /// <reference types="node" />
+import { homedir } from 'node:os'
+import path from 'node:path'
 import {
   type CanvasFile,
   COMPONENTS_FILE,
+  exportDialogFolder,
   exportFileOf,
   exportFolderLeavesProject,
   isArtboardId,
   isFileSlug,
   listExports,
+  listSavedExports,
   OutsideProjectError,
   type Project,
+  rememberSavedExport,
+  savedExportFileOf,
   saveExport,
   type Workspace,
+  writeFileAt,
 } from '@canvas4agents/workspace'
 import { DEFAULT_MAX_INSERT_HTML } from 'canvas4agents'
 import {
@@ -39,11 +46,20 @@ import {
   type StudioExport,
   type StudioFile,
   type StudioKeepResult,
+  type StudioSaveAsResult,
   type StudioSaveResult,
   type StudioState,
 } from '../api.js'
 import type { CaptureQueue, CaptureRequest } from './captures.js'
 import { openOnThisMachine } from './opener.js'
+import {
+  DIALOG_CONFIRMS_OVERWRITE,
+  type SaveDialogAnswer,
+  type SaveDialogRequest,
+  type SaveDialogTool,
+  showSaveDialog,
+  withExtension,
+} from './save-dialog.js'
 
 export type StudioBackendOptions = {
   /** The projects the Studio shows (each opened with `workspace.open(directory)`). */
@@ -75,6 +91,16 @@ export type StudioBackendOptions = {
    * person's own machine should open things there.
    */
   openExports?: boolean | ((file: string, how: 'open' | 'reveal') => void | Promise<void>)
+  /**
+   * "Save as…" of the Export menu (`saveExportAs`): `true` shows the system's save dialog on this
+   * machine (`showSaveDialog`: macOS, Windows, Linux with zenity or kdialog) and writes the file
+   * where the person chose; a function shows one its own way. Off by default, as for
+   * {@link openExports}: only a server on the person's own machine should. Without it, or when
+   * the machine has no dialog, `saveExportAs` saves in the project's export folder and says why.
+   */
+  saveDialog?:
+    | boolean
+    | ((request: SaveDialogRequest) => Promise<SaveDialogAnswer & { tool?: SaveDialogTool }>)
 }
 
 /** Why an op refused: the HTTP layer answers `400`, `403`, `404`, `409` or `413`. */
@@ -176,6 +202,15 @@ export type StudioOps = {
   exports: { args: { project: string }; result: { exports: StudioExport[]; open: boolean } }
   /** Saves a file in the export folder, never over one (`-2`, `-3`…). */
   saveExport: { args: { project: string; name: string; data: Uint8Array }; result: StudioExport }
+  /**
+   * "Save as…": shows the system's save dialog (`saveDialog`) and writes the file where the
+   * person chose, the only place it writes outside the project; without a dialog, in the export
+   * folder (`status: 'project'`, with the `reason`).
+   */
+  saveExportAs: {
+    args: { project: string; name: string; data: Uint8Array }
+    result: StudioSaveAsResult
+  }
   /** Opens an export (its `path`, relative to the project) on this machine. */
   openExport: { args: { project: string; path: string }; result: undefined }
   /** Shows an export in its folder on this machine. */
@@ -222,6 +257,7 @@ export const STUDIO_OPS = [
   'components',
   'exports',
   'saveExport',
+  'saveExportAs',
   'openExport',
   'revealExport',
   'activity',
@@ -329,6 +365,9 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       .at(-1)?.name
     return { agent: { busy: busy || Boolean(writing), ...(writing ? { writing } : {}) } }
   }
+
+  // One save dialog at a time: a second "Save as…" waits for none, it is refused.
+  let dialogOpen = false
 
   const ops: { [K in StudioOp]: (args: StudioOpArgs<K>) => Promise<StudioOpResult<K>> } = {
     async state({ project: shown = null, slug: requested = null, only = false }) {
@@ -581,12 +620,12 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     },
 
     async exports(args) {
-      const { directory } = projectOf(args.project, 'unknown project')
+      const { directory, root } = projectOf(args.project, 'unknown project')
       await assertExportFolder(directory)
-      return {
-        exports: await listExports(directory, EXPORTS_LISTED),
-        open: Boolean(options.openExports),
-      }
+      const exports = [...(await listExports(directory)), ...(await listSavedExports(root))]
+        .sort((a, b) => b.time - a.time || a.name.localeCompare(b.name))
+        .slice(0, EXPORTS_LISTED)
+      return { exports, open: Boolean(options.openExports) }
     },
 
     async saveExport(args) {
@@ -599,6 +638,60 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       }
       await assertExportFolder(directory)
       return saveExport(directory, name, args.data)
+    },
+
+    async saveExportAs(args) {
+      const project = projectOf(args.project, 'unknown project')
+      const name = exportFileName(typeof args.name === 'string' ? args.name : null)
+      if (!name) throw badInput('bad file name')
+      if (!(args.data instanceof Uint8Array)) throw badInput('data must be bytes')
+      if (args.data.byteLength > STUDIO_EXPORT_LIMIT) {
+        throw new StudioError('too_large', `larger than ${STUDIO_EXPORT_LIMIT / 1024 / 1024} MB`)
+      }
+      const open = Boolean(options.openExports)
+      const inProject = async (reason: string): Promise<StudioSaveAsResult> => {
+        await assertExportFolder(project.directory)
+        const saved = await saveExport(project.directory, name, args.data)
+        return { status: 'project', export: saved, reason, open }
+      }
+      const dialog = options.saveDialog
+      if (!dialog) return inProject('this server shows no save dialog')
+      if (dialogOpen) throw new StudioError('conflict', 'a save dialog is already open')
+      dialogOpen = true
+      let answer: SaveDialogAnswer & { tool?: SaveDialogTool }
+      try {
+        const home = homedir()
+        const folder =
+          (await exportDialogFolder(project.root, [path.join(home, 'Downloads'), home])) ?? home
+        const request = { name, folder }
+        answer = await (dialog === true ? showSaveDialog(request) : dialog(request))
+      } finally {
+        dialogOpen = false
+      }
+      if ('unavailable' in answer) return inProject(`no save dialog here: ${answer.unavailable}`)
+      if ('canceled' in answer) return { status: 'canceled', open }
+      // The file the dialog answered (its extension added when the person dropped it), and only
+      // that one: replaced only when the dialog itself asked the person.
+      const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+      const target = withExtension(answer.path, extension)
+      const confirmed = !target.changed && DIALOG_CONFIRMS_OVERWRITE[answer.tool ?? 'kdialog']
+      const written = await writeFileAt(target.path, args.data, {
+        ...(confirmed ? { overwrite: true } : { numbered: true }),
+      })
+      const time = Date.now()
+      await rememberSavedExport(project.root, written, time)
+      const base = path.basename(written)
+      return {
+        status: 'saved',
+        export: {
+          name: base,
+          path: written,
+          format: base.slice(base.lastIndexOf('.') + 1).toLowerCase(),
+          time,
+          size: args.data.byteLength,
+        },
+        open,
+      }
     },
 
     openExport: (args) => openExport(args, 'open'),
@@ -670,11 +763,14 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     args: StudioOpArgs<'openExport'>,
     how: 'open' | 'reveal',
   ): Promise<undefined> {
-    const { directory } = projectOf(args.project, 'unknown project')
+    const { directory, root } = projectOf(args.project, 'unknown project')
     const opener = options.openExports
     if (!opener) throw notFound('opening exports is off')
-    await assertExportFolder(directory)
-    const file = await exportFileOf(directory, args.path)
+    // A file the person saved elsewhere with "Save as…" (remembered by the project), or one of
+    // the export folder.
+    const saved = await savedExportFileOf(root, args.path)
+    if (!saved) await assertExportFolder(directory)
+    const file = saved ?? (await exportFileOf(directory, args.path))
     if (!file) throw notFound('not an export of the project')
     await (opener === true ? openOnThisMachine(file, how) : opener(file, how))
     return undefined

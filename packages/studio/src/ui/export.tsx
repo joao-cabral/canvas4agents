@@ -2,7 +2,8 @@
 // selected element, every artboard of the file). The format picked last is remembered. In an
 // artboard's "⋯" menu and the selection bubble the place is fixed, so the menu lists the formats.
 // The top right menu also lists the project's recent exports, with Open and Reveal when the host
-// or the server can.
+// or the server can. Where the file goes: "Save as…" by default (the person picks the folder and
+// the name in a save dialog), or the project's export folder.
 import type { ExportFormat } from 'canvas4agents/export'
 import {
   MenuItem,
@@ -13,7 +14,7 @@ import {
   usePopover,
 } from 'canvas4agents/react'
 import { type ReactNode, useState } from 'react'
-import type { StudioExport, StudioExportItem } from '../api.js'
+import type { StudioExport, StudioExportItem, StudioSaveAsResult } from '../api.js'
 
 export type ExportChoice = 'png@1' | 'png@2' | 'svg' | 'pdf' | 'html'
 export type ExportScope = 'artboard' | 'element' | 'all'
@@ -35,6 +36,35 @@ export const EXPORT_CHOICES: readonly { choice: ExportChoice; label: string; hin
 ]
 
 const STORAGE_KEY = 'c4a-studio-export-format'
+const DESTINATION_KEY = 'c4a-studio-export-destination'
+
+/** Where an export goes: a place the person picks ("Save as…"), or the project's export folder. */
+export type ExportDestination = 'choose' | 'project'
+
+let rememberedDestination: ExportDestination | undefined
+
+/** The destination picked last on this page (storage when it works), else "Save as…". */
+export function savedDestination(): ExportDestination {
+  if (rememberedDestination) return rememberedDestination
+  try {
+    if (localStorage.getItem(DESTINATION_KEY) === 'project') return 'project'
+  } catch {}
+  return 'choose'
+}
+
+/** Remembers the destination picked. */
+export function rememberDestination(destination: ExportDestination): void {
+  rememberedDestination = destination
+  try {
+    localStorage.setItem(DESTINATION_KEY, destination)
+  } catch {}
+}
+
+/** The Export menu's choice of destination, offered when the project can keep exports. */
+export type ExportDestinations = {
+  value: ExportDestination
+  onChange: (destination: ExportDestination) => void
+}
 
 /** The last choice of this page: where storage throws (a sandboxed MCP App), it is the memory. */
 let remembered: ExportChoice | undefined
@@ -87,14 +117,22 @@ export function ExportMenuItems({
   busy,
   onExport,
   recent,
+  destinations,
 }: {
   scopes: ExportScopes
   busy?: boolean
   onExport: (request: ExportRequest) => void
   /** The project's recent exports, listed under the places. */
   recent?: ExportList | undefined
+  /** Save as… or in the project; without it, no choice (Save as…). */
+  destinations?: ExportDestinations | undefined
 }) {
-  const list = recent ? <RecentExports actions={recent.actions} items={recent.items} /> : null
+  const list = (
+    <>
+      {destinations ? <DestinationItems destinations={destinations} /> : null}
+      {recent ? <RecentExports actions={recent.actions} items={recent.items} /> : null}
+    </>
+  )
   const [choice, setChoice] = useState(savedChoice)
   const [transparent, setTransparent] = useState(false)
   const pick = (next: ExportChoice) => {
@@ -176,6 +214,28 @@ export function ExportMenuItems({
   )
 }
 
+/** The menu's two destinations, the one in use checked. */
+function DestinationItems({ destinations }: { destinations: ExportDestinations }) {
+  return (
+    <>
+      <MenuSeparator />
+      <MenuLabel>Save</MenuLabel>
+      <MenuItem
+        checked={destinations.value === 'choose'}
+        onSelect={() => destinations.onChange('choose')}
+      >
+        <ExportItemText hint="Pick the folder and the name" label="Save as…" />
+      </MenuItem>
+      <MenuItem
+        checked={destinations.value === 'project'}
+        onSelect={() => destinations.onChange('project')}
+      >
+        <ExportItemText hint=".canvas4agents/exports" label="In the project" />
+      </MenuItem>
+    </>
+  )
+}
+
 export type ExportList = {
   items: readonly StudioExportItem[]
   actions: (item: StudioExportItem) => ExportItemActions
@@ -198,12 +258,15 @@ export function ExportMenu({
   menu: given,
   trigger,
   recent,
+  destinations,
 }: {
   scopes: ExportScopes
   busy?: boolean
   onExport: (request: ExportRequest) => void
   /** Recent exports to list; an action closes the menu. */
   recent?: ExportList | undefined
+  /** Save as… or in the project. */
+  destinations?: ExportDestinations | undefined
   menu?: ReturnType<typeof usePopover>
   /** The button's look: the top right pill or the selection bubble. */
   trigger: 'pill' | 'bubble'
@@ -260,6 +323,7 @@ export function ExportMenu({
       >
         <ExportMenuItems
           {...(busy !== undefined ? { busy } : {})}
+          destinations={destinations}
           onExport={(request) => {
             menu.setOpen(false)
             onExport(request)
@@ -322,7 +386,11 @@ export function RecentExports({
                 </span>
                 <span className="c4a-studio-design-hint">
                   {item.format.toUpperCase()} · {exportTime(item.time)}
-                  {item.label ? ` · ${item.label}` : ''}
+                  {item.label
+                    ? ` · ${item.label}`
+                    : item.path && isAbsolutePath(item.path)
+                      ? ` · ${folderName(item.path)}`
+                      : ''}
                 </span>
               </span>
               {open ? (
@@ -362,52 +430,224 @@ export function RecentExports({
 const extensionOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase()
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
+/** Whether a path is absolute (a file saved outside the project), not relative to it. */
+export const isAbsolutePath = (path: string) => /^(\/|[a-z]:[\\/]|\\\\)/i.test(path)
+
+/** The name of the folder a path is in (`Desktop` for `/Users/ana/Desktop/home.png`). */
+export function folderName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  return parts.at(-2) ?? path
+}
+
+/** The browser's save dialog (`window.showSaveFilePicker`, the File System Access API). */
+export type SaveFilePicker = (options: {
+  suggestedName?: string
+  types?: { description?: string; accept: Record<string, string[]> }[]
+  startIn?: string
+  id?: string
+}) => Promise<{
+  name: string
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>
+}>
+
+/** The page's save dialog when the browser has one (Chrome, Edge), else undefined. */
+export function browserSavePicker(
+  win: Window | undefined = typeof window === 'undefined' ? undefined : window,
+): SaveFilePicker | undefined {
+  const picker = (win as { showSaveFilePicker?: unknown } | undefined)?.showSaveFilePicker
+  return typeof picker === 'function' ? (picker.bind(win) as SaveFilePicker) : undefined
+}
+
+/** How {@link saveExported} may keep a file, in the order it tries them. */
+export type SaveWays = {
+  /** `project`: the project's export folder (`save`). Default `choose`: Save as…. */
+  destination?: ExportDestination
+  /** The host's own way (`StudioHostAdapter.download`): its save dialog, a folder of its own. */
+  download?: ((name: string, blob: Blob) => unknown) | undefined
+  /**
+   * The Studio runs inside a host (an app around it, an MCP App): the page's own save dialog and
+   * downloads may not work there, so the server's dialog (`saveAs`) is asked.
+   */
+  embedded?: boolean
+  /** The browser's save dialog, for a page in its own tab ({@link browserSavePicker}). */
+  picker?: SaveFilePicker | undefined
+  /** The server's save dialog on its machine (`StudioApi.saveExportAs`). */
+  saveAs?: ((name: string, blob: Blob) => Promise<StudioSaveAsResult>) | undefined
+  /** The project's export folder, through the server (`StudioApi.saveExport`). */
+  save?: ((name: string, blob: Blob) => Promise<StudioExport>) | undefined
+}
+
 /**
- * Saves an exported file. A host's `download` first: `false` lets the browser download it, an
- * object says where it went (`{ name?, path?, label? }`), anything else means saved. Without
- * one, `save` (the project's export folder, through the server) and, when that fails or is
- * missing, a browser download. Returns where it went, or `undefined` for a browser download.
+ * What became of an export: `saved` (where, and whether the server opens and reveals it; `note`
+ * when it went to the project because no dialog could be shown), `downloaded` by the browser
+ * (its Downloads folder), or `canceled` in a save dialog (nothing written).
+ */
+export type SaveOutcome =
+  | { status: 'saved'; export: StudioExport; open?: boolean; note?: string }
+  | { status: 'downloaded' }
+  | { status: 'canceled' }
+
+/**
+ * Saves an exported file. `file` is the file, or how to make it: for the browser's save dialog it
+ * is made only once the person picked where (the dialog must open while the click still counts).
+ *
+ * - `destination: 'project'`: the project's export folder (`save`), else a download.
+ * - Save as… (default), first the host's `download`: `false` lets the browser download it, an
+ *   object says where it went (`{ name?, path?, label? }`), anything else means saved.
+ * - A page in its own tab (not `embedded`): the browser's save dialog (`picker`), else a
+ *   download to the browser's Downloads folder.
+ * - Inside a host: the server's save dialog (`saveAs`; it saves in the project when it has
+ *   none), else the project's export folder (`save`), else a download.
  */
 export async function saveExported(
   name: string,
-  blob: Blob,
-  ways: {
-    download?: ((name: string, blob: Blob) => unknown) | undefined
-    save?: ((name: string, blob: Blob) => Promise<StudioExport>) | undefined
-  },
-): Promise<StudioExport | undefined> {
-  if (ways.download) {
-    const answer = await ways.download(name, blob)
-    if (answer !== false) {
-      const where = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
-      const saved = text(where.name) ?? name
-      const path = text(where.path)
-      const label = text(where.label)
-      return {
-        name: saved,
-        format: extensionOf(saved),
-        time: Date.now(),
-        ...(path ? { path } : {}),
-        ...(label ? { label } : {}),
+  file: Blob | (() => Promise<Blob>),
+  ways: SaveWays,
+): Promise<SaveOutcome> {
+  const blobOf = () => (typeof file === 'function' ? file() : Promise.resolve(file))
+  const saved = (entry: StudioExport, open?: boolean): SaveOutcome => ({
+    status: 'saved',
+    export: entry,
+    ...(open !== undefined ? { open } : {}),
+  })
+  const inProject = async (blob: Blob): Promise<SaveOutcome> => {
+    if (ways.save) {
+      try {
+        return saved(await ways.save(name, blob))
+      } catch {
+        // The server could not keep it (an older one, too large): the browser downloads it.
       }
     }
-  } else if (ways.save) {
+    browserDownload(name, blob)
+    return { status: 'downloaded' }
+  }
+
+  if (ways.destination === 'project' && ways.save) return inProject(await blobOf())
+
+  if (ways.download) {
+    const blob = await blobOf()
+    const answer = await ways.download(name, blob)
+    if (answer === false) {
+      browserDownload(name, blob)
+      return { status: 'downloaded' }
+    }
+    const where = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
+    const kept = text(where.name) ?? name
+    const path = text(where.path)
+    const label = text(where.label)
+    return saved({
+      name: kept,
+      format: extensionOf(kept),
+      time: Date.now(),
+      ...(path ? { path } : {}),
+      ...(label ? { label } : {}),
+    })
+  }
+
+  if (!ways.embedded) {
+    const picked = ways.picker ? await pickFile(ways.picker, name) : undefined
+    if (picked === 'canceled') return { status: 'canceled' }
+    const blob = await blobOf()
+    if (!picked) {
+      browserDownload(name, blob)
+      return { status: 'downloaded' }
+    }
+    const writable = await picked.createWritable()
+    await writable.write(blob)
+    await writable.close()
+    return saved({
+      name: picked.name,
+      format: extensionOf(picked.name),
+      time: Date.now(),
+      label: `Saved ${picked.name}`,
+    })
+  }
+
+  const blob = await blobOf()
+  if (ways.saveAs) {
+    let answer: StudioSaveAsResult | undefined
     try {
-      return await ways.save(name, blob)
+      answer = await ways.saveAs(name, blob)
     } catch {
-      // The server could not keep it (an older one, too large): the browser downloads it.
+      // An older server without "Save as…": the project's folder, as before.
+    }
+    if (answer?.status === 'canceled') return { status: 'canceled' }
+    if (answer?.export) {
+      const outcome = saved(answer.export, answer.open)
+      return answer.status === 'project' && outcome.status === 'saved'
+        ? { ...outcome, note: answer.reason ?? 'no save dialog here' }
+        : outcome
     }
   }
-  browserDownload(name, blob)
-  return undefined
+  return inProject(blob)
 }
 
-/** The status line after an export: the host's label, else the name and its folder. */
-export function exportedStatus(name: string, saved: StudioExport | undefined): string {
-  if (saved?.label) return saved.label
-  const at = saved?.path?.lastIndexOf('/') ?? -1
-  const folder = saved?.path && at > 0 ? saved.path.slice(0, at) : undefined
-  return `Exported ${saved?.name ?? name}${folder ? ` in ${folder}` : ''}`
+/**
+ * Opens the browser's save dialog: the file the person picked, `canceled` when they closed it, or
+ * undefined when the dialog cannot open here (a frame of another site, no click to answer).
+ */
+async function pickFile(picker: SaveFilePicker, name: string) {
+  const extension = extensionOf(name)
+  const type = EXPORT_TYPES[extension]
+  try {
+    return await picker({
+      suggestedName: name,
+      ...(type
+        ? {
+            types: [
+              {
+                description: `${extension.toUpperCase()} file`,
+                accept: { [type]: [`.${extension}`] },
+              },
+            ],
+          }
+        : {}),
+      // The browser remembers the folder picked last under this id; Downloads the first time.
+      id: 'canvas4agents-export',
+      startIn: 'downloads',
+    })
+  } catch (error) {
+    if ((error as { name?: unknown } | null)?.name === 'AbortError') return 'canceled' as const
+    return undefined
+  }
+}
+
+const EXPORT_TYPES: Record<string, string> = {
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  html: 'text/html',
+  zip: 'application/zip',
+}
+
+/**
+ * The status line after an export: the host's label, else where it went ("Saved home.png in
+ * Desktop", "Exported home.png in .canvas4agents/exports", with why it is in the project when no
+ * dialog could be shown), a download, or a canceled save.
+ */
+export function exportedStatus(name: string, outcome: SaveOutcome): string {
+  if (outcome.status === 'canceled') return `Canceled: ${name} was not saved`
+  if (outcome.status === 'downloaded') return `Downloaded ${name}`
+  const saved = outcome.export
+  if (saved.label) return saved.label
+  if (saved.path && isAbsolutePath(saved.path)) {
+    return `Saved ${saved.name} in ${folderName(saved.path)}`
+  }
+  const at = saved.path?.lastIndexOf('/') ?? -1
+  const folder = saved.path && at > 0 ? saved.path.slice(0, at) : undefined
+  const where = `${saved.name}${folder ? ` in ${folder}` : ''}`
+  return outcome.note ? `Saved ${where} (${outcome.note})` : `Exported ${where}`
+}
+
+/** What "Reveal" is called on this machine: Finder on macOS, Explorer on Windows. */
+export function revealLabel(
+  platform: string = typeof navigator === 'undefined'
+    ? ''
+    : navigator.platform || navigator.userAgent,
+): string {
+  if (/mac/i.test(platform)) return 'Show in Finder'
+  if (/win/i.test(platform)) return 'Show in Explorer'
+  return 'Show in folder'
 }
 
 function browserDownload(name: string, blob: Blob) {

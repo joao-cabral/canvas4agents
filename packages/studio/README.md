@@ -34,8 +34,8 @@ without closing the port; `createStudioHandler` gives the request listener for y
 The rules of its routes (the handler applies them; a host's `routes` get the first two):
 
 - **Host**: a request naming another host than the server's `origin` is refused (`421`).
-- **Origin on every change**: `POST`, `PUT`, `PATCH` and `DELETE` (saving an export and Open /
-  Reveal included) need an `Origin` header equal to the server's own origin (`origin`, else
+- **Origin on every change**: `POST`, `PUT`, `PATCH` and `DELETE` (saving an export, Save as…
+  and Open / Reveal included) need an `Origin` header equal to the server's own origin (`origin`, else
   `http://<Host>`) or one of `allowedOrigins`; without one, or with another, `403`. Browsers send
   `Origin` with all of them, so the Studio page passes and a page of another site, which can post
   to `127.0.0.1` too, does not. A program on the machine sends the Studio's origin itself.
@@ -123,7 +123,7 @@ Without `allowedProjects` nothing changes (`mcp --studio`, `--live` and the MCP 
 
 `createStudioBackend({ workspace, … })` does what the routes do, with no request or response:
 one method per op (`state`, `createFile`, `saveArtboard`, `keepProposal`, `comments`,
-`saveExport`, `activity`, `stop`…, listed in `STUDIO_OPS`), each taking an object of arguments
+`saveExport`, `saveExportAs`, `activity`, `stop`…, listed in `STUDIO_OPS`), each taking an object of arguments
 and resolving to the values of `StudioApi`, and `run(op, args)` to call one by name with
 arguments from anywhere (another transport, such as a tool). An op refuses with a `StudioError`
 whose `code` is `bad_input`, `forbidden`, `not_found`, `conflict` or `too_large` (the routes
@@ -199,8 +199,8 @@ await app.connect()
 
 - `mcpStudioApi(app)` calls `canvas_studio` (`{ op, ...args }`) for each method. A refusal
   rejects with `McpStudioError` (`code` and the server's text); `activity` reads the agent's
-  activity every second (`activityInterval`; the server keeps events for 5 s); `saveExport` sends
-  base64.
+  activity every second (`activityInterval`; the server keeps events for 5 s); `saveExport` and
+  `saveExportAs` send base64.
 - `mcpHostAdapter(app)` feature-detects what the host offers (`getHostCapabilities()`), never its
   name: notes the person sends (`comment`, `element`, `artboard`, `design`) → `ui/message`, batched
   into one message; with `ui/message` it sets `askInstruction`, so Chat on an element or artboard
@@ -210,11 +210,12 @@ await app.connect()
   `ui/update-model-context`, one block that replaces the last and starts by saying it is context,
   not a request; `hostName` (the `hostInfo.name` of the handshake, if any; else "the chat") only
   names the host in the status texts and the field's placeholder; exports →
-  `ui/download-file`. Without `message`, notes go to the context and `post` answers the status
+  `ui/download-file` (the host's own save dialog). A host without it gets the server's dialog
+  through `saveExportAs`. Without `message`, notes go to the context and `post` answers the status
   text; without either, `chat` is `false` and the Studio hides its chat actions.
 - The View keeps nothing in `localStorage`, `sessionStorage` or IndexedDB (they throw in the
   hosts' sandboxes), except the page zoom shell's base where storage works (below). The Export
-  format is remembered in memory.
+  format and destination are remembered in memory.
 - The View's height follows `containerDimensions` (`viewLayout`): a fixed `height` exactly; a
   `maxHeight` up to it, or the frame when taller (5000 and other huge values are no limit); in full
   screen without one, the frame (`100vh`); inline without one (a host panel with no dimensions,
@@ -331,24 +332,65 @@ them into its "⋯" when narrow (Keep this and the findings under 360 px, Design
 ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
 (see its limits in the main README).
 
-Where the file goes, in order:
+Where the file goes: the menu's **Save** choice, **Save as…** (the default: the person picks the
+folder and the name) or **In the project** (`.canvas4agents/exports/`), offered when the backend
+has `saveExport` and remembered by the page. With Save as…, in order:
 
 - A host's `download(name, blob)` on its `StudioHostAdapter` (a frame that cannot download: an
-  iframe sandbox without `allow-downloads`, a desktop shell) saves it its own way. It may answer,
-  or resolve to, `{ name?, path?, label? }`: the status line says the label, else "Exported
-  <name> in <folder>", and the Export menu lists it. `false` lets the browser download it; nothing
-  means saved, as before.
-- Without one, a backend with `saveExport` (the Studio server's `POST /api/exports/<project>?name=`)
-  keeps it in the project's export folder, `.canvas4agents/exports/`, where `canvas_export`
-  writes too. A name taken gets `-2`, `-3`… (`saveExport` and `writeProjectFile` in
-  `@canvas4agents/workspace`, `numberedName` and `exportFileName` in `canvas4agents/export`).
-- Else the browser downloads it (`<a download>`), as on a page with `memoryStudioApi`.
+  iframe sandbox without `allow-downloads`, a desktop shell) saves it its own way, such as the
+  host's own save dialog. It may answer, or resolve to, `{ name?, path?, label? }`: the status line
+  says the label, else "Exported <name> in <folder>", and the Export menu lists it. `false` lets
+  the browser download it; nothing means saved, as before.
+- A page in its own browser tab (no host): the browser's save dialog
+  (`window.showSaveFilePicker`, the File System Access API, in Chrome and Edge) with the suggested
+  name and type, opened before the file is drawn (the click still counts); the browser remembers
+  the folder. Closing it saves nothing. Without it (Safari, Firefox, a frame of another site), a
+  normal download to the browser's Downloads folder.
+- Inside a host without `download`: the backend's `saveExportAs` (the Studio server's `POST
+  /api/exports/<project>/save-as?name=`, or `canvas_studio` in an MCP App). The server shows the
+  system's save dialog on its machine and writes there (below); a server that cannot (over HTTP,
+  remote, headless) saves in the export folder and the status line says why.
+- Else the project's export folder (`saveExport`), else a browser download.
 
-The top right menu lists the project's recent exports (newest first, up to 10: the folder,
-`GET /api/exports/<project>`, and what this page saved), with Open and Reveal in folder. They
-come from the host's `openExport(item)` / `revealExport(item)`, else from the server when
-`createStudioHandler` gets `openExports: true` (the system's `open` / `open -R`, `explorer`,
-`xdg-open`, started without a shell, `openerCommand`; only files of the export folder, never a
-link), as `@canvas4agents/mcp --studio` does. An action nobody provides is not shown.
+With In the project, a backend with `saveExport` (the Studio server's `POST
+/api/exports/<project>?name=`) keeps it in the project's export folder, where `canvas_export`
+writes too. A name taken gets `-2`, `-3`… (`saveExport` and `writeProjectFile` in
+`@canvas4agents/workspace`, `numberedName` and `exportFileName` in `canvas4agents/export`).
+
+After a save the status line gives the file and where it went ("Saved home@2x.png in Desktop"),
+with **Show in Finder** (Explorer, the folder) and **Open** when the host or the server can;
+"Canceled" when the person closed a dialog.
+
+### The server's save dialog
+
+`createStudioHandler` (and `createStudioBackend`) with `saveDialog: true` answers `saveExportAs`
+with the system's own dialog, run without a shell, the request as arguments or environment
+variables (`showSaveDialog`, `saveDialogCommand`, `parseSaveDialog`):
+
+- macOS: `osascript`, `choose file name` with the default name and folder, brought to the front.
+- Windows: PowerShell's `SaveFileDialog` (it asks before replacing a file).
+- Linux: `zenity --file-selection --save --confirm-overwrite`, else `kdialog --getsavefilename`,
+  when one is installed and there is a display.
+- None over SSH, without a display or without those programs (`saveDialogTool` says why): the
+  file goes to the export folder (`status: 'project'`, with the `reason`).
+
+The page never names a path: the route takes the file and a plain name, and the server writes
+only the path the dialog it opened in that same request answered (the extension of the format
+added when the person dropped it). A file there is replaced only when the dialog itself asked
+the person (macOS, Windows, zenity), else the new one is numbered. One dialog at a time
+(`409`). The route has the rules of the others: the Studio's `Origin`, a file type a form cannot
+send. The dialog opens in the folder chosen last for the project (kept in the canvas folder's
+`settings.json`, with the files saved this way), else `~/Downloads`, else the home folder. A
+function in `saveDialog` shows one its own way. Only a server on the person's own machine should
+turn it on, as `@canvas4agents/mcp` does over stdio and with `--studio`.
+
+The top right menu lists the project's recent exports (newest first, up to 10: the folder and
+the files saved with the server's dialog, `GET /api/exports/<project>`, and what this page saved),
+with Open and Reveal in folder. They come from the host's `openExport(item)` /
+`revealExport(item)`, else from the server when `createStudioHandler` gets `openExports: true`
+(the system's `open` / `open -R`, `explorer`, `xdg-open`, started without a shell,
+`openerCommand`; only files of the export folder, never a link, and the files the project
+remembers as saved with its dialog), as `@canvas4agents/mcp --studio` does. An action nobody
+provides is not shown.
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).

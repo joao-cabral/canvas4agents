@@ -8,6 +8,7 @@ import {
   restoreMoves,
 } from 'canvas4agents/agent'
 import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
+import { exportedFileName } from 'canvas4agents/export'
 import {
   AgentPresenceLayer,
   type AgentSession,
@@ -102,12 +103,19 @@ import {
   type StudioDesignCommand,
 } from './design.js'
 import {
+  browserSavePicker,
+  type ExportDestination,
+  type ExportDestinations,
   type ExportList,
   ExportMenu,
   ExportMenuItems,
   type ExportRequest,
   type ExportScopes,
   exportedStatus,
+  rememberDestination,
+  revealLabel,
+  type SaveOutcome,
+  savedDestination,
   saveExported,
 } from './export.js'
 import {
@@ -574,6 +582,9 @@ function StudioCanvas({
   // The Export menu's recent exports: the project's export folder (read when the menu opens) and
   // what this page saved (a host's download may say where, outside the folder).
   const [savedExports, setSavedExports] = useState<StudioExportItem[]>([])
+  // Paths of files the server wrote this session and said it opens (its "Save as…" answer).
+  const serverOpens = useRef(new Set<string>())
+  const [destination, setDestination] = useState<ExportDestination>(savedDestination)
   const [listedExports, setListedExports] = useState<{
     project: string
     items: StudioExportItem[]
@@ -1169,32 +1180,52 @@ function StudioCanvas({
     setStatus(`Exporting ${what}…`)
     void (async () => {
       try {
-        const exported = await exportEditorArtboards(editor, items, {
-          format: request.format,
-          scale: request.scale,
-          transparent: request.transparent,
-          name: file.name,
-          onProgress: (done, total) => {
-            if (total > 1) setStatus(`Exporting ${what}… ${done} of ${total}`)
-          },
-        })
-        const blob = new Blob([exported.data as Uint8Array<ArrayBuffer>], {
-          type: exported.mimeType,
-        })
         const key = project.key
+        const name = exportedFileName(
+          items.map((item) => ({
+            // As the export draws it: the editor's name (with its group).
+            name:
+              editor.artboards.find((artboard) => artboard.id === item.artboardId)?.name ??
+              nameOf(item.artboardId),
+            ...('path' in item && item.path !== undefined ? { path: item.path } : {}),
+          })),
+          { format: request.format, scale: request.scale, name: file.name },
+        )
+        let missing = 0
+        const render = async () => {
+          const exported = await exportEditorArtboards(editor, items, {
+            format: request.format,
+            scale: request.scale,
+            transparent: request.transparent,
+            name: file.name,
+            onProgress: (done, total) => {
+              if (total > 1) setStatus(`Exporting ${what}… ${done} of ${total}`)
+            },
+          })
+          missing = exported.missing?.length ?? 0
+          return new Blob([exported.data as Uint8Array<ArrayBuffer>], { type: exported.mimeType })
+        }
         const keep = api.saveExport?.bind(api)
-        const saved = await saveExported(exported.name, blob, {
-          download: host?.download?.bind(host),
+        const keepAs = api.saveExportAs?.bind(api)
+        const inProject = destination === 'project' && Boolean(keep)
+        const outcome = await saveExported(name, render, {
+          destination: inProject ? 'project' : 'choose',
+          download: inProject ? undefined : host?.download?.bind(host),
+          embedded: Boolean(host),
+          picker: host ? undefined : browserSavePicker(),
+          saveAs: keepAs && ((name, data) => keepAs(key, name, data)),
           save: keep && ((name, data) => keep(key, name, data)),
         })
-        if (saved) setSavedExports((list) => [{ ...saved, project: key }, ...list].slice(0, 20))
-        const missing = exported.missing?.length
-        const done = exportedStatus(exported.name, saved)
-        setStatus(
-          missing
-            ? `${done}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
-            : done,
-        )
+        if (outcome.status === 'saved') {
+          if (outcome.open && outcome.export.path) serverOpens.current.add(outcome.export.path)
+          setSavedExports((list) => [{ ...outcome.export, project: key }, ...list].slice(0, 20))
+        }
+        const done = exportedStatus(name, outcome)
+        const text = missing
+          ? `${done}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
+          : done
+        const actions = savedActions(outcome, key)
+        setStatus(actions.length ? { text, actions } : text)
       } catch (cause) {
         setStatus(`Could not export ${what}: ${message(cause)}`)
       } finally {
@@ -1228,7 +1259,8 @@ function StudioCanvas({
     return {
       items,
       actions: (item) => {
-        const path = listed?.open ? item.path : undefined
+        const opens = listed?.open || (item.path && serverOpens.current.has(item.path))
+        const path = opens ? item.path : undefined
         const open = host?.openExport
           ? () => host.openExport?.(item)
           : path && api.openExport
@@ -1246,6 +1278,45 @@ function StudioCanvas({
       },
     }
   }
+  /**
+   * Show in Finder (Explorer, the folder) and Open for a file just saved, when the host or the
+   * server can: the server only for a file it wrote, as its answer or the export list says.
+   */
+  const savedActions = (outcome: SaveOutcome, key: string) => {
+    if (outcome.status !== 'saved') return []
+    const item: StudioExportItem = { ...outcome.export, project: key }
+    const listed = listedExports?.project === key ? listedExports : undefined
+    const serverOpens = outcome.open ?? listed?.open ?? false
+    const path = serverOpens ? item.path : undefined
+    const run = (verb: string, action: () => unknown) => () =>
+      void Promise.resolve()
+        .then(action)
+        .catch((cause) => setStatus(`Could not ${verb} ${item.name}: ${message(cause)}`))
+    const reveal = host?.revealExport
+      ? () => host.revealExport?.(item)
+      : path && api.revealExport
+        ? () => api.revealExport?.(key, path)
+        : undefined
+    const open = host?.openExport
+      ? () => host.openExport?.(item)
+      : path && api.openExport
+        ? () => api.openExport?.(key, path)
+        : undefined
+    return [
+      ...(reveal ? [{ label: revealLabel(), run: run('reveal', reveal) }] : []),
+      ...(open ? [{ label: 'Open', run: run('open', open) }] : []),
+    ]
+  }
+  /** Save as… or in the project: offered when the server keeps exports in the project. */
+  const destinations: ExportDestinations | undefined = api.saveExport
+    ? {
+        value: destination,
+        onChange: (next) => {
+          rememberDestination(next)
+          setDestination(next)
+        },
+      }
+    : undefined
   /** The top right menu's places: the artboard shown, the selection, the whole file. */
   const exportScopes = (): ExportScopes => {
     const id = shownArtboard()
@@ -1358,6 +1429,7 @@ function StudioCanvas({
           busy={exporting}
           items={folds}
           name={nameOf(id)}
+          destinations={destinations}
           onDelete={() => remove(id)}
           onExport={(request) => runExport(request, id)}
         />
@@ -1394,6 +1466,7 @@ function StudioCanvas({
       submenu: (close) => (
         <ExportMenuItems
           busy={exporting}
+          destinations={destinations}
           onExport={(request) => {
             close()
             runExport(request)
@@ -1614,6 +1687,7 @@ function StudioCanvas({
   const moreExport = (
     <ExportMenuItems
       busy={exporting}
+      destinations={destinations}
       onExport={(request) => {
         exportMenu.setOpen(false)
         runExport(request)
@@ -1766,6 +1840,7 @@ function StudioCanvas({
               exportMenu={
                 <ExportMenu
                   busy={exporting}
+                  destinations={destinations}
                   menu={exportMenu}
                   onExport={runExport}
                   recent={recentExports()}

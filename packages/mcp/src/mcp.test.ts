@@ -664,6 +664,21 @@ describe('Studio app (MCP Apps)', () => {
       dataBase64: '%',
     })
     expect(notBase64.structuredContent).toMatchObject({ error: { code: 'bad_input' } })
+    // "Save as…" from the View: this backend shows no dialog (an HTTP server, say), so the file
+    // goes to the project and the View is told why. A path in the call is never a destination.
+    const savedAs = await studio({
+      op: 'saveExportAs',
+      project: key,
+      name: 'home.png',
+      path: join(dir, 'elsewhere.png'),
+      dataBase64: Buffer.from('png').toString('base64'),
+    })
+    expect(savedAs.structuredContent).toMatchObject({
+      status: 'project',
+      reason: 'this server shows no save dialog',
+      export: { path: '.canvas4agents/exports/home-2.png' },
+    })
+    await expect(readFile(join(dir, 'elsewhere.png'))).rejects.toThrow()
     // Opening files needs a server on the person's machine, which this backend was not told of.
     const open = await studio({ op: 'openExport', project: key, path: 'x' })
     expect(open.structuredContent).toMatchObject({ error: { code: 'not_found' } })

@@ -1,7 +1,7 @@
 import type { ToolArtboard, ToolFile, ToolProject } from 'canvas4agents/agent'
 import type { Artboard, CanvasFile } from './canvas-file.js'
 import { findDesignContext } from './design-context.js'
-import { writeProjectFile } from './export-file.js'
+import { writeFileAt, writeProjectFile } from './export-file.js'
 import type { Project } from './project.js'
 
 export type ToolProjectOptions = {
@@ -17,6 +17,12 @@ export type ToolProjectOptions = {
    * leaves the tool out, a function writes them your way.
    */
   writeFile?: boolean | ToolProject['writeFile']
+  /**
+   * Exports outside the project, where the person asked (canvas_export's absolute or `~` path):
+   * `true` (default, with {@link writeFile}) writes them on this machine (`writeFileAt`), `false`
+   * keeps exports inside the project, a function writes them your way.
+   */
+  writeFileAt?: boolean | ToolProject['writeFileAt']
 }
 
 /**
@@ -85,6 +91,14 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         ? (relative: string, data: Uint8Array, write?: { overwrite?: boolean }) =>
             writeProjectFile(project.directory, relative, data, write)
         : undefined
+  const outside = options.writeFileAt ?? Boolean(writeFile)
+  const writeAt =
+    typeof outside === 'function'
+      ? outside
+      : outside
+        ? (target: string, data: Uint8Array, write?: { overwrite?: boolean; numbered?: boolean }) =>
+            writeFileAt(target, data, write)
+        : undefined
   return {
     key: project.key,
     canArrange: true,
@@ -107,5 +121,6 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
     },
     ...(designContext ? { designContext } : {}),
     ...(writeFile ? { writeFile } : {}),
+    ...(writeAt ? { writeFileAt: writeAt } : {}),
   }
 }

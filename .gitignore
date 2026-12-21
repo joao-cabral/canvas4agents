@@ -8,6 +8,5 @@ dist/
 # Contexto de sessão (local)
 CONTEXTO-*.md
 
-# Copied into the packages by prepack
+# Copied into the packages by prepack (canvas4agents keeps its own README)
 packages/*/LICENSE
-packages/canvas4agents/README.md

@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
     "directory": "packages/canvas4agents"
   },
-  "homepage": "https://github.com/joao-cabral/canvas4agents#readme",
+  "homepage": "https://canvas4agents.dev",
   "bugs": {
     "url": "https://github.com/joao-cabral/canvas4agents/issues"
   },
@@ -72,7 +72,7 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/react/styles.css dist/react/styles.css",
-    "prepack": "cp ../../README.md ../../LICENSE ."
+    "prepack": "cp ../../LICENSE ."
   },
   "peerDependencies": {
     "react": ">=19",

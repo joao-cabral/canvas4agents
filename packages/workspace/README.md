@@ -1,10 +1,17 @@
 # @canvas4agents/workspace
 
-A project's canvas for [canvas4agents](https://github.com/joao-cabral/canvas4agents), on disk
-(Node): canvas files with their artboards, comments, an undoable "Keep this" and an index for
-pickers. The agent contract of `canvas4agents/agent` works on it directly.
+A project's canvas files on disk (Node), for [canvas4agents](https://github.com/joao-cabral/canvas4agents):
+artboards, comments, an undoable "Keep this" and an index for pickers.
+
+**[canvas4agents.dev](https://canvas4agents.dev)** · [GitHub](https://github.com/joao-cabral/canvas4agents) ·
+[Changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md)
 
 **Status: alpha.** APIs may change before 1.0.
+
+This is the storage under [`@canvas4agents/mcp`](https://www.npmjs.com/package/@canvas4agents/mcp)
+and [`@canvas4agents/studio`](https://www.npmjs.com/package/@canvas4agents/studio). Use it to read
+or write a project's canvas from your own code. A project is a `CollectionStore` and each canvas
+file a `DocumentStore`, so the agent contract of `canvas4agents/agent` works on them directly.
 
 ```sh
 npm install @canvas4agents/workspace canvas4agents
@@ -54,3 +61,7 @@ into the file "Main" on the first read, by renames only; a run cut short resumes
   missed, then every new message).
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).
+
+## License
+
+MIT

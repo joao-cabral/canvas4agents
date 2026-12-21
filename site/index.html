@@ -187,13 +187,13 @@
             <ul class="where">
               <li><strong>Claude Code, Codex, Gemini CLI.</strong> A browser tab next to your terminal.</li>
               <li><strong>Cursor, VS Code.</strong> A browser tab, or the editor's side browser.</li>
-              <li><strong>Claude Desktop.</strong> A browser tab next to the app.</li>
+              <li><strong>Claude Desktop, ChatGPT.</strong> Inside the chat: a card, then the Studio in a side panel (MCP Apps, preview).</li>
             </ul>
             <p class="note">
               The browser opens by itself the first time the agent creates artboards. Add
               <code>--no-open</code> to turn that off; the agent still gets the link.
             </p>
-            <p class="note soon">Coming: the Studio inside Claude Desktop and ChatGPT (MCP Apps).</p>
+            <p class="note">The Studio inside Claude Desktop and ChatGPT works today, as a preview. Setup with the full <code>npx</code> path and a project folder: <a href="https://github.com/joao-cabral/canvas4agents#claude-desktop-and-chatgpt">README</a>.</p>
           </div>
           <div class="clients" data-tabs>
             <div class="client-tabs" role="tablist" aria-label="Agent">
@@ -285,21 +285,23 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
               </figure>
             </div>
             <div class="client-panel" role="tabpanel" id="p-claude-desktop" aria-labelledby="tab-claude-desktop">
-              <p>Open Settings → Developer → Edit Config, add this to <code>claude_desktop_config.json</code> and restart the app:</p>
+              <p>Open Settings → Developer → Edit Config, add this to <code>claude_desktop_config.json</code> and restart the app. The Studio shows inside the chat.</p>
               <figure class="code-card" data-code>
                 <figcaption><span>claude_desktop_config.json</span><button class="copy" type="button" data-copy hidden>Copy</button></figcaption>
                 <pre><code>{
   "mcpServers": {
     "canvas4agents": {
-      "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--studio"]
+      "command": "/full/path/to/npx",
+      "args": ["-y", "@canvas4agents/mcp@latest", "--project", "/path/to/your/project"],
+      "env": { "PATH": "/full/path/to/node/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
     }
   }
 }</code></pre>
               </figure>
               <p>
-                Your canvases go to <code>~/canvas4agents</code>. For another folder, add its path after
-                <code>"--studio"</code>.
+                Desktop apps do not load your shell's <code>PATH</code>: use the path <code>which npx</code>
+                prints. ChatGPT's desktop app takes the same command, arguments and <code>PATH</code>; see the
+                <a href="https://github.com/joao-cabral/canvas4agents#claude-desktop-and-chatgpt">README</a>.
               </p>
             </div>
             <div class="client-panel" role="tabpanel" id="p-other" aria-labelledby="tab-other">
@@ -309,8 +311,10 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
                 <pre><code>npx -y @canvas4agents/mcp --studio</code></pre>
               </figure>
               <p>
-                ChatGPT only reaches servers on the internet: see the tunnel steps in the
-                <a href="https://github.com/joao-cabral/canvas4agents#agents-mcp">README</a>, or
+                ChatGPT's desktop app runs it as a STDIO server: see the
+                <a href="https://github.com/joao-cabral/canvas4agents#claude-desktop-and-chatgpt">README</a>.
+                ChatGPT on the web needs a tunnel: see the
+                <a href="https://github.com/joao-cabral/canvas4agents/tree/main/packages/mcp#chatgpt-on-the-web-or-a-remote-server">tunnel steps</a>, or
                 <b>Connect agent</b> in the <a href="/demo/">live demo</a>.
               </p>
             </div>

@@ -1,7 +1,7 @@
 {
   "name": "@canvas4agents/mcp",
   "version": "0.3.0-alpha.22",
-  "description": "MCP server for canvas4agents: any agent edits HTML with selector-based operations and version checks.",
+  "description": "MCP server for canvas4agents: your AI agent designs pages and components on a canvas, and you see and edit them live.",
   "license": "MIT",
   "author": "Jo\u00e3o Cabral",
   "repository": {
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
     "directory": "packages/mcp"
   },
-  "homepage": "https://github.com/joao-cabral/canvas4agents#agents-mcp",
+  "homepage": "https://canvas4agents.dev",
   "bugs": {
     "url": "https://github.com/joao-cabral/canvas4agents/issues"
   },
@@ -20,7 +20,12 @@
     "agents",
     "html",
     "editor",
-    "canvas4agents"
+    "canvas4agents",
+    "mcp-server",
+    "mcp-apps",
+    "design",
+    "canvas",
+    "studio"
   ],
   "type": "module",
   "exports": {

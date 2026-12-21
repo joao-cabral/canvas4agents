@@ -1,59 +1,156 @@
 # @canvas4agents/mcp
 
-MCP server for [canvas4agents](https://github.com/joao-cabral/canvas4agents): any MCP client
-(Claude Code, Codex, Cursor…) edits HTML documents with selector-based operations and version
-checks, so the agent changes only what it was asked and never wipes an edit made by hand.
+The MCP server of [canvas4agents](https://github.com/joao-cabral/canvas4agents): your agent designs
+pages and components on a canvas, and you see and edit them live.
 
-**Status: alpha.** APIs may change before 1.0.
+**[canvas4agents.dev](https://canvas4agents.dev)** · [GitHub](https://github.com/joao-cabral/canvas4agents) ·
+[Live demo](https://canvas4agents.dev/demo/) · [Changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md)
+
+![The agent calls canvas_create and a coffee shop landing page appears in the Studio. Then it calls canvas_apply and the headline changes live.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/agent-creates-a-page.gif)
+
+It works with any MCP client (Claude Code, Codex, Cursor, Claude Desktop, ChatGPT, VS Code, Gemini
+CLI…). The agent creates artboards (plain HTML), reads them and changes only what you asked, with a
+version check: if you edited an artboard in the meantime, its change is refused and it reads it
+again. The canvas is saved in your project, in `.canvas4agents/`.
+
+**Status: alpha.** Needs Node.js 22 or newer.
+
+## Install
+
+### Claude Code, Codex, Cursor
+
+`--studio` serves the Studio on this machine. The first time the agent creates artboards, your
+browser opens on it; the agent also gets the link (`--no-open` to never open the browser).
 
 ```sh
-# Artboards open in the browser editor (canvas4agents/react with useAgentSession)
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --live
-
-# A project's canvas files on disk (@canvas4agents/workspace), shown live when the editor is open
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --project --live
-
-# The same, with the Studio app on this machine (@canvas4agents/studio): the browser opens on it
-# when the agent creates artboards and no Studio is open; the tools give the agent its address
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
-
-# Or the .html files in a folder
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --dir ./pages
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio   # Claude Code
+codex mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio    # Codex
 ```
 
-Other clients with a JSON config:
+Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`) and other clients with a JSON config:
 
 ```json
 {
   "mcpServers": {
-    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--live"] }
+    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--studio"] }
   }
 }
 ```
 
-Without a folder, `--project` and `--studio` use the current one. Desktop chat apps (Claude
-Desktop and others) start servers in `/`, and some in a hidden folder of their own (the ChatGPT
-app in `~/.codex`); there, and in the home folder itself, the project is `~/canvas4agents`. Pass a folder
-after the flag (`--studio ~/work/site`) to choose another.
+### Claude Desktop and ChatGPT
 
-Run `npx -y @canvas4agents/mcp --help` for all options (`--folder`, `--studio-port`, `--no-open`, `--port`, `--allow-origin`,
-`--http`, `--allow-host`, `--no-app`, `--app-domain`, `--no-app-on-create`, `--app-display`).
+Both apps show the Studio inside the chat ([MCP Apps](#in-chat-clients-mcp-apps-preview)): a card
+in the conversation, and the full Studio in a side panel. Use `--project` with the folder of your
+project, and `@latest` so npx does not reuse an old cached version.
 
-Clients that only reach servers on the internet (ChatGPT) need a tunnel: serve over HTTP and accept
+Desktop apps do not load your shell's `PATH`: with Node from nvm, fnm or Volta they cannot find
+`npx`. Use the full path `which npx` prints as the command, and put its folder first in `PATH`.
+
+**Claude Desktop**: Settings › Developer › Edit Config opens `claude_desktop_config.json`. Add the
+server, then restart the app:
+
+```json
+{
+  "mcpServers": {
+    "canvas4agents": {
+      "command": "/Users/you/.nvm/versions/node/v22.12.0/bin/npx",
+      "args": ["-y", "@canvas4agents/mcp@latest", "--project", "/Users/you/work/my-site"],
+      "env": { "PATH": "/Users/you/.nvm/versions/node/v22.12.0/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+    }
+  }
+}
+```
+
+**ChatGPT (desktop app)**: Settings › MCP servers (in the Codex area) › add a server:
+
+| Field                 | Value                                                                     |
+| --------------------- | ------------------------------------------------------------------------- |
+| Name                  | `canvas4agents`                                                           |
+| Type                  | STDIO                                                                     |
+| Command to start      | the full path of `npx`, such as `~/.nvm/versions/node/<version>/bin/npx`  |
+| Arguments (one each)  | `-y`, `@canvas4agents/mcp@latest`, `--project`, `/Users/you/work/my-site` |
+| Environment variables | `PATH` = `<node bin folder>:/usr/bin:/bin:/usr/sbin:/sbin`                |
+| Working directory     | optional: the project folder                                              |
+
+Good to know:
+
+- Keep one canvas4agents server enabled per app. Two servers with the same tools confuse the
+  model.
+- Desktop apps start servers in `/` or in a hidden folder of their own (the ChatGPT app in
+  `~/.codex`): without a folder after `--project`, the project is `~/canvas4agents`.
+- To try a local build, use `node` as the command and
+  `/path/to/canvas4agents/packages/mcp/dist/cli.js --project /path/to/project` as the arguments.
+
+### OpenCode
+
+Use the [opencode-canvas4agents](https://github.com/joao-cabral/opencode-canvas4agents) plugin: it
+puts the Studio in a panel next to the chat. See
+[canvas4agents.dev/opencode](https://canvas4agents.dev/opencode/).
+
+### ChatGPT on the web or a remote server
+
+Only for clients that reach servers on the internet. Serve over HTTP through a tunnel and accept
 the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
 
 ```sh
 npx -y cloudflared tunnel --url http://localhost:3333
-npx -y @canvas4agents/mcp --live --http 3333 --allow-host <tunnel host>
+npx -y @canvas4agents/mcp@latest --project ~/work/my-site --http 3333 --allow-host <tunnel host>
 # then add https://<tunnel host>/mcp as a custom MCP server
 ```
 
-Tools: `canvas_list`, `canvas_read`, `canvas_describe`, `canvas_apply` (needs `baseVersion`; all
-or nothing), `canvas_create`, `canvas_comments`, `canvas_reply_comment`, `canvas_components`,
-`canvas_capture` (it needs the live editor or the Studio open in the chat, and says where to open it otherwise); with `--project` or `--studio`, `canvas_design_context`
-(the project's DESIGN.md and PRODUCT.md) and `canvas_arrange` (moves artboards and rows of a
-file's layout, such as A2 right below A, with a version check; `canvas_describe` without an `id`
-answers the layout and its `layoutVersion`) (from `createCanvasTools` in `canvas4agents/agent`).
+## Modes and flags
+
+| Command                | What it serves                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--studio [<folder>]`  | A project's canvas files, with the Studio app on this machine (implies `--project` and `--live`).    |
+| `--project [<folder>]` | A project's canvas files, in `<folder>/.canvas4agents`. The Studio is offered as an MCP App.         |
+| `--project --live`     | The same, shown live in a browser editor of your own (`canvas4agents/react`).                        |
+| `--live`               | Artboards open in a browser editor (the [online demo](https://canvas4agents.dev/demo/) or your app). |
+| `--dir <folder>`       | The `.html` files in a folder.                                                                       |
+
+Without a folder, `--project` and `--studio` use the current one.
+
+| Flag                    | What it does                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `--folder <path>`       | The canvas folder inside the project. Default `.canvas4agents`.                            |
+| `--studio-port <n>`     | The Studio's port. Default: a free one.                                                    |
+| `--no-open`             | With `--studio`: never open the browser.                                                   |
+| `--no-app`              | No MCP App (no `canvas_open`, `canvas_studio` or `ui://` resource).                        |
+| `--app-domain <origin>` | Another https origin artboards in the MCP App may load from (repeatable).                  |
+| `--no-app-on-create`    | Only `canvas_open` shows the MCP App, not `canvas_create`.                                 |
+| `--app-display <mode>`  | How the host should first show the app: `fullscreen` (default) or `inline`. A hint.        |
+| `--port <n>`            | The live WebSocket's port. Default 4747.                                                   |
+| `--allow-origin <url>`  | A page origin allowed to connect in live mode (repeatable). Default: any localhost origin. |
+| `--http <port>`         | Serve MCP over streamable HTTP at `http://127.0.0.1:<port>/mcp` instead of stdio.          |
+| `--allow-host <host>`   | With `--http`: another Host header to accept (repeatable), such as a tunnel's.             |
+
+`npx -y @canvas4agents/mcp --help` lists them all.
+
+## Tools
+
+| Tool                    | What it does                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `canvas_list`           | Lists the canvas files and their artboards: id, name, group, version, who edited last.           |
+| `canvas_read`           | Returns an artboard's current HTML and its `version`.                                            |
+| `canvas_describe`       | A short outline of an artboard with element ids; without an id, the file's layout.               |
+| `canvas_apply`          | Changes part of an artboard with selector-based operations. Needs `baseVersion`; all or nothing. |
+| `canvas_create`         | Creates artboards: one page or component, or 2 to 4 proposals with a `group`.                    |
+| `canvas_comments`       | Lists the comments people pinned to elements.                                                    |
+| `canvas_reply_comment`  | Replies to a comment, for example to say what changed.                                           |
+| `canvas_components`     | Lists the project's components (`data-component="Name"`) to reuse.                               |
+| `canvas_capture`        | An image of an artboard as the Studio draws it (the Studio must be open).                        |
+| `canvas_design_context` | The project's `DESIGN.md` and `PRODUCT.md`, summarized (`--project`, `--studio`).                |
+| `canvas_arrange`        | Moves artboards and rows of a file's layout, with a version check (`--project`, `--studio`).     |
+| `canvas_export`         | Writes PNG, SVG, PDF or HTML files (`--project`, `--studio`, `--dir`).                           |
+| `canvas_open`           | Shows the Studio in the chat (MCP App).                                                          |
+| `canvas_studio`         | The tool the Studio in the chat calls. App-only: hosts keep it from the model.                   |
+
+Then ask: _"Change the coffee shop headline to 'Fresh every morning'"_. The agent describes the
+artboard, sends `{ op: 'setText', nodeId: '1.0.1', content: 'Fresh every morning' }` with the
+version it read, and the artboard changes in the Studio as one undo step. If you edited it in the
+meantime, the write is refused with a `conflict` and the agent reads it again.
+
+### Export
 
 With `--project`, `--studio` or `--dir`, `canvas_export` writes files the user asked for into the
 project folder (default `.canvas4agents/exports/`; `path` picks another folder inside the project)
@@ -73,6 +170,8 @@ folder (**In the project**), lists the recent exports, and opens one or shows it
 Explorer or the file manager.
 
 ## In chat clients (MCP Apps), preview
+
+![A chat conversation shows a card with the canvas artboards. The user clicks the Home artboard and the full Studio opens in a side panel next to the chat.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/studio-in-a-chat.gif)
 
 With `--project` or `--studio`, the server also offers the Studio as an
 [MCP App](https://modelcontextprotocol.io/extensions/overview), shown inside chat clients that support them:
@@ -133,24 +232,7 @@ open in the chat (it draws the artboard and sends the image back); when it is no
 says to show it with `canvas_open` and open it. **Comment replies** the agent writes show in the
 Studio as they are saved.
 
-### Claude Desktop
-
-In `claude_desktop_config.json` (Settings › Developer › Edit Config):
-
-```json
-{
-  "mcpServers": {
-    "canvas4agents": {
-      "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--project", "/path/to/your/project"]
-    }
-  }
-}
-```
-
-Restart Claude Desktop, then ask for a page: the result shows the Studio's card in the chat. Open
-it for the side panel. To try a local build, use `"command": "node"` and
-`"args": ["/path/to/canvas4agents/packages/mcp/dist/cli.js", "--project", "/path/to/project"]`.
+### Options
 
 The app is offered to every client. Some hosts show MCP Apps without declaring that they do, and
 clients without them ignore it: they get the tools' text as before.
@@ -222,7 +304,7 @@ at the upgrade). A host that gives each panel one project passes `allowedProject
 read at the WebSocket upgrade (a panel token in the URL, such as `/<token>/live`), it binds the
 connection to those project keys, and a connection that names another project, an unknown one or
 none is closed with code `4003` after an `error` message, and gets only its projects' activity.
-See [One project per page](../studio/README.md#one-project-per-page).
+See [One project per page](https://github.com/joao-cabral/canvas4agents/tree/main/packages/studio#one-project-per-page).
 
 ## License
 

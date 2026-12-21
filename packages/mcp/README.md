@@ -199,6 +199,13 @@ const server = createCanvasMcpServer({
 })
 ```
 
+`startLiveHub` takes local pages only (`allowedOrigins` to name others; another origin is refused
+at the upgrade). A host that gives each panel one project passes `allowedProjects(request, url)`:
+read at the WebSocket upgrade (a panel token in the URL, such as `/<token>/live`), it binds the
+connection to those project keys, and a connection that names another project, an unknown one or
+none is closed with code `4003` after an `error` message, and gets only its projects' activity.
+See [One project per page](../studio/README.md#one-project-per-page).
+
 ## License
 
 MIT

@@ -33,6 +33,12 @@ export const LIVE_PROTOCOLS: readonly string[] = ['canvas4agents-live/1', LIVE_P
 /** Close code of a server that does not speak the editor's protocol: the editor stops retrying. */
 export const LIVE_CLOSE_PROTOCOL = 4001
 
+/**
+ * Close code of a server that limits this connection to some projects (a host's panel) when the
+ * editor names another project, or none: the editor stops retrying.
+ */
+export const LIVE_CLOSE_PROJECT = 4003
+
 /** Default port of the local agent server. */
 export const DEFAULT_LIVE_PORT = 4747
 
@@ -167,8 +173,15 @@ export type LiveServerMessage =
 /** What the agent is doing (an event, the turn status, a draft), for the editor to show. */
 export type LiveServerActivity = { type: 'activity'; activity: ActivityMessage }
 
-/** The server refuses the editor (an unknown protocol); the connection closes after it. */
-export type LiveServerError = { type: 'error'; code: 'protocol' | string; message: string }
+/**
+ * The server refuses the editor (`protocol`: an unknown protocol; `project`: a project this
+ * connection may not reach); the connection closes after it.
+ */
+export type LiveServerError = {
+  type: 'error'
+  code: 'protocol' | 'project' | string
+  message: string
+}
 
 /** What an editor gives a live session. */
 export type LiveSource = {
@@ -411,13 +424,16 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
     current.addEventListener('close', (event) => {
       if (socket !== current) return
       socket = undefined
-      // Another protocol version: retrying would be refused again.
-      if (event?.code === LIVE_CLOSE_PROTOCOL || refusal) {
+      // Another protocol version or a project this connection may not reach: retrying would be
+      // refused again.
+      if (event?.code === LIVE_CLOSE_PROTOCOL || event?.code === LIVE_CLOSE_PROJECT || refusal) {
         closed = true
         setStatus('closed')
         options.onError?.(
           refusal ??
-            'The agent server speaks another version of the live protocol: update canvas4agents and @canvas4agents/mcp to the same version.',
+            (event?.code === LIVE_CLOSE_PROJECT
+              ? 'The agent server refused this project on this connection.'
+              : 'The agent server speaks another version of the live protocol: update canvas4agents and @canvas4agents/mcp to the same version.'),
         )
         return
       }

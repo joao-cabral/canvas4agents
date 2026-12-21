@@ -3,6 +3,21 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **The live hub, one project per panel.** `startLiveHub` (`@canvas4agents/mcp`) takes
+  `allowedProjects(request, url)`, like `createStudioHandler`: read once at the WebSocket
+  upgrade (the hub accepts any path, so a host puts a panel token in the URL, such as
+  `ws://127.0.0.1:<port>/<token>/live`, and gives it to the Studio as `liveUrl`), it binds the
+  connection to those project keys. A `hello`, `documents` or `comments` message that names
+  another project, an unknown one or none gets an `error` message (`code: 'project'`) and the
+  connection closes with `LIVE_CLOSE_PROJECT` (`4003`, `canvas4agents/agent`), after which the
+  editor stops retrying; an empty list closes it at once, and a throw refuses the upgrade
+  (`403`). A bound connection gets the agent's activity of its projects only, the turn status
+  and drafts of a turn already running included. Origins are still checked first (local pages,
+  or `allowedOrigins`). Without the option nothing changes (`mcp --studio`, `--live`, the MCP
+  App).
+
 ## 0.3.0-alpha.20
 
 - **Artboards in rows: "put A2 below A".** A canvas file lays out its artboards in rows, top to

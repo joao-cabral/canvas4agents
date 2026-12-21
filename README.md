@@ -446,7 +446,9 @@ and the rest under `/api/canvases/<project or file key>/…`. Its live session r
 it shows, so one live hub can serve every project of the workspace. A host whose page belongs to
 one folder passes `lockProject` to the Studio (no project switcher; the state asked with
 `&scope=project`) and `allowedProjects` to the server, which refuses the other projects on every
-route (see the [Studio's README](packages/studio/README.md#one-project-per-page)).
+route, and to `startLiveHub`, which binds each WebSocket connection to the projects of the URL it
+opened (a panel token in the path, given to the Studio as `liveUrl`) and closes one that names
+another (see the [Studio's README](packages/studio/README.md#one-project-per-page)).
 
 ## Export
 

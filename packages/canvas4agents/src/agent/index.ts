@@ -121,6 +121,7 @@ export {
   connectLiveSession,
   DEFAULT_LIVE_PORT,
   fromBase64,
+  LIVE_CLOSE_PROJECT,
   LIVE_CLOSE_PROTOCOL,
   LIVE_PROTOCOL,
   LIVE_PROTOCOLS,

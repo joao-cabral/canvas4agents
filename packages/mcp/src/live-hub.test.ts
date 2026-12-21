@@ -51,18 +51,26 @@ const doc = (id: string, title: string, collection?: string): LiveDocument => ({
 })
 
 /** A browser tab with the editor: its documents, the writes and captures it got. */
-function tab(target: LiveHub, documents: LiveDocument[], shown?: string, project?: string) {
+function tab(
+  target: LiveHub,
+  documents: LiveDocument[],
+  shown?: string,
+  project?: string,
+  path = '',
+) {
   const state = {
     documents: new Map(documents.map((entry) => [`${entry.collection ?? ''}/${entry.id}`, entry])),
     writes: [] as string[],
     captures: [] as string[],
     errors: [] as string[],
+    activity: [] as ActivityMessage[],
   }
   const session: LiveSession = connectLiveSession({
-    url: `ws://127.0.0.1:${target.port}`,
+    url: `ws://127.0.0.1:${target.port}${path}`,
     reconnectMs: 50,
     WebSocket: WebSocket as unknown as new (url: string) => WebSocketLike,
     onError: (message) => state.errors.push(message),
+    onActivity: (message) => state.activity.push(message),
     source: {
       ...(shown ? { shown: () => shown } : {}),
       ...(project ? { project: () => project } : {}),
@@ -382,6 +390,226 @@ describe('activity over the live session', () => {
     cleanups.push(() => second.close())
     await waitFor(() => late.length === 1)
     expect(late[0]).toEqual({ type: 'status', status: { busy: true, canStop: false } })
+  })
+})
+
+/** Opens a raw socket; resolves with the upgrade's HTTP status when it is refused. */
+function upgrade(url: string, origin?: string) {
+  const socket = new WebSocket(url, origin ? { origin } : {})
+  cleanups.push(() => socket.terminate())
+  const received: string[] = []
+  socket.on('message', (data) => received.push(String(data)))
+  const closed = new Promise<number>((resolve) => socket.once('close', (code) => resolve(code)))
+  const live = { socket, received, closed }
+  return new Promise<({ open: true } & typeof live) | { open: false; status: number }>(
+    (resolve) => {
+      socket.once('open', () => resolve({ open: true, ...live }))
+      socket.once('unexpected-response', (_request, response) =>
+        resolve({ open: false, status: response.statusCode ?? 0 }),
+      )
+      socket.once('error', () => undefined)
+    },
+  )
+}
+
+/** Sends messages on a raw socket and waits for the close code and the messages received. */
+async function refusal(
+  { socket, received, closed }: { socket: WebSocket; received: string[]; closed: Promise<number> },
+  messages: object[],
+) {
+  for (const message of messages) socket.send(JSON.stringify(message))
+  return { code: await closed, received: received.map((entry) => JSON.parse(entry)) }
+}
+
+const hello = (project: string | undefined, documents: LiveDocument[] = []) => ({
+  type: 'hello',
+  protocol: 'canvas4agents-live/2',
+  documents,
+  capabilities: { capture: false, comments: false },
+  ...(project ? { project } : {}),
+})
+
+describe('live hub origins', () => {
+  // A site on the internet must not reach the agent: its page could otherwise read the artboards
+  // and get the agent's writes.
+  it('refuses the upgrade from another origin by default, and takes local pages', async () => {
+    const live = await hub()
+    const url = `ws://127.0.0.1:${live.port}`
+    expect(await upgrade(url, 'https://evil.example')).toEqual({ open: false, status: 403 })
+    expect(await upgrade(url, 'http://localhost:5173')).toMatchObject({ open: true })
+    expect(live.editors).toBe(0)
+  })
+
+  it('takes only the allowed origins when given', async () => {
+    const live = await startLiveHub({
+      port: 0,
+      allowedOrigins: ['https://canvas4agents.dev'],
+    })
+    cleanups.push(() => live.close())
+    const url = `ws://127.0.0.1:${live.port}`
+    expect(await upgrade(url, 'http://localhost:5173')).toEqual({ open: false, status: 403 })
+    expect(await upgrade(url, 'https://canvas4agents.dev')).toMatchObject({ open: true })
+  })
+})
+
+describe('live hub with allowedProjects', () => {
+  // A host gives each panel a token in the hub's URL and binds it to the panel's project: the
+  // page may not reach another project's artboards, comments or agent activity, and cannot tell
+  // an unknown project from another one's.
+  const tokens: Record<string, string[]> = { t1: ['p1'], t2: ['p2'] }
+  async function boundHub() {
+    const seen: string[] = []
+    const started = await startLiveHub({
+      port: 0,
+      timeoutMs: 2000,
+      allowedProjects: (request, url) => {
+        seen.push(request.url ?? '')
+        return tokens[url.pathname.split('/')[1] ?? ''] ?? url.searchParams.getAll('project')
+      },
+    })
+    cleanups.push(() => started.close())
+    return { live: started, seen }
+  }
+
+  it('lets a panel work on its own project, reading the token from the URL', async () => {
+    const { live, seen } = await boundHub()
+    const one = tab(live, [doc('home', 'One', 'main')], 'main', 'p1', '/t1/live')
+    await waitFor(() => live.editors === 1)
+    expect(seen).toEqual(['/t1/live'])
+    const main = await live.forProject('p1').collection('main')
+    if (!main) throw new Error('no collection')
+    const current = await read(main, 'home')
+    if (!current.ok) throw new Error(current.message)
+    const result = await apply(
+      main,
+      'home',
+      [{ op: 'setText', selector: '#title', content: 'Agent' }],
+      { baseVersion: current.version },
+    )
+    expect(result).toMatchObject({ status: 'ok' })
+    expect(one.state.writes).toEqual(['main/home'])
+    expect(one.session.status).toBe('connected')
+
+    // `?project=` works as well as a path: the host decides how its URL names the binding.
+    tab(live, [doc('home', 'Two', 'main')], 'main', 'p2', '/live?project=p2')
+    await waitFor(() => live.editors === 2)
+  })
+
+  it('refuses another project, an unknown one and none the same way, and the editor stops', async () => {
+    const { live } = await boundHub()
+    const other = tab(live, [doc('home', 'Two', 'main')], 'main', 'p2', '/t1/live')
+    const unknown = tab(live, [doc('home', 'X', 'main')], 'main', 'nope', '/t1/live')
+    const none = tab(live, [doc('home', 'Plain', 'main')], 'main', undefined, '/t1/live')
+    await waitFor(
+      () =>
+        other.session.status === 'closed' &&
+        unknown.session.status === 'closed' &&
+        none.session.status === 'closed',
+    )
+    expect(other.state.errors).toEqual(['This connection may not reach that project.'])
+    expect(unknown.state.errors).toEqual(other.state.errors)
+    expect(none.state.errors).toEqual(other.state.errors)
+    expect(live.editors).toBe(0)
+    expect(await live.forProject('p2').list()).toEqual([])
+    expect(await live.list()).toEqual([])
+  })
+
+  it('refuses a token that binds no project at once', async () => {
+    const { live } = await boundHub()
+    const opened = await upgrade(`ws://127.0.0.1:${live.port}/unknown-token/live`)
+    if (!opened.open) throw new Error('refused at the upgrade')
+    const { code, received } = await refusal(opened, [])
+    expect(code).toBe(4003)
+    expect(received).toEqual([
+      { type: 'error', code: 'project', message: 'This connection may not reach that project.' },
+    ])
+  })
+
+  it('refuses a connection that switches to another project, or slips one in', async () => {
+    const { live } = await boundHub()
+    const url = `ws://127.0.0.1:${live.port}/t1/live`
+
+    const switching = await upgrade(url)
+    if (!switching.open) throw new Error('refused')
+    const switched = await refusal(switching, [
+      hello('p1', [doc('home', 'One')]),
+      { type: 'documents', documents: [doc('home', 'Two')], project: 'p2' },
+    ])
+    expect(switched.code).toBe(4003)
+
+    const slipping = await upgrade(url)
+    if (!slipping.open) throw new Error('refused')
+    const slipped = await refusal(slipping, [
+      hello('p1', [{ ...doc('home', 'Two', 'main'), project: 'p2' }]),
+    ])
+    expect(slipped.code).toBe(4003)
+
+    const commenting = await upgrade(url)
+    if (!commenting.open) throw new Error('refused')
+    const commented = await refusal(commenting, [
+      hello('p1'),
+      {
+        type: 'comments',
+        comments: [
+          {
+            id: 'c1',
+            documentId: 'home',
+            project: 'p2',
+            nodeId: '0',
+            target: { tag: 'h1', text: '' },
+            body: 'Hi',
+            authorName: null,
+            createdAt: '',
+            resolved: false,
+            replies: [],
+          },
+        ],
+      },
+    ])
+    expect(commented.code).toBe(4003)
+    await waitFor(() => live.editors === 0)
+  })
+
+  it("sends each connection only its projects' activity", async () => {
+    const { live } = await boundHub()
+    const one = tab(live, [doc('home', 'One', 'main')], 'main', 'p1', '/t1/live')
+    const two = tab(live, [doc('home', 'Two', 'main')], 'main', 'p2', '/t2/live')
+    await waitFor(() => live.editors === 2)
+
+    live.activity.publish({ project: 'p2', action: 'read', label: 'Reading Two', phase: 'start' })
+    live.activity.touch('p2', 's2')
+    live.activity.execution('s2', true)
+    live.activity.draft({
+      call: 'c2',
+      project: 'p2',
+      state: 'writing',
+      artboards: [],
+      at: 0,
+    })
+    live.activity.publish({ project: 'p1', action: 'read', label: 'Reading One', phase: 'start' })
+    await waitFor(() => one.state.activity.length === 1 && two.state.activity.length === 3)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(one.state.activity).toEqual([
+      { type: 'agent', event: expect.objectContaining({ project: 'p1', label: 'Reading One' }) },
+    ])
+    expect(two.state.activity.map((message) => message.type)).toEqual(['agent', 'status', 'draft'])
+
+    // A panel that opens while another project's turn runs does not see it running.
+    const late = tab(live, [doc('home', 'Late', 'main')], 'main', 'p1', '/t1/live')
+    const lateTwo = tab(live, [doc('home', 'Late two', 'main')], 'main', 'p2', '/t2/live')
+    await waitFor(() => live.editors === 4 && lateTwo.state.activity.length === 2)
+    expect(lateTwo.state.activity.map((message) => message.type)).toEqual(['status', 'draft'])
+    expect(late.state.activity).toEqual([])
+  })
+})
+
+describe('live hub without allowedProjects', () => {
+  it('keeps every path and project open, as before', async () => {
+    const live = await hub()
+    tab(live, [doc('home', 'One', 'main')], 'main', 'p1', '/any/path')
+    tab(live, [doc('home', 'Plain')])
+    await waitFor(() => live.editors === 2)
+    expect((await live.list()).length).toBe(2)
   })
 })
 

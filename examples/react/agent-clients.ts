@@ -17,6 +17,8 @@ export type AgentClient = {
   id: string
   name: string
   steps: (args: readonly string[]) => AgentClientStep[]
+  /** False when an agent on the machine cannot do the setup (it happens outside the machine). */
+  agentSetup?: false
 }
 
 /** `npx` arguments that start the server for a page at `origin` (localhost needs no flag). */
@@ -169,6 +171,7 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
   {
     id: 'chatgpt',
     name: 'ChatGPT',
+    agentSetup: false,
     steps: (args) => [
       {
         text: 'ChatGPT only reaches servers on the internet. Open a tunnel to your machine and note the host of the https URL it prints:',
@@ -202,3 +205,21 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     ],
   },
 ]
+
+/**
+ * A prompt that asks an agent on the user's machine to do the setup of `client` itself: the same
+ * steps a person follows, the Windows variants included, and what to report back. Undefined when
+ * the client cannot be set up from the machine.
+ */
+export function agentPrompt(client: AgentClient, args: readonly string[]): string | undefined {
+  if (client.agentSetup === false) return undefined
+  const target = client.id === 'custom' ? 'my MCP client' : client.name
+  const options = client
+    .steps(args)
+    .flatMap((step) => (step.code ? [`${step.text}\n\n\`\`\`\n${step.code}\n\`\`\``] : []))
+  return [
+    `Set up the canvas4agents MCP server in ${target} on this machine, so an agent can edit the canvas4agents page open in my browser.`,
+    ...options,
+    'Check whether this machine runs Windows and use the matching option. If the config file already lists other MCP servers, add canvas4agents next to them and keep the rest. When you are done, tell me what you changed and what I have to restart.',
+  ].join('\n\n')
+}

@@ -125,3 +125,33 @@ body {
   background: #f4f4f5;
   color: #18181b;
 }
+
+.demo-code pre {
+  background: #202023;
+}
+
+.demo-code[data-copy="copied"] pre {
+  background: #14261a;
+}
+
+.demo-dialog .demo-code[data-copy="copied"] button {
+  color: #4ade80;
+}
+
+.demo-dialog .demo-code[data-copy="failed"] button {
+  color: #fbbf24;
+}
+
+.demo-mode {
+  border-color: #3f3f46;
+}
+
+.demo-dialog .demo-mode button {
+  background: transparent;
+  color: #a1a1aa;
+}
+
+.demo-dialog .demo-mode button[aria-checked="true"] {
+  background: #3f3f46;
+  color: #f4f4f5;
+}

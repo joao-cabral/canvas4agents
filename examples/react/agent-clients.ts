@@ -1,7 +1,8 @@
 // How to add the canvas4agents MCP server to each agent client, for the demo's "Connect agent"
 // dialog. Every local client runs the same command; only where it goes changes.
 
-export const MCP_PACKAGE = '@canvas4agents/mcp@alpha'
+// Before 1.0 every release, alphas included, goes to the `latest` dist-tag (see release.yml).
+export const MCP_PACKAGE = '@canvas4agents/mcp@latest'
 /** The port ChatGPT's tunnel forwards to (MCP over HTTP). */
 export const HTTP_PORT = 3333
 
@@ -28,9 +29,26 @@ const shell = (args: readonly string[]) =>
 
 const json = (value: unknown) => JSON.stringify(value, null, 2)
 
+type Launch = { command: string; args: string[] }
+
+const npx = (args: readonly string[]): Launch => ({ command: 'npx', args: [...args] })
+/** On Windows `npx` is a .cmd, which an MCP client can only start through `cmd /c`. */
+const windowsNpx = (args: readonly string[]): Launch => ({
+  command: 'cmd',
+  args: ['/c', 'npx', ...args],
+})
+
 /** The `mcpServers` shape most clients read. */
-const mcpServers = (args: readonly string[]) =>
-  json({ mcpServers: { canvas4agents: { command: 'npx', args } } })
+const mcpServers = (launch: Launch) => json({ mcpServers: { canvas4agents: launch } })
+
+const WINDOWS = 'On Windows, use this instead:'
+
+/** A client configured by a JSON file: the file's content, then its Windows variant. */
+const configSteps =
+  (text: string, config: (launch: Launch) => string) => (args: readonly string[]) => [
+    { text, code: config(npx(args)) },
+    { text: WINDOWS, code: config(windowsNpx(args)) },
+  ]
 
 const restart = 'Restart it (or reload its MCP servers), then ask it to edit an artboard here.'
 
@@ -40,6 +58,11 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     name: 'Claude Code',
     steps: (args) => [
       { text: 'Run in your terminal:', code: `claude mcp add canvas4agents -- npx ${shell(args)}` },
+      {
+        // `add-json` avoids the `--` that some Windows shells swallow.
+        text: 'On Windows, run this instead (in Git Bash, put MSYS_NO_PATHCONV=1 in front):',
+        code: `claude mcp add-json canvas4agents '${JSON.stringify({ type: 'stdio', ...windowsNpx(args) })}'`,
+      },
       { text: 'Start a new Claude Code session and ask it to edit an artboard here.' },
     ],
   },
@@ -47,10 +70,10 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'claude-desktop',
     name: 'Claude Desktop',
     steps: (args) => [
-      {
-        text: 'Open Settings → Developer → Edit Config and add this to claude_desktop_config.json:',
-        code: mcpServers(args),
-      },
+      ...configSteps(
+        'Open Settings → Developer → Edit Config and add this to claude_desktop_config.json:',
+        mcpServers,
+      )(args),
       { text: restart },
     ],
   },
@@ -58,32 +81,49 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'opencode',
     name: 'OpenCode',
     steps: (args) => [
-      {
-        text: 'Add this to opencode.json (in your project, or ~/.config/opencode/ for every project):',
-        code: json({
-          $schema: 'https://opencode.ai/config.json',
-          mcp: { canvas4agents: { type: 'local', command: ['npx', ...args], enabled: true } },
-        }),
-      },
+      ...configSteps(
+        'Add this to opencode.json (in your project, or ~/.config/opencode/ for every project):',
+        (launch) =>
+          json({
+            $schema: 'https://opencode.ai/config.json',
+            mcp: {
+              canvas4agents: {
+                type: 'local',
+                command: [launch.command, ...launch.args],
+                enabled: true,
+              },
+            },
+          }),
+      )(args),
       { text: restart },
     ],
   },
   {
     id: 'codex',
     name: 'Codex',
-    steps: (args) => [
-      { text: 'Run in your terminal:', code: `codex mcp add canvas4agents -- npx ${shell(args)}` },
-      { text: 'Start a new Codex session and ask it to edit an artboard here.' },
-    ],
+    steps: (args) => {
+      const windows = windowsNpx(args)
+      return [
+        {
+          text: 'Run in your terminal:',
+          code: `codex mcp add canvas4agents -- npx ${shell(args)}`,
+        },
+        {
+          text: 'On Windows, add this to ~/.codex/config.toml instead:',
+          code: `[mcp_servers.canvas4agents]\ncommand = "${windows.command}"\nargs = ${JSON.stringify(windows.args)}`,
+        },
+        { text: 'Start a new Codex session and ask it to edit an artboard here.' },
+      ]
+    },
   },
   {
     id: 'cursor',
     name: 'Cursor',
     steps: (args) => [
-      {
-        text: 'Add this to ~/.cursor/mcp.json (or .cursor/mcp.json in your project):',
-        code: mcpServers(args),
-      },
+      ...configSteps(
+        'Add this to ~/.cursor/mcp.json (or .cursor/mcp.json in your project):',
+        mcpServers,
+      )(args),
       { text: restart },
     ],
   },
@@ -91,10 +131,9 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'vscode',
     name: 'VS Code',
     steps: (args) => [
-      {
-        text: 'Add this to .vscode/mcp.json in your project:',
-        code: json({ servers: { canvas4agents: { type: 'stdio', command: 'npx', args } } }),
-      },
+      ...configSteps('Add this to .vscode/mcp.json in your project:', (launch) =>
+        json({ servers: { canvas4agents: { type: 'stdio', ...launch } } }),
+      )(args),
       {
         text: 'Start the server from the file (Start above its name), then use Copilot in agent mode.',
       },
@@ -104,10 +143,10 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'antigravity',
     name: 'Antigravity',
     steps: (args) => [
-      {
-        text: 'In the agent panel, open ⋯ → MCP Servers → Manage MCP Servers → View raw config and add:',
-        code: mcpServers(args),
-      },
+      ...configSteps(
+        'In the agent panel, open ⋯ → MCP Servers → Manage MCP Servers → View raw config and add:',
+        mcpServers,
+      )(args),
       { text: 'Refresh the installed servers, then ask the agent to edit an artboard here.' },
     ],
   },
@@ -115,7 +154,7 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'gemini-cli',
     name: 'Gemini CLI',
     steps: (args) => [
-      { text: 'Add this to ~/.gemini/settings.json:', code: mcpServers(args) },
+      ...configSteps('Add this to ~/.gemini/settings.json:', mcpServers)(args),
       { text: restart },
     ],
   },
@@ -123,7 +162,7 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
     id: 'windsurf',
     name: 'Windsurf',
     steps: (args) => [
-      { text: 'Add this to ~/.codeium/windsurf/mcp_config.json:', code: mcpServers(args) },
+      ...configSteps('Add this to ~/.codeium/windsurf/mcp_config.json:', mcpServers)(args),
       { text: restart },
     ],
   },
@@ -155,6 +194,7 @@ export const AGENT_CLIENTS: readonly AgentClient[] = [
         text: 'Any MCP client: add a stdio server named canvas4agents that runs',
         code: `npx ${shell(args)}`,
       },
+      { text: 'On Windows, run it through cmd:', code: `cmd /c npx ${shell(args)}` },
       {
         text: 'Clients that take a URL instead: start it with --http and connect to its /mcp endpoint:',
         code: `npx ${shell([...args, '--http', String(HTTP_PORT)])}\n# http://127.0.0.1:${HTTP_PORT}/mcp`,

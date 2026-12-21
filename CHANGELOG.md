@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.22
 
 - **`liveUrl` can follow the state's hub port.** `StudioApp` / `mountStudio` take `liveUrl` as a
   function of the `hubPort` the state reports (`(hubPort) => url | undefined`), so a host that

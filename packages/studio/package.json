@@ -1,6 +1,6 @@
 {
   "name": "@canvas4agents/studio",
-  "version": "0.3.0-alpha.21",
+  "version": "0.3.0-alpha.22",
   "description": "The canvas4agents Studio: an app to see and edit a project's canvas files with an agent, and the local server that serves it.",
   "license": "MIT",
   "author": "João Cabral",
@@ -53,8 +53,8 @@
     "prepack": "cp ../../LICENSE ."
   },
   "dependencies": {
-    "@canvas4agents/workspace": "0.3.0-alpha.21",
-    "canvas4agents": "0.3.0-alpha.21"
+    "@canvas4agents/workspace": "0.3.0-alpha.22",
+    "canvas4agents": "0.3.0-alpha.22"
   },
   "peerDependencies": {
     "react": ">=19",

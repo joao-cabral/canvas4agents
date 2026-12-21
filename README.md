@@ -63,35 +63,54 @@ in the folder the agent works in.
 
 ### Claude Desktop and ChatGPT
 
-Chat apps show the Studio inside the chat (an [MCP App](#the-studio-inside-a-chat)): a card in the
-conversation that opens the full Studio in a side panel. Use `--project` and the folder where the
-canvas should live:
+Both apps show the Studio inside the chat (an [MCP App](#the-studio-inside-a-chat), preview): a
+card in the conversation that opens the full Studio in a side panel. Use `--project` with the
+folder where the canvas should live, and `@latest` so npx does not reuse an old cached version.
+
+Desktop apps do not load your shell's `PATH`. If you installed Node with nvm, fnm or Volta, they
+cannot find `npx`. Run `which npx` in a terminal: use that full path as the command, and put its
+folder first in `PATH` (npx needs `node` next to it).
+
+#### Claude Desktop
+
+Settings › Developer › Edit Config opens `claude_desktop_config.json`. Add the server, then
+restart the app:
 
 ```json
 {
   "mcpServers": {
     "canvas4agents": {
-      "command": "/full/path/to/npx",
-      "args": ["-y", "@canvas4agents/mcp", "--project", "/Users/you/work/my-site"],
-      "env": { "PATH": "/full/path/to/node/bin:/usr/local/bin:/usr/bin:/bin" }
+      "command": "/Users/you/.nvm/versions/node/v22.12.0/bin/npx",
+      "args": ["-y", "@canvas4agents/mcp@latest", "--project", "/Users/you/work/my-site"],
+      "env": { "PATH": "/Users/you/.nvm/versions/node/v22.12.0/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
     }
   }
 }
 ```
 
-- **Claude Desktop**: Settings › Developer › Edit Config opens `claude_desktop_config.json`.
-  Restart the app after you save it.
-- **ChatGPT desktop app**: add a local MCP server with the same command, arguments and `env`.
-  ChatGPT on the web only reaches servers on the internet: it needs a tunnel (see
-  [@canvas4agents/mcp](packages/mcp/README.md#chatgpt-on-the-web)).
+#### ChatGPT (desktop app)
 
-Why the full paths:
+Open Settings › MCP servers (in the Codex area) and add a server:
 
-- Desktop apps do not load your shell's `PATH`. If you installed Node with nvm, fnm or Volta, they
-  cannot find `npx`. Run `which npx` in a terminal and use that path as `command`, and put its
-  folder first in `PATH` (npx needs `node` next to it).
-- Desktop apps start servers in `/` or in a folder of their own. Without a folder, the canvas goes
-  to `~/canvas4agents`. Pass `--project <folder>` to choose the project.
+| Field                 | Value                                                                     |
+| --------------------- | ------------------------------------------------------------------------- |
+| Name                  | `canvas4agents`                                                           |
+| Type                  | STDIO                                                                     |
+| Command to start      | the full path of `npx`, such as `~/.nvm/versions/node/<version>/bin/npx`  |
+| Arguments (one each)  | `-y`, `@canvas4agents/mcp@latest`, `--project`, `/Users/you/work/my-site` |
+| Environment variables | `PATH` = `<node bin folder>:/usr/bin:/bin:/usr/sbin:/sbin`                |
+| Working directory     | optional: the project folder                                              |
+
+Then ask for a page: ChatGPT shows the Studio as an app in a side panel, as Claude Desktop does.
+
+Good to know:
+
+- Keep one canvas4agents server enabled per app. Two servers with the same tools confuse the
+  model.
+- Without a folder after `--project`, the canvas goes to `~/canvas4agents` (desktop apps start
+  servers in `/` or in a folder of their own).
+- ChatGPT on the web, or a server on another machine, needs a tunnel: see
+  [@canvas4agents/mcp](packages/mcp/README.md#chatgpt-on-the-web-or-a-remote-server).
 
 ### OpenCode
 

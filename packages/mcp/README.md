@@ -39,50 +39,64 @@ Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`) and other clients with a JSO
 
 ### Claude Desktop and ChatGPT
 
-Chat apps show the Studio inside the chat ([MCP Apps](#in-chat-clients-mcp-apps-preview)). Use
-`--project` with the folder of your project:
+Both apps show the Studio inside the chat ([MCP Apps](#in-chat-clients-mcp-apps-preview)): a card
+in the conversation, and the full Studio in a side panel. Use `--project` with the folder of your
+project, and `@latest` so npx does not reuse an old cached version.
+
+Desktop apps do not load your shell's `PATH`: with Node from nvm, fnm or Volta they cannot find
+`npx`. Use the full path `which npx` prints as the command, and put its folder first in `PATH`.
+
+**Claude Desktop**: Settings › Developer › Edit Config opens `claude_desktop_config.json`. Add the
+server, then restart the app:
 
 ```json
 {
   "mcpServers": {
     "canvas4agents": {
-      "command": "/full/path/to/npx",
-      "args": ["-y", "@canvas4agents/mcp", "--project", "/Users/you/work/my-site"],
-      "env": { "PATH": "/full/path/to/node/bin:/usr/local/bin:/usr/bin:/bin" }
+      "command": "/Users/you/.nvm/versions/node/v22.12.0/bin/npx",
+      "args": ["-y", "@canvas4agents/mcp@latest", "--project", "/Users/you/work/my-site"],
+      "env": { "PATH": "/Users/you/.nvm/versions/node/v22.12.0/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
     }
   }
 }
 ```
 
-- **Claude Desktop**: Settings › Developer › Edit Config opens `claude_desktop_config.json`.
-  Restart the app, then ask for a page: the result shows the Studio's card in the chat. Open it
-  for the side panel.
-- **ChatGPT desktop app**: add a local MCP server with the same command, arguments and `env`.
+**ChatGPT (desktop app)**: Settings › MCP servers (in the Codex area) › add a server:
 
-Desktop apps do not load your shell's `PATH`: with Node from nvm, fnm or Volta they cannot find
-`npx`. Use the path `which npx` prints as `command`, and put its folder first in `PATH`. They
-also start servers in `/` or in a hidden folder of their own (the ChatGPT app in `~/.codex`):
-without a folder after `--project`, the project is `~/canvas4agents`.
+| Field                 | Value                                                                     |
+| --------------------- | ------------------------------------------------------------------------- |
+| Name                  | `canvas4agents`                                                           |
+| Type                  | STDIO                                                                     |
+| Command to start      | the full path of `npx`, such as `~/.nvm/versions/node/<version>/bin/npx`  |
+| Arguments (one each)  | `-y`, `@canvas4agents/mcp@latest`, `--project`, `/Users/you/work/my-site` |
+| Environment variables | `PATH` = `<node bin folder>:/usr/bin:/bin:/usr/sbin:/sbin`                |
+| Working directory     | optional: the project folder                                              |
 
-To try a local build, use `"command": "node"` and
-`"args": ["/path/to/canvas4agents/packages/mcp/dist/cli.js", "--project", "/path/to/project"]`.
+Good to know:
 
-### ChatGPT on the web
-
-ChatGPT on the web only reaches servers on the internet. Serve over HTTP through a tunnel and accept
-the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
-
-```sh
-npx -y cloudflared tunnel --url http://localhost:3333
-npx -y @canvas4agents/mcp --project ~/work/my-site --http 3333 --allow-host <tunnel host>
-# then add https://<tunnel host>/mcp as a custom MCP server
-```
+- Keep one canvas4agents server enabled per app. Two servers with the same tools confuse the
+  model.
+- Desktop apps start servers in `/` or in a hidden folder of their own (the ChatGPT app in
+  `~/.codex`): without a folder after `--project`, the project is `~/canvas4agents`.
+- To try a local build, use `node` as the command and
+  `/path/to/canvas4agents/packages/mcp/dist/cli.js --project /path/to/project` as the arguments.
 
 ### OpenCode
 
 Use the [opencode-canvas4agents](https://github.com/joao-cabral/opencode-canvas4agents) plugin: it
 puts the Studio in a panel next to the chat. See
 [canvas4agents.dev/opencode](https://canvas4agents.dev/opencode/).
+
+### ChatGPT on the web or a remote server
+
+Only for clients that reach servers on the internet. Serve over HTTP through a tunnel and accept
+the tunnel's host. Anyone who reaches that host can edit the open artboards, so stop it when done.
+
+```sh
+npx -y cloudflared tunnel --url http://localhost:3333
+npx -y @canvas4agents/mcp@latest --project ~/work/my-site --http 3333 --allow-host <tunnel host>
+# then add https://<tunnel host>/mcp as a custom MCP server
+```
 
 ## Modes and flags
 

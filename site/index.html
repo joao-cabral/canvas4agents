@@ -196,6 +196,10 @@
             <p class="note">The Studio inside Claude Desktop and ChatGPT works today, as a preview. Setup with the full <code>npx</code> path and a project folder: <a href="https://github.com/joao-cabral/canvas4agents#claude-desktop-and-chatgpt" target="_blank" rel="noopener noreferrer">README</a>.</p>
           </div>
           <div class="clients" data-tabs>
+            <div class="mode-switch" data-mode-switch hidden>
+              <button type="button" aria-pressed="true" data-mode="human"><span class="sq sq-you" aria-hidden="true"></span>For humans</button>
+              <button type="button" aria-pressed="false" data-mode="agent"><span class="sq sq-agent" aria-hidden="true"></span>For agents</button>
+            </div>
             <div class="client-tabs" role="tablist" aria-label="Agent">
               <button type="button" role="tab" id="tab-claude-code" aria-controls="p-claude-code">Claude Code</button>
               <button type="button" role="tab" id="tab-codex" aria-controls="p-codex">Codex</button>

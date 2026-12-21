@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
     "directory": "packages/workspace"
   },
-  "homepage": "https://github.com/joao-cabral/canvas4agents#workspace",
+  "homepage": "https://canvas4agents.dev",
   "bugs": {
     "url": "https://github.com/joao-cabral/canvas4agents/issues"
   },
@@ -19,7 +19,9 @@
     "agents",
     "html",
     "design",
-    "workspace"
+    "workspace",
+    "canvas",
+    "files"
   ],
   "type": "module",
   "exports": {

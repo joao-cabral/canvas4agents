@@ -1,15 +1,89 @@
 # @canvas4agents/studio
 
-The Studio of [canvas4agents](https://github.com/joao-cabral/canvas4agents): an app to see and
-edit a project's canvas files with an agent, and the local server that serves it.
+The Studio of [canvas4agents](https://github.com/joao-cabral/canvas4agents): the canvas app where
+people see and edit what an agent designs, and the local server that serves it. For hosts that
+embed it: an app, an IDE panel, a plugin, a chat.
+
+**[canvas4agents.dev](https://canvas4agents.dev)** · [GitHub](https://github.com/joao-cabral/canvas4agents) ·
+[Live demo](https://canvas4agents.dev/demo/) · [Changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md)
+
+![The user rewrites the headline by hand in the Studio. The agent sees the artboard was edited by a human and changes only the button.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/hand-edit.gif)
 
 **Status: alpha.** APIs may change before 1.0.
 
-The quickest way to use it is through the MCP server:
+> **Just want to use it?** Add the MCP server to your agent:
+> `claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio`. It serves this Studio for
+> you. See [`@canvas4agents/mcp`](https://www.npmjs.com/package/@canvas4agents/mcp).
 
 ```sh
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
+npm install @canvas4agents/studio @canvas4agents/workspace canvas4agents
 ```
+
+It has two sides:
+
+- **The app** (`@canvas4agents/studio`, browser): `mountStudio(element, options)` or the React
+  component `StudioApp`. It shows a project's canvas files, their artboards, comments, "Keep this",
+  the Insert panel, a page view, Export, and the agent's cursor and drafts.
+- **The server** (`@canvas4agents/studio/server`, Node): `startStudioServer`,
+  `createStudioHandler` for your own server, or `createStudioBackend` without HTTP.
+
+## Quick start
+
+```ts
+// Node: serve the Studio for the current folder.
+import { startStudioServer } from '@canvas4agents/studio/server'
+import { Workspace } from '@canvas4agents/workspace'
+
+const workspace = new Workspace()
+workspace.open(process.cwd())
+const studio = await startStudioServer({ workspace }) // studio.url: http://127.0.0.1:<port>/
+```
+
+```tsx
+// Browser: mount the app in your own page.
+import { httpStudioApi, mountStudio } from '@canvas4agents/studio'
+import 'canvas4agents/react/styles.css'
+import '@canvas4agents/studio/styles.css'
+
+mountStudio(document.getElementById('studio')!, { api: httpStudioApi() })
+```
+
+For the dark theme, put the class `c4a-dark` on `<html>`.
+
+### `mountStudio` options
+
+They are the props of `StudioApp`, plus `pageZoom`.
+
+| Option                                                  | What it does                                                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api`                                                   | The backend: `httpStudioApi()` (the Studio server), `memoryStudioApi(...)` (in the page), `mcpStudioApi(app)` (an MCP App) or your own `StudioApi`. Required. |
+| `host`                                                  | A `StudioHostAdapter`: gets what the person picks (an element, an artboard, a comment, a kept proposal) as notes for your agent.                              |
+| `project`, `file`, `artboard`                           | What to show first. Default: the address's `canvas` and `file`, else the first project.                                                                       |
+| `lockProject`                                           | Keeps the Studio on one project: no project switcher, and the state is asked for that project only. Pair it with the server's `allowedProjects`.              |
+| `liveUrl`                                               | The live hub's WebSocket URL, or a function of the `hubPort` the state reports. Default `ws://127.0.0.1:<hubPort>`.                                           |
+| `pageZoom`                                              | Makes the page a [page zoom shell](#page-zoom-shell-hosts-that-zoom-the-whole-page), for hosts that zoom the whole page on Cmd/Ctrl + = / −.                  |
+| `locale`, `agentName`                                   | The canvas's language (default `en`) and the agent's name on it (default "Agent").                                                                            |
+| `syncAddress`                                           | Keeps the address in sync with the file shown. `false` where the address is not the Studio's.                                                                 |
+| `stills`                                                | Stills of the artboards off screen. Default `true`.                                                                                                           |
+| `renderArtboardActions`, `designCommands`, `canvasHost` | Your own artboard actions, Design menu commands, media library, link picker and fonts.                                                                        |
+| `onViewChange`                                          | The file, artboard and agent status as they change.                                                                                                           |
+
+### Server options
+
+`startStudioServer`, `createStudioHandler` and `createStudioBackend` take:
+
+| Option                          | What it does                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `workspace`                     | The projects to serve (`Workspace` from `@canvas4agents/workspace`). Required.                          |
+| `port`, `host`                  | Where `startStudioServer` listens. Default: a free port on `127.0.0.1`.                                 |
+| `hubPort`, `activity`, `drafts` | The live hub's port and the agent's activity, from `@canvas4agents/mcp`.                                |
+| `onMessage`                     | Notes from the page, sent with a host adapter.                                                          |
+| `allowedProjects(request, url)` | The project keys a request may reach: [one project per page](#one-project-per-page).                    |
+| `allowedOrigins`                | Other page origins allowed to change things (a host that proxies the routes).                           |
+| `routes`                        | Your own routes, before the Studio's.                                                                   |
+| `designFindings`                | A `DesignFindings` store: the Studio shows the design check's findings.                                 |
+| `saveDialog`, `openExports`     | The system's save dialog for Save as…, and Open / Reveal for exports. Only on the person's own machine. |
+| `onError`                       | Errors of a request (it answers `500`).                                                                 |
 
 ## Server (Node)
 
@@ -342,7 +416,7 @@ artboard's header keeps settings, the findings, Design, Keep this and Chat as bu
 them into its "⋯" when narrow (Keep this and the findings under 360 px, Design and Chat under
 260 px). Delete there asks first. Several artboards come as one
 ZIP, or one PDF with a page per artboard. It is drawn in the browser by `canvas4agents/export`
-(see its limits in the main README).
+(see its limits in [canvas4agents](https://github.com/joao-cabral/canvas4agents/tree/main/packages/canvas4agents#export)).
 
 Where the file goes: the menu's **Save** choice, **Save as…** (the default: the person picks the
 folder and the name) or **In the project** (`.canvas4agents/exports/`), offered when the backend
@@ -406,3 +480,7 @@ remembers as saved with its dialog), as `@canvas4agents/mcp --studio` does. An a
 provides is not shown.
 
 See the [changelog](https://github.com/joao-cabral/canvas4agents/blob/main/CHANGELOG.md).
+
+## License
+
+MIT

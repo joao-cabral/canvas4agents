@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joao-cabral/canvas4agents.git",
     "directory": "packages/studio"
   },
-  "homepage": "https://github.com/joao-cabral/canvas4agents#studio",
+  "homepage": "https://canvas4agents.dev",
   "bugs": {
     "url": "https://github.com/joao-cabral/canvas4agents/issues"
   },
@@ -19,7 +19,10 @@
     "agents",
     "html",
     "design",
-    "studio"
+    "studio",
+    "canvas",
+    "editor",
+    "mcp-apps"
   ],
   "type": "module",
   "exports": {

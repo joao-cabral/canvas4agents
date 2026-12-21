@@ -166,8 +166,14 @@ export type StudioAppProps = {
    * {@link DESIGN_COMMANDS}; `[]` hides the menu. Without a host there is no menu.
    */
   designCommands?: readonly StudioDesignCommand[]
-  /** The live agent session's URL. Default: the hub of the state (`ws://127.0.0.1:<hubPort>`). */
-  liveUrl?: string
+  /**
+   * The live agent session's URL. Default: the hub of the state (`ws://127.0.0.1:<hubPort>`).
+   * A function gets the hub's port from the state (`undefined` while unknown or without a hub)
+   * and returns the URL, or `undefined` for no live session: a host that binds each panel to
+   * its project puts a token in the path, such as
+   * `(port) => port ? \`ws://127.0.0.1:${port}/${token}/live\` : undefined`.
+   */
+  liveUrl?: string | ((hubPort: number | undefined) => string | undefined)
   /**
    * Keeps `?canvas=<project>&file=<slug>` in the page's address. Default `true`; `false` for a
    * page whose address is not its own (an MCP App's sandbox).
@@ -246,6 +252,16 @@ export function layoutPlace(list: readonly LayoutItem[], id: string): string | u
     }
   }
   return undefined
+}
+
+/** The live session's URL from the `liveUrl` option and the state's hub port. */
+export function liveUrlFor(
+  liveUrl: StudioAppProps['liveUrl'],
+  hubPort: number | null | undefined,
+): string | undefined {
+  const port = hubPort ?? undefined
+  if (typeof liveUrl === 'function') return liveUrl(port)
+  return liveUrl ?? (port ? `ws://127.0.0.1:${port}` : undefined)
 }
 
 function queryParam(name: string): string | null {
@@ -677,7 +693,7 @@ function StudioCanvas({
     return () => cancelAnimationFrame(frame)
   }, [openOn, hasOpenOn, editor])
 
-  const url = liveUrl ?? (hubPort ? `ws://127.0.0.1:${hubPort}` : undefined)
+  const url = liveUrlFor(liveUrl, hubPort)
   const agent = useAgentSession({
     editor,
     comments,

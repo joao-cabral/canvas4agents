@@ -102,6 +102,18 @@ mountStudio(element, {
 })
 ```
 
+When the page does not know the hub's port (it only reaches the Studio server), `liveUrl` can be a
+function of the `hubPort` the state reports, so the port need not be in the page's address:
+
+```ts
+mountStudio(element, {
+  api: httpStudioApi(),
+  project: panel.projectKey,
+  lockProject: true,
+  liveUrl: (hubPort) => (hubPort ? `ws://127.0.0.1:${hubPort}/${panel.token}/live` : undefined),
+})
+```
+
 The connection is then bound to those keys:
 
 - A `hello` or `documents` message must name one of them as its `project`, and every document

@@ -11,6 +11,7 @@
   --you: #3b82f6;
   --agent: #c6f135;
   --agent-ink: #1a2200;
+  --ok: #22c55e;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -291,6 +292,49 @@ pre {
 .copy:hover {
   color: var(--fg);
   border-color: var(--line-strong);
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Copied: the whole block confirms in green. */
+[data-code] {
+  transition:
+    border-color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+
+[data-code][data-copy-state="copied"] {
+  border-color: var(--ok);
+  background-color: color-mix(in srgb, var(--ok) 7%, var(--surface));
+}
+
+[data-code][data-copy-state="copied"] figcaption {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+}
+
+[data-code][data-copy-state="copied"] .copy {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+[data-code][data-copy-state="failed"] {
+  border-color: var(--fg-subtle);
+}
+
+[data-code][data-copy-state="failed"] .copy {
+  color: var(--fg);
+  border-color: var(--fg-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-code],
+  .copy {
+    transition: none;
+  }
 }
 
 /* Hero */
@@ -2113,6 +2157,63 @@ pre code {
 .note.soon {
   margin-top: 8px;
   color: var(--fg-subtle);
+}
+
+.mode-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--night);
+}
+
+.mode-switch[hidden] {
+  display: none;
+}
+
+.mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 500 13px / 1 var(--sans);
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+
+.mode-switch button:hover {
+  color: var(--fg);
+}
+
+.mode-switch button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+.mode-switch button:focus-visible,
+.client-tabs button:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+.mode-switch button[aria-pressed="false"] .sq {
+  opacity: 0.5;
+}
+
+.code-prompt pre {
+  max-height: 360px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .client-tabs {

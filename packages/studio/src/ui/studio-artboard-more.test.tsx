@@ -151,7 +151,7 @@ describe('the artboard header’s "⋯" menu', () => {
     await act(async () => item('Export…')?.click())
     expect(menu()?.textContent).toContain('This artboard (About)')
     expect(items()).toEqual(
-      ['Export', 'PNG 2x', 'PNG 1x', 'SVG', 'PDF', 'HTML'].map((text) =>
+      ['Export', 'PNG 2x', 'PNG 1x', 'SVG', 'PDF', 'HTML', 'Component code'].map((text) =>
         expect.stringContaining(text),
       ),
     )

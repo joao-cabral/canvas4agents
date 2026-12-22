@@ -4,6 +4,8 @@
 // (the selection) and the comments they leave become the model's context
 // (`ui/update-model-context`): the agent knows what "this" is in their next message. Each is used
 // only when the host offers it; never by the host's name.
+
+import { EXPORT_MIME } from 'canvas4agents/export'
 import type {
   StudioDownloadResult,
   StudioHostAdapter,
@@ -87,13 +89,7 @@ const CHOICES = 3
 export const CONTEXT_ONLY =
   "Context only, not a request: do not act on it or mention it unless the person's own message refers to it."
 
-const MIME: Record<string, string> = {
-  png: 'image/png',
-  svg: 'image/svg+xml',
-  pdf: 'application/pdf',
-  html: 'text/html',
-  zip: 'application/zip',
-}
+const MIME: Record<string, string> = EXPORT_MIME
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 

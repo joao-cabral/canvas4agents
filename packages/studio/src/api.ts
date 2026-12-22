@@ -431,6 +431,8 @@ export type StudioCaptureRequest = {
   rect?: { x: number; y: number; width: number; height: number }
   /** Width of the image. Default 1024. */
   width?: number
+  /** Animation times in ms: one frame each, side by side in one image. */
+  times?: number[]
 }
 
 /** A capture's image, in base64. */
@@ -442,4 +444,6 @@ export type StudioCapture = {
   /** The page's height when the image shows only its top `shownHeight` px (too tall). */
   pageHeight?: number
   shownHeight?: number
+  /** A capture with `times`: the frames in the image, and the animations the page has. */
+  motion?: { times: number[]; count: number; duration: number; infinite: boolean }
 }

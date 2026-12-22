@@ -1244,13 +1244,233 @@ export const BRIDGE_SOURCE = String.raw`(function () {
    */
   var SNAPSHOT_MAX = CONFIG.maxHtmlBytes;
 
+  /*
+   * ## Animations
+   *
+   * CSS animations and the Web Animations API can be read and moved in time; what a script draws
+   * by itself (requestAnimationFrame, a canvas) cannot. A copy of the page (thumbnail, snapshot,
+   * export) has no clock, so the animated values are written into it as plain CSS: the page at a
+   * given time, or settled (finite animations over, endless ones at their start). Without this, an
+   * element that fades in from its own 'opacity: 0' would be missing from every image.
+   */
+  var MOTION = P + '-motion';
+  var MOTION_LIMIT = 1000;
+  /** Finished animations leave getAnimations(): kept here so they can be played again. */
+  var motionSeen = [];
+
+  function isTransition(animation) {
+    return typeof CSSTransition === 'function' && animation instanceof CSSTransition;
+  }
+
+  /** The page's animations on the document's clock (not scroll-driven ones), finished included. */
+  function motionList(withTransitions) {
+    if (typeof document.getAnimations !== 'function') return [];
+    var now = document.getAnimations().filter((animation) => {
+      var target = animation.effect && animation.effect.target;
+      return target && target.getRootNode() === document && animation.timeline === document.timeline;
+    });
+    now.forEach((animation) => {
+      if (!isTransition(animation) && motionSeen.indexOf(animation) < 0) motionSeen.push(animation);
+    });
+    motionSeen = motionSeen.filter((animation) =>
+      animation.playState !== 'idle' && animation.effect && animation.effect.target &&
+      animation.effect.target.isConnected).slice(-MOTION_LIMIT);
+    return withTransitions ? motionSeen.concat(now.filter(isTransition)) : motionSeen.slice();
+  }
+
+  function motionEnd(animation) {
+    return Number(animation.effect.getComputedTiming().endTime);
+  }
+
+  /** A keyframe's property as CSS writes it. */
+  function cssName(key) {
+    if (key === 'cssFloat') return 'float';
+    if (key === 'cssOffset') return 'offset';
+    return key.indexOf('--') === 0 ? key : key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+  }
+
+  /** A CSS rule with the element's computed values of 'names'; marks the element it applies to. */
+  function computedRule(element, pseudo, names, marked) {
+    var style = window.getComputedStyle(element, pseudo || null);
+    var text = '';
+    names.forEach((name) => {
+      var value = style.getPropertyValue(name);
+      if (value) text += name + ':' + value.replace(/</g, '\\3c ') + '!important;';
+    });
+    if (!text) return '';
+    var index = marked.indexOf(element);
+    if (index < 0) index = marked.push(element) - 1;
+    element.setAttribute(MOTION, String(index));
+    return '[' + MOTION + '="' + index + '"]' + pseudo + '{' + text + '}\n';
+  }
+
+  /**
+   * The browser cannot write back a shorthand with a var() once a longhand of it is set too:
+   * 'border: 2px solid var(--a); border-top-color: var(--b)' reads 'border-top-style: ;' in the
+   * rule's text, and the copy would lose the border. Those properties go in as computed values.
+   */
+  function lostShorthandCss(marked) {
+    var css = '';
+    eachSheetRule((rule) => {
+      var lost = rule.cssText.match(/[\w-]+(?=: ;)/g);
+      if (!lost || !rule.selectorText) return;
+      rule.selectorText.split(/,(?![^(\[]*[)\]])/).forEach((selector) => {
+        var pseudo = (/::?(before|after)\s*$/.exec(selector) || [''])[0].trim();
+        var elements = [];
+        try {
+          elements = document.querySelectorAll(pseudo ? selector.trim().slice(0, -pseudo.length) || '*' : selector);
+        } catch (error) { return; }
+        for (var i = 0; i < elements.length && marked.length < MOTION_LIMIT; i++) {
+          css += computedRule(elements[i], pseudo, lost, marked);
+        }
+      });
+    });
+    return css;
+  }
+
+  /** CSS rules with the animated values as they are now. */
+  function motionCss(list, marked) {
+    var css = '';
+    list.forEach((animation) => {
+      var element = animation.effect.target;
+      var pseudo = animation.effect.pseudoElement || '';
+      var names = {};
+      animation.effect.getKeyframes().forEach((frame) => {
+        Object.keys(frame).forEach((key) => {
+          if (key === 'offset' || key === 'computedOffset' || key === 'easing' || key === 'composite') return;
+          names[cssName(key)] = true;
+        });
+      });
+      css += computedRule(element, pseudo, Object.keys(names), marked);
+    });
+    return css;
+  }
+
+  /**
+   * The animations started with element.animate() as CSS ones, for a copy that keeps moving. An
+   * element that also has CSS animations keeps only those: 'animation' holds them all.
+   */
+  function scriptedCss(list, marked) {
+    var css = '';
+    var isCss = (animation) => typeof CSSAnimation === 'function' && animation instanceof CSSAnimation;
+    list.forEach((animation, index) => {
+      if (isCss(animation) || isTransition(animation)) return;
+      var effect = animation.effect;
+      var element = effect.target;
+      if (list.some((other) => isCss(other) && other.effect.target === element)) return;
+      var pseudo = effect.pseudoElement || '';
+      var timing = effect.getTiming();
+      var frames = effect.getKeyframes();
+      var name = P.replace('data-', '') + '-motion-' + index;
+      css += '@keyframes ' + name + '{' + frames.map((frame) => {
+        var text = '';
+        Object.keys(frame).forEach((key) => {
+          if (key === 'offset' || key === 'computedOffset' || key === 'easing' || key === 'composite') return;
+          text += cssName(key) + ':' + String(frame[key]).replace(/[<>{};]/g, '') + ';';
+        });
+        /* The easing of the whole animation: exact with two frames, the usual case. */
+        var easing = frame.easing === 'linear' && frames.length === 2 ? timing.easing : frame.easing;
+        return Math.round(frame.computedOffset * 1e4) / 100 + '%{' + text +
+          'animation-timing-function:' + easing + '}';
+      }).join('') + '}\n';
+      var slot = marked.indexOf(element);
+      if (slot < 0) slot = marked.push(element) - 1;
+      element.setAttribute(MOTION, String(slot));
+      css += '[' + MOTION + '="' + slot + '"]' + pseudo + '{animation:' + name + ' ' +
+        (Number(timing.duration) || 0) + 'ms linear ' + (Number(timing.delay) || 0) + 'ms ' +
+        (isFinite(timing.iterations) ? timing.iterations : 'infinite') + ' ' + timing.direction + ' ' +
+        (timing.fill === 'auto' ? 'none' : timing.fill) + '!important}\n';
+    });
+    return css;
+  }
+
+  /**
+   * Runs 'copy(css)' with the page at 'time' ms (null = settled) and puts every animation back.
+   * All of it is synchronous, so nothing of it is painted.
+   */
+  function withMotion(time, copy, animated) {
+    var list = motionList(true);
+    var moved = [];
+    var marked = [];
+    try {
+      list.forEach((animation) => {
+        if (time === null && animation.playState === 'finished') return;
+        var end = motionEnd(animation);
+        var to = time === null
+          ? (isFinite(end) ? end : Math.max(0, Number(animation.effect.getComputedTiming().delay) || 0))
+          : Math.min(time, end);
+        moved.push({ animation: animation, from: animation.currentTime });
+        animation.currentTime = to;
+      });
+      return copy(lostShorthandCss(marked) + (animated ? scriptedCss(list, marked) : motionCss(list, marked)));
+    } finally {
+      marked.forEach((element) => element.removeAttribute(MOTION));
+      moved.forEach((entry) => { entry.animation.currentTime = entry.from === null ? 0 : entry.from; });
+    }
+  }
+
+  function motionTime(command) {
+    return typeof command.time === 'number' && command.time >= 0 && command.time <= 600000 ? command.time : null;
+  }
+
+  /** 'motion' command: plays, pauses, restarts or moves the animations, and says where they are. */
+  function motionOf(command) {
+    var list = motionList(false);
+    var over = (animation) => Number(animation.currentTime) >= motionEnd(animation);
+    var restart = command.action === 'restart' || (command.action === 'play' && list.every(over));
+    list.forEach((animation) => {
+      if (restart) {
+        animation.currentTime = 0;
+        animation.play();
+      } else if (command.action === 'play') {
+        // play() rewinds an animation that is over: a finished step of a sequence stays finished.
+        if (over(animation)) animation.finish(); else animation.play();
+      } else if (command.action === 'pause') {
+        if (animation.playState === 'running') animation.pause();
+      } else if (command.action === 'seek' && motionTime(command) !== null) {
+        animation.pause();
+        animation.currentTime = command.time;
+      }
+    });
+    var state = { count: list.length, duration: 0, infinite: false, time: 0, playing: false,
+      end: 0, loop: 0, loopStart: 0 };
+    var loops = [];
+    list.forEach((animation) => {
+      var timing = animation.effect.getComputedTiming();
+      var end = Number(timing.endTime);
+      if (!isFinite(end)) {
+        state.infinite = true;
+        var delay = Math.max(0, Number(timing.delay) || 0);
+        var turn = Number(timing.duration) || 0;
+        end = delay + turn;
+        if (turn) {
+          loops.push(Math.round(turn * (/^alternate/.test(timing.direction) ? 2 : 1)));
+          state.loopStart = Math.max(state.loopStart, delay);
+        }
+      } else {
+        state.end = Math.max(state.end, end);
+      }
+      state.duration = Math.max(state.duration, end);
+      state.time = Math.max(state.time, Number(animation.currentTime) || 0);
+      if (animation.playState === 'running') state.playing = true;
+    });
+    /* Where every endless animation is back at its start, when that comes soon; else the longest. */
+    var gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    var common = loops.reduce((a, b) => (a && b ? (a / gcd(a, b)) * b : a || b), 0);
+    state.loop = common <= 6000 ? common : Math.max.apply(null, loops);
+    return state;
+  }
+
+  // One that starts later (a hover, a class a script adds) may be over before anyone asks.
+  document.addEventListener('animationstart', () => { motionList(false); }, true);
+
   /**
    * Standalone document of one element (for a selection chip): just the element, inside its
    * ancestors' shells, with the page CSS (the author's '<style>'/'<link>' and the base; the drawn
    * previews' style goes in too, so widgets show as on the canvas). A preview in a shadow root
    * becomes a declarative shadow root. No script: the host shows it in an empty sandboxed iframe.
    */
-  function snapshotOf(element) {
+  function snapshotOf(element, motion) {
     var rect = element.getBoundingClientRect();
     var width = Math.max(1, Math.round(rect.width));
     var height = Math.max(1, Math.round(Math.min(rect.height, 4000)));
@@ -1306,7 +1526,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + escapeHtml(CONFIG.csp) + '">' +
       '<base href="' + escapeHtml(document.baseURI) + '">' + head +
       '<style>html,body{margin:0!important;padding:0!important;min-height:0!important;height:auto!important;' +
-      'overflow:hidden!important}*{animation:none!important;transition:none!important}</style></head><body' +
+      'overflow:hidden!important}*{animation:none!important;transition:none!important}' + motion + '</style></head><body' +
       attributesText(document.body) + '>' + open + body + close + '</body></html>';
     if (html.length > SNAPSHOT_MAX) return null;
     /* The canvas viewport: the author's "vw" and "vh" (fluid type, full-screen sections) measure as here. */
@@ -1453,7 +1673,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
    * shrinks the scale down to half the target width before cropping: its top always shows, and
    * what passes the ceiling is left out ('pageHeight' says how much of the page the image covers).
    */
-  function thumbnailOf(command) {
+  function thumbnailOf(command, motion) {
     var target = typeof command.width === 'number' && command.width >= 16 && command.width <= 1024 ? command.width : 400;
     var maxHeight = typeof command.maxHeight === 'number' && command.maxHeight >= 16 && command.maxHeight <= 4096
       ? command.maxHeight : 3000;
@@ -1474,7 +1694,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       rootAttrs += ' ' + rootName + '="' + escapeHtml(root.getAttribute(rootName) || '') + '"';
     }
     var rootClass = ((root.getAttribute('class') || '') + ' ' + THUMB_ROOT).trim();
-    var css = (thumbnailCss() + '*{animation:none!important;transition:none!important}')
+    var css = (thumbnailCss() + '*{animation:none!important;transition:none!important}' + motion)
       .split(']]>').join(']]]]><![CDATA[>');
     var body = new XMLSerializer().serializeToString(thumbnailBody());
     /*
@@ -1696,7 +1916,8 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       target = byPath(command.path);
       if (!target || !isPageElement(target)) return Promise.reject(new Error('not_found'));
     }
-    return exportReady().then(() => {
+    var animated = command.animated === true;
+    return exportReady().then(() => withMotion(animated ? null : motionTime(command), (motion) => {
       var width = Math.max(1, Math.round(document.documentElement.clientWidth || window.innerWidth));
       var height = Math.max(1, Math.min(contentHeight(), EXPORT_MAX_HEIGHT));
       var rect = null;
@@ -1718,6 +1939,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         rootAttributes += ' ' + rootName + '="' + escapeHtml(root.getAttribute(rootName) || '') + '"';
       }
       var css = exportCss();
+      if (motion) css.push({ text: motion });
       var transparent = command.transparent === true;
       if (transparent) {
         // From <body> down only: in the export SVG these rules reach the <svg> and its
@@ -1748,7 +1970,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         text: text,
         rect: rect,
       };
-    });
+    }, animated));
   }
 
   /** Removes outline marks from a copy (the root and its descendants). */
@@ -2497,11 +2719,13 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         while (focus.children.length === 1 && !SKIP_TAGS[focus.children[0].tagName]) focus = focus.children[0];
         return reply(id, { ok: true, selection: selectElement(focus) });
       }
+      case 'motion':
+        return reply(id, { ok: true, motion: motionOf(command) });
       case 'getRootVariables':
         return reply(id, { ok: true, variables: rootVariables() });
       case 'snapshot': {
         if (!element) return reply(id, { ok: false, error: 'not_found' });
-        var snapshot = snapshotOf(element);
+        var snapshot = withMotion(null, (motion) => snapshotOf(element, motion));
         return snapshot ? reply(id, { ok: true, snapshot: snapshot }) : reply(id, { ok: false, error: 'too_large' });
       }
       case 'thumbnail': {
@@ -2510,9 +2734,8 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         var pending;
         /* settle: the page's images and fonts first (a capture), so its height is the final one. */
         try {
-          pending = command.settle
-            ? exportReady().then(() => thumbnailOf(command))
-            : thumbnailOf(command);
+          var draw = () => withMotion(motionTime(command), (motion) => thumbnailOf(command, motion));
+          pending = command.settle ? exportReady().then(draw) : draw();
         } catch (error) { pending = Promise.reject(error); }
         thumbnailBusy = true;
         pending.then((thumbnail) => {
@@ -3278,6 +3501,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     if (imageWatch) { imageWatch.disconnect(); imageWatch = null; }
     lightenImages(document.body);
     ensureIconSheet();
+    motionList(false);
     if (canvasMode) {
       pinViewportUnits();
       assignIds(document.body);

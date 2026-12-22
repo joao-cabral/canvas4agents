@@ -56,6 +56,8 @@ export type InlineOptions = {
   fetch?: ExportFetch
   /** Most bytes inlined in all; past it, resources stay as links. Default 40 MB. */
   maxBytes?: number
+  /** Keep the CSS animations running. Default: stopped. */
+  animated?: boolean
 }
 
 /** Most bytes one resource may have. */
@@ -216,7 +218,7 @@ export async function inlineSnapshot(
     },
   )
 
-  const css = `${sheets.join('\n')}\n*{animation:none!important;transition:none!important;caret-color:transparent!important}`
+  const css = `${sheets.join('\n')}\n*{${options.animated ? '' : 'animation:none!important;'}transition:none!important;caret-color:transparent!important}`
   const box = snapshot.rect ?? { x: 0, y: 0, width: snapshot.width, height: snapshot.height }
   const width = Math.max(1, Math.round(box.width))
   const height = Math.max(1, Math.round(box.height))

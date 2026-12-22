@@ -139,6 +139,15 @@ export const canvasPt: CanvasDictionary = {
   collapse: 'Recolher',
   prototypeClose: 'Voltar ao canvas',
   prototypeHint: 'Os links para seções funcionam. Esc volta ao canvas.',
+  motion: {
+    label: 'Animações',
+    action: 'Animação',
+    playHere: 'Tocar a animação aqui',
+    play: 'Tocar',
+    pause: 'Pausar',
+    restart: 'Reiniciar',
+    time: 'Tempo da animação',
+  },
   tooLarge:
     'A prancheta passou do limite de tamanho. Desfaça a última mudança ou remova uma seção.',
   layer: {

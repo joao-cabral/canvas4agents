@@ -1,10 +1,11 @@
-// The Export menu: a format (PNG 1x or 2x, SVG, PDF, HTML) and what to export (this artboard, the
+// The Export menu: a format (PNG 1x or 2x, SVG, PDF, HTML, code, and GIF, WebP, MP4 or animated
+// SVG for a page with animations) and what to export (this artboard, the
 // selected element, every artboard of the file). The format picked last is remembered. In an
 // artboard's "⋯" menu and the selection bubble the place is fixed, so the menu lists the formats.
 // The top right menu also lists the project's recent exports, with Open and Reveal when the host
 // or the server can. Where the file goes: "Save as…" by default (the person picks the folder and
 // the name in a save dialog), or the project's export folder.
-import type { ExportFormat } from 'canvas4agents/export'
+import { EXPORT_MIME, type ExportFormat, isAnimatedFormat } from 'canvas4agents/export'
 import {
   MenuItem,
   MenuLabel,
@@ -16,14 +17,14 @@ import {
 import { type ReactNode, useState } from 'react'
 import type { StudioExport, StudioExportItem, StudioSaveAsResult } from '../api.js'
 
-export type ExportChoice = 'png@1' | 'png@2' | 'svg' | 'pdf' | 'html'
+export type ExportChoice = 'png@1' | 'png@2' | Exclude<ExportFormat, 'png'>
 export type ExportScope = 'artboard' | 'element' | 'all'
 
 export type ExportRequest = {
   scope: ExportScope
   format: ExportFormat
   scale: 1 | 2
-  /** PNG of an element: no page background, the element alone. */
+  /** PNG or WebP of an element: no page background, the element alone. */
   transparent: boolean
 }
 
@@ -33,6 +34,15 @@ export const EXPORT_CHOICES: readonly { choice: ExportChoice; label: string; hin
   { choice: 'svg', label: 'SVG', hint: 'The page inside an SVG, for browsers' },
   { choice: 'pdf', label: 'PDF', hint: 'A page per artboard, as images' },
   { choice: 'html', label: 'HTML', hint: 'The page’s code' },
+  { choice: 'component', label: 'Component code', hint: 'Its HTML and only the CSS it uses' },
+]
+
+/** Offered for an artboard with animations. */
+export const ANIMATION_CHOICES: typeof EXPORT_CHOICES = [
+  { choice: 'gif', label: 'GIF', hint: 'Opens anywhere: chats, docs, READMEs' },
+  { choice: 'webp', label: 'Animated WebP', hint: 'Lighter and sharper, for the web' },
+  { choice: 'mp4', label: 'MP4', hint: 'A video, for social media and slides' },
+  { choice: 'animated-svg', label: 'Animated SVG', hint: 'Light, sharp at any size, for browsers' },
 ]
 
 const STORAGE_KEY = 'c4a-studio-export-format'
@@ -73,7 +83,8 @@ function savedChoice(): ExportChoice {
   if (remembered) return remembered
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (EXPORT_CHOICES.some((item) => item.choice === saved)) return saved as ExportChoice
+    const known = [...EXPORT_CHOICES, ...ANIMATION_CHOICES]
+    if (known.some((item) => item.choice === saved)) return saved as ExportChoice
   } catch {}
   return 'png@2'
 }
@@ -89,7 +100,7 @@ export function exportRequest(
     scope,
     format: png ? 'png' : (choice as ExportFormat),
     scale: choice === 'png@1' ? 1 : 2,
-    transparent: png && scope === 'element' && transparent,
+    transparent: (png || choice === 'webp') && scope === 'element' && transparent,
   }
 }
 
@@ -100,6 +111,8 @@ export type ExportScopes = {
   element?: string
   /** How many artboards the file has. */
   all?: number
+  /** The artboard has animations: the formats that keep them are offered. */
+  motion?: boolean
 }
 
 const SCOPE_LABELS: Record<ExportScope, (scopes: ExportScopes) => string> = {
@@ -133,7 +146,8 @@ export function ExportMenuItems({
       {recent ? <RecentExports actions={recent.actions} items={recent.items} /> : null}
     </>
   )
-  const [choice, setChoice] = useState(savedChoice)
+  const [picked, setChoice] = useState(savedChoice)
+  const choice = !scopes.motion && isAnimatedFormat(picked) ? 'png@2' : picked
   const [transparent, setTransparent] = useState(false)
   const pick = (next: ExportChoice) => {
     setChoice(next)
@@ -150,18 +164,35 @@ export function ExportMenuItems({
     return (
       <>
         <MenuLabel>{SCOPE_LABELS[scope](scopes)}</MenuLabel>
-        {EXPORT_CHOICES.map((item) => (
+        <ChoiceItems
+          motion={scopes.motion}
+          render={(item) => (
+            <MenuItem
+              disabled={busy}
+              key={item.choice}
+              onSelect={() => {
+                pick(item.choice)
+                onExport(exportRequest(item.choice, scope))
+              }}
+            >
+              <ExportItemText hint={item.hint} label={item.label} />
+            </MenuItem>
+          )}
+        />
+        {scope === 'element' && scopes.motion ? (
           <MenuItem
             disabled={busy}
-            key={item.choice}
             onSelect={() => {
-              pick(item.choice)
-              onExport(exportRequest(item.choice, scope))
+              pick('webp')
+              onExport(exportRequest('webp', scope, true))
             }}
           >
-            <ExportItemText hint={item.hint} label={item.label} />
+            <ExportItemText
+              hint="The element alone, no page behind it"
+              label="Animated WebP, transparent"
+            />
           </MenuItem>
-        ))}
+        ) : null}
         {scope === 'element' ? (
           <MenuItem
             disabled={busy}
@@ -184,16 +215,19 @@ export function ExportMenuItems({
   return (
     <>
       <MenuLabel>Format</MenuLabel>
-      {EXPORT_CHOICES.map((item) => (
-        <MenuItem
-          checked={choice === item.choice}
-          key={item.choice}
-          onSelect={() => pick(item.choice)}
-        >
-          <ExportItemText hint={item.hint} label={item.label} />
-        </MenuItem>
-      ))}
-      {png && places.includes('element') ? (
+      <ChoiceItems
+        motion={scopes.motion}
+        render={(item) => (
+          <MenuItem
+            checked={choice === item.choice}
+            key={item.choice}
+            onSelect={() => pick(item.choice)}
+          >
+            <ExportItemText hint={item.hint} label={item.label} />
+          </MenuItem>
+        )}
+      />
+      {(png || choice === 'webp') && places.includes('element') ? (
         <MenuItem checked={transparent} onSelect={() => setTransparent(!transparent)}>
           <ExportItemText hint="For the selected element" label="Transparent background" />
         </MenuItem>
@@ -210,6 +244,27 @@ export function ExportMenuItems({
         </MenuItem>
       ))}
       {list}
+    </>
+  )
+}
+
+/** The formats, those that keep the movement under their own label. */
+function ChoiceItems({
+  motion,
+  render,
+}: {
+  motion: boolean | undefined
+  render: (item: (typeof EXPORT_CHOICES)[number]) => ReactNode
+}) {
+  return (
+    <>
+      {EXPORT_CHOICES.map(render)}
+      {motion ? (
+        <>
+          <MenuLabel>Animation</MenuLabel>
+          {ANIMATION_CHOICES.map(render)}
+        </>
+      ) : null}
     </>
   )
 }
@@ -612,13 +667,7 @@ async function pickFile(picker: SaveFilePicker, name: string) {
   }
 }
 
-const EXPORT_TYPES: Record<string, string> = {
-  png: 'image/png',
-  svg: 'image/svg+xml',
-  pdf: 'application/pdf',
-  html: 'text/html',
-  zip: 'application/zip',
-}
+const EXPORT_TYPES: Record<string, string> = EXPORT_MIME
 
 /**
  * The status line after an export: the host's label, else where it went ("Saved home.png in

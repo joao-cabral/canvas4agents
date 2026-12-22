@@ -7,7 +7,7 @@
 export type ExportViewport = { width: number; height: number }
 
 /** Index just past the comment or string starting at `at`, or `at` when there is none. */
-function skipToken(css: string, at: number): number {
+export function skipToken(css: string, at: number): number {
   const char = css[at]
   if (char === '/' && css[at + 1] === '*') {
     const end = css.indexOf('*/', at + 2)
@@ -26,7 +26,7 @@ function skipToken(css: string, at: number): number {
 }
 
 /** Index of the `}` closing the block whose `{` is at `open` (or the end of the text). */
-function blockEnd(css: string, open: number): number {
+export function blockEnd(css: string, open: number): number {
   let depth = 0
   for (let index = open; index < css.length; ) {
     const skipped = skipToken(css, index)
@@ -43,7 +43,7 @@ function blockEnd(css: string, open: number): number {
 }
 
 /** Index of the next `char` outside strings and comments, or -1. */
-function indexOutside(css: string, char: string, from: number): number {
+export function indexOutside(css: string, char: string, from: number): number {
   for (let index = from; index < css.length; ) {
     const skipped = skipToken(css, index)
     if (skipped !== index) {
@@ -57,7 +57,7 @@ function indexOutside(css: string, char: string, from: number): number {
 }
 
 /** Splits at top-level commas (not inside parentheses). */
-function splitList(text: string): string[] {
+export function splitList(text: string): string[] {
   const parts: string[] = []
   let depth = 0
   let start = 0

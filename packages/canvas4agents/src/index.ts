@@ -23,6 +23,7 @@ export {
   type ArtboardLocated,
   type ArtboardMarker,
   type ArtboardMeasure,
+  type ArtboardMotion,
   type ArtboardNode,
   type ArtboardPreviewSpec,
   type ArtboardRect,

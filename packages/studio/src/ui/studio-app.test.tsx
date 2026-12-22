@@ -221,7 +221,9 @@ describe('StudioApp', () => {
 
     await act(async () => trigger()?.click())
     // A format to pick, then the place: this artboard or the whole file (no selection yet).
-    expect(menu()?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(5)
+    expect(menu()?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(6)
+    // No animation on this artboard: the formats that keep one are not offered.
+    expect(item('GIF')).toBeUndefined()
     expect(item('PNG 2x')?.getAttribute('aria-checked')).toBe('true')
     expect(item('Selected element')).toBeUndefined()
     await act(async () => item('HTML')?.click())
@@ -256,6 +258,37 @@ describe('StudioApp', () => {
     expect(listed).toContain('home.html')
     expect(listed).toContain('about.html')
     await until(() => status().includes('Exported main-html.zip'))
+  })
+
+  test('another export can be asked for while the first is still being saved', async () => {
+    const saved: string[] = []
+    let release = () => {}
+    const host: StudioHostAdapter = {
+      post: () => true,
+      download: (name) => {
+        saved.push(name)
+        // The first one's save dialog stays open.
+        if (saved.length === 1) return new Promise<void>((resolve) => (release = resolve))
+      },
+    }
+    await act(async () => root.render(<StudioApp api={seed()} host={host} pollInterval={20} />))
+    await until(() => shown().length === 2)
+    const { open, item } = exportMenuOf()
+    const status = () => document.querySelector('.c4a-studio-status')?.textContent ?? ''
+    await open()
+    await act(async () => item('HTML')?.click())
+    await act(async () => item('This artboard (Home)')?.click())
+    await until(() => saved.length === 1)
+
+    await open()
+    expect(item('This artboard (Home)')?.disabled).toBe(false)
+    await act(async () => item('Component code')?.click())
+    await act(async () => item('This artboard (Home)')?.click())
+    await until(() => saved.length === 2)
+    expect(saved).toEqual(['home.html', 'home-component.html'])
+    await until(() => status().includes('home-component.html'))
+    await act(async () => release())
+    await until(() => status().includes('Exported home.html'))
   })
 
   const exportMenuOf = () => {

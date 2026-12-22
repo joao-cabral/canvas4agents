@@ -8,7 +8,7 @@ import {
   restoreMoves,
 } from 'canvas4agents/agent'
 import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
-import { exportedFileName } from 'canvas4agents/export'
+import { exportArtboards, exportedFileName } from 'canvas4agents/export'
 import {
   AgentPresenceLayer,
   type AgentSession,
@@ -25,8 +25,9 @@ import {
   CommentsPanel,
   captureArtboardPage,
   createCanvasCopy,
-  exportEditorArtboards,
+  editorExportTarget,
   FitIcon,
+  hasMotion,
   Inspector,
   KeepProposalButton,
   LayersPanel,
@@ -34,6 +35,7 @@ import {
   MenuSeparator,
   MinusIcon,
   PlayIcon,
+  PlayMotionButton,
   PlusIcon,
   PrototypeView,
   RedoIcon,
@@ -513,7 +515,12 @@ function StudioCanvas({
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
-  const [exporting, setExporting] = useState(false)
+  // Exports are drawn one at a time; the menus stay open to the next ones meanwhile.
+  const exportQueue = useRef<{ last: Promise<unknown>; count: number; note: string }>({
+    last: Promise.resolve(),
+    count: 0,
+    note: '',
+  })
   const [components, setComponents] = useState<ProjectComponents>({
     loaded: false,
     file: null,
@@ -801,6 +808,7 @@ function StudioCanvas({
           {
             ...(request.rect ? { rect: request.rect } : {}),
             ...(request.width ? { width: request.width } : {}),
+            ...(request.times?.length ? { times: request.times } : {}),
           },
         )
       }),
@@ -1200,7 +1208,6 @@ function StudioCanvas({
    * shown); an element export takes the selection.
    */
   const runExport = (request: ExportRequest, artboardId = shownArtboard()) => {
-    if (exporting) return
     const selection = editor.selection
     const items =
       request.scope === 'all'
@@ -1217,8 +1224,29 @@ function StudioCanvas({
       items.length > 1
         ? `${items.length} artboards`
         : nameOf((items[0] as { artboardId: string }).artboardId)
-    setExporting(true)
-    setStatus(`Exporting ${what}…`)
+    const queue = exportQueue.current
+    queue.count++
+    // What it shows now, whatever is edited or opened while it waits its turn.
+    const screen = { viewportHeight: viewHeight(editor.viewport), bridge: editor.bridge }
+    const targets = Promise.all(
+      items.map((item) =>
+        editorExportTarget(editor, item.artboardId, 'path' in item ? item.path : undefined),
+      ),
+    )
+    targets.catch(() => undefined)
+    const progress = (label: string, at = '') => {
+      const waiting = queue.count - 1
+      setStatus(
+        `${queue.note}Exporting ${label}…${at}${waiting > 0 ? ` (${waiting} more waiting)` : ''}`,
+      )
+    }
+    if (queue.count === 1) progress(what)
+    // With more to draw, how this one ended goes before the progress of the next.
+    const finish = (text: string, status: Status = text) => {
+      queue.count--
+      queue.note = queue.count ? `${text} · ` : ''
+      setStatus(status)
+    }
     void (async () => {
       try {
         const key = project.key
@@ -1233,18 +1261,32 @@ function StudioCanvas({
           { format: request.format, scale: request.scale, name: file.name },
         )
         let missing = 0
-        const render = async () => {
-          const exported = await exportEditorArtboards(editor, items, {
+        let shown = -1
+        const draw = async () => {
+          progress(name)
+          const exported = await exportArtboards(await targets, {
             format: request.format,
             scale: request.scale,
             transparent: request.transparent,
             name: file.name,
             onProgress: (done, total) => {
-              if (total > 1) setStatus(`Exporting ${what}… ${done} of ${total}`)
+              if (total > 1) progress(name, ` ${done} of ${total}`)
             },
+            onFrame: (done, total) => {
+              const percent = Math.floor((done / total) * 100)
+              if (percent !== shown) progress(name, ` ${percent}%`)
+              shown = percent
+            },
+            viewportHeight: screen.viewportHeight,
+            ...(screen.bridge ? { bridge: screen.bridge } : {}),
           })
           missing = exported.missing?.length ?? 0
           return new Blob([exported.data as Uint8Array<ArrayBuffer>], { type: exported.mimeType })
+        }
+        const render = () => {
+          const drawn = queue.last.then(draw)
+          queue.last = drawn.catch(() => undefined)
+          return drawn
         }
         const keep = api.saveExport?.bind(api)
         const keepAs = api.saveExportAs?.bind(api)
@@ -1266,11 +1308,9 @@ function StudioCanvas({
           ? `${done}; ${missing} image${missing === 1 ? '' : 's'} or font${missing === 1 ? '' : 's'} could not be embedded`
           : done
         const actions = savedActions(outcome, key)
-        setStatus(actions.length ? { text, actions } : text)
+        finish(text, actions.length ? { text, actions } : text)
       } catch (cause) {
-        setStatus(`Could not export ${what}: ${message(cause)}`)
-      } finally {
-        setExporting(false)
+        finish(`Could not export ${what}: ${message(cause)}`)
       }
     })()
   }
@@ -1366,13 +1406,14 @@ function StudioCanvas({
       ...(id ? { artboard: nameOf(id) } : {}),
       ...(selection ? { element: `<${selection.node.tag}>` } : {}),
       all: files.artboards.length,
+      motion: Boolean(id && hasMotion(editor.htmlOf(id))),
     }
   }
 
   /**
-   * An artboard's header actions (on the canvas and in page mode): the findings, Design, Keep
-   * this and Chat, then "⋯" with Export and Delete. A narrow header folds the first four into
-   * "⋯" too (`Fold`), where an item of the same name does the same.
+   * An artboard's header actions (on the canvas and in page mode): Animation (plays it in place),
+   * the findings, Design, Keep this and Chat, then "⋯" with Export and Delete. A narrow header
+   * folds those between into "⋯" too (`Fold`), where an item of the same name does the same.
    */
   const artboardActions = (id: string) => {
     const findings = project.findings?.[id]
@@ -1431,6 +1472,7 @@ function StudioCanvas({
     return (
       <>
         {renderArtboardActions?.(file, id)}
+        <PlayMotionButton artboardId={id} editor={editor} />
         {findings?.length ? (
           <Fold name="findings" step="first">
             <DesignFindingsButton
@@ -1467,9 +1509,9 @@ function StudioCanvas({
           </Fold>
         ) : null}
         <ArtboardMoreMenu
-          busy={exporting}
           items={folds}
           name={nameOf(id)}
+          motion={hasMotion(editor.htmlOf(id))}
           destinations={destinations}
           onDelete={() => remove(id)}
           onExport={(request) => runExport(request, id)}
@@ -1506,13 +1548,17 @@ function StudioCanvas({
       icon: <UploadIcon size={14} />,
       submenu: (close) => (
         <ExportMenuItems
-          busy={exporting}
           destinations={destinations}
           onExport={(request) => {
             close()
             runExport(request)
           }}
-          scopes={{ element: editor.selection ? `<${editor.selection.node.tag}>` : '' }}
+          scopes={{
+            element: editor.selection ? `<${editor.selection.node.tag}>` : '',
+            motion: Boolean(
+              editor.selection && hasMotion(editor.htmlOf(editor.selection.artboardId)),
+            ),
+          }}
         />
       ),
     },
@@ -1727,7 +1773,6 @@ function StudioCanvas({
   )
   const moreExport = (
     <ExportMenuItems
-      busy={exporting}
       destinations={destinations}
       onExport={(request) => {
         exportMenu.setOpen(false)
@@ -1880,7 +1925,6 @@ function StudioCanvas({
             <ActionsPill
               exportMenu={
                 <ExportMenu
-                  busy={exporting}
                   destinations={destinations}
                   menu={exportMenu}
                   onExport={runExport}

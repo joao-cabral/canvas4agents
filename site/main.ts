@@ -1,22 +1,136 @@
 import { createScene } from './scene'
 
+// Install, "For agents": each client's panel also gets a prompt that asks an agent to do that
+// panel's setup. It is built from the panel itself, so the steps are written once.
+const PROMPT_CLOSING = [
+  'On Windows, npx is a .cmd: run it through cmd /c (command "cmd", args ["/c", "npx", …]).',
+  'Replace placeholder paths such as /full/path/to/npx with the real ones on this machine; ask me for the project folder if you cannot tell which one I mean.',
+  'If the config file already lists other MCP servers, add canvas4agents next to them and keep the rest.',
+  'When you are done, tell me what you changed and what I have to restart.',
+].join(' ')
+
+function setupPrompt(client: string, steps: HTMLElement) {
+  const parts = [...steps.children].flatMap((child) => {
+    if (child.matches('figure')) {
+      const code = child.querySelector('code')?.textContent?.trim()
+      return code ? [`\`\`\`\n${code}\n\`\`\``] : []
+    }
+    const text = child.textContent?.replace(/\s+/g, ' ').trim()
+    return text ? [text] : []
+  })
+  return [
+    `Set up the canvas4agents MCP server in ${client === 'Other' ? 'my MCP client' : client} on this machine. Follow these steps:`,
+    ...parts,
+    PROMPT_CLOSING,
+  ].join('\n\n')
+}
+
+for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-tabs] [role="tab"]')) {
+  const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '')
+  if (!panel) continue
+  const human = document.createElement('div')
+  human.dataset.for = 'human'
+  human.append(...panel.childNodes)
+  const agent = document.createElement('div')
+  agent.dataset.for = 'agent'
+  agent.hidden = true
+  agent.innerHTML = `<p>Paste this into an agent that can run commands and edit files on this machine:</p>
+<figure class="code-card code-prompt" data-code>
+  <figcaption><span>Prompt</span><button class="copy" type="button" data-copy aria-label="Copy the prompt" hidden>Copy</button></figcaption>
+  <pre><code></code></pre>
+</figure>`
+  const code = agent.querySelector('code')
+  if (code) code.textContent = setupPrompt(tab.textContent?.trim() ?? '', human)
+  panel.append(human, agent)
+}
+
+const MODE_KEY = 'c4a-install-mode'
+for (const tabs of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+  const group = tabs.querySelector<HTMLElement>('[data-mode-switch]')
+  if (!group) continue
+  const buttons = [...group.querySelectorAll<HTMLButtonElement>('[data-mode]')]
+  const choose = (mode: string) => {
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode))
+    }
+    for (const part of tabs.querySelectorAll<HTMLElement>('[data-for]')) {
+      part.hidden = part.dataset.for !== mode
+    }
+    try {
+      localStorage.setItem(MODE_KEY, mode)
+    } catch {}
+  }
+  for (const button of buttons) {
+    button.addEventListener('click', () => choose(button.dataset.mode ?? 'human'))
+  }
+  let saved: string | null = null
+  try {
+    saved = localStorage.getItem(MODE_KEY)
+  } catch {}
+  group.hidden = false
+  choose(saved === 'agent' ? 'agent' : 'human')
+}
+
+// Copy buttons: the whole block confirms the copy; if the clipboard is refused, the code is
+// selected so it can be copied by hand.
+const COPY_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘C' : 'Ctrl+C'
+const CHECK =
+  '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+/** The older copy command, through a hidden field: it works where the Clipboard API is refused. */
+function copyWithCommand(text: string) {
+  const field = document.createElement('textarea')
+  field.value = text
+  field.setAttribute('readonly', '')
+  field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+  document.body.append(field)
+  field.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {}
+  field.remove()
+  return ok
+}
+
+async function writeClipboard(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return copyWithCommand(text)
+  }
+}
+
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-  const code = button.closest('[data-code]')?.querySelector('code')
-  if (!code || !navigator.clipboard) continue
+  const block = button.closest<HTMLElement>('[data-code]')
+  const code = block?.querySelector('code')
+  if (!block || !code) continue
   button.hidden = false
-  button.setAttribute('aria-label', `Copy ${code.textContent ?? ''}`)
+  if (!button.hasAttribute('aria-label')) {
+    button.setAttribute('aria-label', `Copy ${code.textContent ?? ''}`)
+  }
+  button.setAttribute('aria-live', 'polite')
   let timer = 0
   button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(code.textContent ?? '')
-      button.textContent = 'Copied'
-    } catch {
-      button.textContent = 'Select it'
+    const copied = await writeClipboard(code.textContent ?? '')
+    if (!copied) {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      getSelection()?.removeAllRanges()
+      getSelection()?.addRange(range)
     }
+    block.dataset.copyState = copied ? 'copied' : 'failed'
+    if (copied) button.innerHTML = `${CHECK}Copied`
+    else button.textContent = `Press ${COPY_KEYS}`
     clearTimeout(timer)
-    timer = window.setTimeout(() => {
-      button.textContent = 'Copy'
-    }, 1600)
+    timer = window.setTimeout(
+      () => {
+        delete block.dataset.copyState
+        button.textContent = 'Copy'
+      },
+      copied ? 1600 : 4000,
+    )
   })
 }
 

@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ArtboardCommand, ArtboardMotion } from '../../protocol.js'
 import { createArtboardSrcDoc } from '../../srcdoc.js'
 import type { ArtboardFrameBridge } from '../frame/artboard-frame.js'
 import { artboardWidth, viewHeight } from '../frame/viewport.js'
 import type { CanvasCopy } from '../i18n/index.js'
-import { ArrowLeftIcon, MonitorIcon, PhoneIcon } from '../icons.js'
+import {
+  ArrowLeftIcon,
+  MonitorIcon,
+  PauseIcon,
+  PhoneIcon,
+  PlayIcon,
+  RestartIcon,
+} from '../icons.js'
 import type { CanvasViewport } from '../types.js'
 import { useArtboardChannel } from '../use-artboard-channel.js'
 
@@ -30,10 +38,16 @@ export type PrototypeViewProps = {
   bridge?: ArtboardFrameBridge
 }
 
+/** How often the animations' position is read: while they play, and at rest (one may start). */
+const MOTION_PLAYING_MS = 80
+const MOTION_IDLE_MS = 600
+
+type MotionAction = NonNullable<Extract<ArtboardCommand, { type: 'motion' }>['action']>
+
 /**
  * Preview mode: one artboard, interactive, filling its container (position it over the canvas),
  * scrolling inside itself, with links to sections working (the bridge in `prototype` mode does
- * the scrolling). No selection or editing. Escape (here or inside the page) closes it.
+ * the scrolling) and, when the page has animations, controls to play and move them. No selection or editing. Escape (here or inside the page) closes it.
  */
 export function PrototypeView({
   name,
@@ -69,9 +83,26 @@ export function PrototypeView({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  useArtboardChannel(frame, (event) => {
+  const channel = useArtboardChannel(frame, (event) => {
     if (event.type === 'key' && event.key === 'Escape') onClose()
   })
+  const [motion, setMotion] = useState<ArtboardMotion>()
+  const moveMotion = useCallback(
+    async (action?: MotionAction, time?: number) => {
+      const result = await channel.send({
+        type: 'motion',
+        ...(action ? { action } : {}),
+        ...(time !== undefined ? { time } : {}),
+      })
+      if (result.ok && result.motion) setMotion(result.motion)
+    },
+    [channel],
+  )
+  const playing = motion?.playing === true
+  useEffect(() => {
+    const timer = setInterval(() => void moveMotion(), playing ? MOTION_PLAYING_MS : MOTION_IDLE_MS)
+    return () => clearInterval(timer)
+  }, [moveMotion, playing])
   const srcDoc = useMemo(
     () =>
       createArtboardSrcDoc(html, {
@@ -128,6 +159,49 @@ export function PrototypeView({
           </div>
         ) : null}
       </div>
+      {motion?.count && motion.duration > 0 ? (
+        <fieldset aria-label={copy.motion.label} className="c4a-prototype-motion">
+          <button
+            aria-label={playing ? copy.motion.pause : copy.motion.play}
+            className="c4a-icon-button"
+            onClick={() => void moveMotion(playing ? 'pause' : 'play')}
+            title={playing ? copy.motion.pause : copy.motion.play}
+            type="button"
+          >
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button
+            aria-label={copy.motion.restart}
+            className="c4a-icon-button"
+            onClick={() => void moveMotion('restart')}
+            title={copy.motion.restart}
+            type="button"
+          >
+            <RestartIcon />
+          </button>
+          <input
+            aria-label={copy.motion.time}
+            aria-valuetext={`${seconds(motionTime(motion))} s`}
+            className="c4a-range"
+            max={Math.ceil(motion.duration)}
+            min={0}
+            onChange={(event) => void moveMotion('seek', Number(event.currentTarget.value))}
+            step={10}
+            type="range"
+            value={motionTime(motion)}
+          />
+          <span className="c4a-muted">
+            {seconds(motionTime(motion))} / {seconds(motion.duration)} s
+          </span>
+        </fieldset>
+      ) : null}
     </div>
   )
+}
+
+const seconds = (ms: number) => (ms / 1000).toFixed(2)
+
+/** Where the time bar stands: an endless animation goes around. */
+function motionTime({ time, duration, infinite }: ArtboardMotion) {
+  return Math.round(infinite && time > duration ? time % duration : Math.min(time, duration))
 }

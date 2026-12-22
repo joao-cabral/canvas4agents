@@ -15,6 +15,7 @@ you: '#3b82f6'
 agent: '#c6f135'
 agent-ink: '#1a2200'
 guide: '#f43f5e'
+ok: '#22c55e'
 typography:
 sans: Geist
 mono: Geist Mono
@@ -54,6 +55,8 @@ A canvas where two people work: **you** and **the agent**. Every visual decision
   `fg-subtle` on `night`.
 - `agent` on dark backgrounds carries `agent-ink` text when filled (buttons, labels).
 - `guide` (pink-red) is only for measurement guides and spacing marks in illustrations.
+- `ok` (green) is only for a confirmation that just happened, such as a copied code block, and
+  fades back after a moment.
 
 ## Typography
 

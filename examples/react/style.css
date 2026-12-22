@@ -279,23 +279,82 @@ body {
 .demo-code pre {
   max-height: 220px;
   margin: 0;
-  padding: 10px 72px 10px 12px;
+  padding: 10px 96px 10px 12px;
   overflow: auto;
+  border: 1px solid transparent;
   border-radius: 8px;
   background: #f4f4f5;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  transition:
+    border-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .demo-dialog .demo-code button {
   position: absolute;
   top: 6px;
-  right: 6px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 24px;
   padding: 0 8px;
   font-size: 12px;
+  transition:
+    border-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.demo-code[data-copy="copied"] pre {
+  border-color: #22c55e;
+  background: #f0fdf4;
+}
+
+.demo-dialog .demo-code[data-copy="copied"] button {
+  border-color: #22c55e;
+  color: #15803d;
+}
+
+.demo-code[data-copy="failed"] pre {
+  border-color: #f59e0b;
+}
+
+.demo-dialog .demo-code[data-copy="failed"] button {
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.demo-mode {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 2px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+}
+
+.demo-dialog .demo-mode button {
+  height: 26px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: #71717a;
+}
+
+.demo-dialog .demo-mode button[aria-checked="true"] {
+  background: #f4f4f5;
+  color: #18181b;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-code pre,
+  .demo-dialog .demo-code button {
+    transition: none;
+  }
 }
 
 .demo-connect-status {
@@ -329,5 +388,25 @@ body {
   }
   .demo-code pre {
     background: #27272a;
+  }
+  .demo-code[data-copy="copied"] pre {
+    background: #14261a;
+  }
+  .demo-dialog .demo-code[data-copy="copied"] button {
+    color: #4ade80;
+  }
+  .demo-dialog .demo-code[data-copy="failed"] button {
+    color: #fbbf24;
+  }
+  .demo-mode {
+    border-color: #3f3f46;
+  }
+  .demo-dialog .demo-mode button {
+    background: transparent;
+    color: #a1a1aa;
+  }
+  .demo-dialog .demo-mode button[aria-checked="true"] {
+    background: #3f3f46;
+    color: #f4f4f5;
   }
 }

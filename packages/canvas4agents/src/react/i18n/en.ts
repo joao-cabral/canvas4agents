@@ -140,6 +140,15 @@ export const canvasEn = {
   collapse: 'Collapse',
   prototypeClose: 'Back to canvas',
   prototypeHint: 'Links to sections work. Esc goes back to the canvas.',
+  motion: {
+    label: 'Animations',
+    action: 'Animation',
+    playHere: 'Play the animation here',
+    play: 'Play',
+    pause: 'Pause',
+    restart: 'Restart',
+    time: 'Animation time',
+  },
   tooLarge: 'The artboard went over the size limit. Undo the last change or remove a section.',
   layer: {
     page: 'Page',

@@ -11,12 +11,7 @@
     <meta name="theme-color" content="#0a0a0c" />
     <link rel="canonical" href="https://canvas4agents.dev/privacy/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
-    />
+    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="../style.css" />
   </head>
   <body>
@@ -108,10 +103,9 @@
         <p>These companies receive your IP address and browser details when you visit:</p>
         <ul>
           <li><strong>GitHub</strong> hosts the site (GitHub Pages).</li>
-          <li><strong>Google</strong> serves the fonts (Google Fonts), here and in the demo.</li>
           <li>
-            <strong>Image services</strong> serve sample photos in the demo: pravatar.cc, and
-            picsum.photos if you add a random image.
+            <strong>In the live demo only,</strong> Google serves fonts (Google Fonts), pravatar.cc
+            serves sample photos, and picsum.photos does too if you add a random image.
           </li>
         </ul>
 
@@ -131,20 +125,18 @@
         </p>
         <ul>
           <li>your name, your e-mail, whether it is verified, and the address of your profile photo;</li>
-          <li>your account id at Google or GitHub;</li>
-          <li>
-            the tokens they give us at sign-in. Access tokens are encrypted before we store them.
-            Google's ID token, which repeats your basic profile, is stored as received;
-          </li>
+          <li>your account id at Google or GitHub, and the permissions you gave us there;</li>
           <li>for each sign-in, your IP address, your browser's user agent and the dates.</li>
         </ul>
         <p>
-          GitHub's permission lets us read all the e-mail addresses on your account. We keep only
-          one. Your name, e-mail and photo are updated each time you sign in.
+          We use the access Google or GitHub gives us once, to read your profile while you sign in,
+          and do not store their tokens. GitHub's permission lets us read all the e-mail addresses
+          on your account. We keep only one. Your name, e-mail and photo are updated each time you sign in.
         </p>
         <p>
           Cookies keep you signed in and protect the sign-in itself. The service needs them to work,
-          and none are for ads or tracking.
+          and none are for ads or tracking. If you write a comment before signing in, your browser
+          keeps it in that tab until it is sent, you discard it or you close the tab.
         </p>
 
         <h3>Sharing and commenting</h3>
@@ -160,16 +152,21 @@
           The owner of the link can delete any comment on it.
         </p>
         <p>
-          When you stop sharing, the link stops working and the uploaded designs are deleted from
-          the database at once. The link's title and the comments stay in the database. To have them
-          deleted too, write to us.
+          When you stop sharing, the link stops working, and its title, its designs and all its
+          comments are deleted from the database at once. Backups keep them for a while longer: see
+          <a href="#how-long">how long we keep it</a>.
+        </p>
+        <p>
+          Opening a link also makes your browser contact other companies, which see your IP address.
+          The photos next to comments load from Google or GitHub. The designs can load fonts, images
+          or scripts from any site their author used.
         </p>
 
         <h3>Security and logs</h3>
         <p>
-          We use IP addresses to limit repeated sign-in requests. Our host, Cloudflare, also logs
-          requests to the service, which can include the address requested, your IP address and your
-          browser. We use these logs to find errors and abuse.
+          We use IP addresses to limit repeated sign-in requests. We do not keep a log of who opens
+          a link. When something fails, we log the error so we can fix it, without the link's
+          address.
         </p>
 
         <h2 id="google">Data from Google</h2>
@@ -195,7 +192,7 @@
           <li><strong>Waitlist:</strong> your consent. You can withdraw it at any time by writing to us.</li>
           <li><strong>Accounts, links and comments:</strong> providing the service you asked for.</li>
           <li>
-            <strong>IP addresses, logs and hosting the site:</strong> our legitimate interest in
+            <strong>IP addresses, error logs and hosting the site:</strong> our legitimate interest in
             keeping the site and the service working and safe.
           </li>
           <li><strong>E-mails you send us:</strong> our legitimate interest in answering you, or a legal duty when you use your rights.</li>
@@ -205,7 +202,7 @@
         <ul>
           <li><strong>Cloudflare</strong> runs the waitlist and the review links, and stores their data.</li>
           <li><strong>GitHub</strong> hosts this site and, if you choose it, signs you in.</li>
-          <li><strong>Google</strong> serves the fonts, handles our e-mail and, if you choose it, signs you in.</li>
+          <li><strong>Google</strong> handles our e-mail and, if you choose it, signs you in.</li>
         </ul>
         <p>
           We may also have to hand over data when the law requires it. These companies work in
@@ -216,11 +213,15 @@
         <h2 id="how-long">How long we keep it</h2>
         <ul>
           <li><strong>Waitlist:</strong> until you ask us to delete it. There is no automatic deletion.</li>
-          <li><strong>Account, links and comments:</strong> until you delete them or ask us to.</li>
-          <li><strong>Shared designs:</strong> until you stop sharing, or replace them with a new version.</li>
+          <li><strong>Account:</strong> until you ask us to delete it.</li>
+          <li>
+            <strong>Links, with their designs and comments:</strong> until you stop sharing. A new
+            version of the designs replaces the old one, and comments can be deleted before that.
+          </li>
           <li>
             <strong>Sign-ins:</strong> a sign-in expires after 30 days without use. Signing out
-            deletes its record. An expired record can stay longer if you do not come back.
+            deletes its record, with the IP address and browser. A daily cleanup deletes expired
+            records, and the counters that limit repeated requests.
           </li>
           <li>
             <strong>Backups:</strong> Cloudflare keeps a history of the database for recovery, for up
@@ -238,7 +239,7 @@
           Write to <a href="mailto:joao@ocabral.com">joao@ocabral.com</a>, from the address the data
           is under if you can. We may ask you to confirm it is yours. There is no delete button for
           accounts yet, so we do it by hand when you ask. Deleting an account also deletes the links
-          you made and the comments you wrote.
+          you made, with every comment on them, and the comments you wrote, with their replies.
         </p>
         <p>
           If our answer does not solve it, you can complain to the data protection authority: in

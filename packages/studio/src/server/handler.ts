@@ -163,6 +163,12 @@ async function route(
     return void res.writeHead(204).end()
   }
 
+  if (pathname === '/api/update/dismiss' && req.method === 'POST') {
+    const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
+    await backend.dismissUpdate({ version: body.version as string })
+    return void res.writeHead(204).end()
+  }
+
   const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal|save-as))?$/.exec(pathname)
   if (exported) {
     if (allowed && !allowed.has(exported[1] ?? '')) throw new HttpError(403, NOT_ALLOWED)

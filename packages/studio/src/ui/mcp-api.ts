@@ -152,6 +152,8 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
     restoreProposals: (file, trash) =>
       call<{ restored: string[] }>('restoreProposals', { file, trash }),
 
+    dismissUpdate: (version) => run('dismissUpdate', { version }),
+
     async comments(file) {
       const answer = await call<{ comments?: unknown[] }>('comments', { file })
       return Array.isArray(answer?.comments) ? answer.comments : []

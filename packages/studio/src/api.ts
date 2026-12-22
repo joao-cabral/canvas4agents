@@ -61,12 +61,27 @@ export type StudioProject = {
   agent?: { busy: boolean; writing?: string }
 }
 
+/** A newer version of canvas4agents than the one running. */
+export type StudioUpdate = {
+  /** The version running. */
+  current: string
+  latest: string
+  /** What to do to get it, in a sentence. */
+  how: string
+  /** What `how` says to run or paste, if anything. */
+  command?: string
+  /** What changed (an https page). */
+  url: string
+}
+
 export type StudioState = {
   /** Port of the live hub on this machine, for `useAgentSession`; `null` without one. */
   hubPort: number | null
   hubError: string | null
   /** Projects with artboards, and the one asked for even while it is empty. */
   projects: StudioProject[]
+  /** A new version to tell the person about; absent when there is none or they dismissed it. */
+  update?: StudioUpdate
 }
 
 /** How {@link StudioApi.state} answers. */
@@ -168,6 +183,12 @@ export interface StudioApi {
     moves: readonly ArrangeMove[],
     baseVersion: string,
   ): Promise<StudioArrangeResult>
+
+  /**
+   * Stops telling about a new version (`StudioState.update`). Optional: without it the notice is
+   * only hidden in this page. Over HTTP: `POST /api/update/dismiss` (`{ version }`).
+   */
+  dismissUpdate?(version: string): Promise<void>
 
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
@@ -362,6 +383,11 @@ export interface StudioHostAdapter {
     name: string,
     blob: Blob,
   ): StudioDownloadResult | Promise<StudioDownloadResult> | unknown
+  /**
+   * Opens a web page, for a host whose frame cannot open links itself; `false` when it did not.
+   * Without it, links open in a new tab.
+   */
+  openLink?(url: string): boolean | Promise<boolean>
   /** Opens an export of the Export menu's list. Without it, the server's `openExport` if any. */
   openExport?(item: StudioExportItem): unknown
   /** Shows an export in its folder. Without it, the server's `revealExport` if any. */

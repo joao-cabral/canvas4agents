@@ -16,6 +16,7 @@ import type {
   StudioSaveAsResult,
   StudioSaveResult,
   StudioState,
+  StudioUpdate,
 } from '../api.js'
 
 export type HttpStudioOptions = {
@@ -86,11 +87,13 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
         hubPort?: number | null
         hubError?: string | null
         projects?: WireProject[]
+        update?: StudioUpdate
       }
       const state: StudioState = {
         hubPort: wire.hubPort ?? null,
         hubError: wire.hubError ?? null,
         projects: (wire.projects ?? []).map(projectOf),
+        ...(wire.update ? { update: wire.update } : {}),
       }
       return state
     },
@@ -149,6 +152,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       send<StudioArrangeResult>('POST', `${canvas(file)}/arrange`, { moves, baseVersion }),
     restoreProposals: (file, trash) =>
       send<{ restored: string[] }>('POST', `${canvas(file)}/restore`, { trash }),
+
+    dismissUpdate: (version) => send<void>('POST', '/api/update/dismiss', { version }),
 
     async comments(file) {
       const answer = await send<{ comments?: unknown[] }>('GET', `${canvas(file)}/comments`)

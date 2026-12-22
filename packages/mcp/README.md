@@ -23,8 +23,8 @@ again. The canvas is saved in your project, in `.canvas4agents/`.
 browser opens on it; the agent also gets the link (`--no-open` to never open the browser).
 
 ```sh
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio   # Claude Code
-codex mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio    # Codex
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio   # Claude Code
+codex mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio    # Codex
 ```
 
 Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`) and other clients with a JSON config:
@@ -32,7 +32,7 @@ Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`) and other clients with a JSO
 ```json
 {
   "mcpServers": {
-    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--studio"] }
+    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp@latest", "--studio"] }
   }
 }
 ```
@@ -41,7 +41,7 @@ Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`) and other clients with a JSO
 
 Both apps show the Studio inside the chat ([MCP Apps](#in-chat-clients-mcp-apps-preview)): a card
 in the conversation, and the full Studio in a side panel. Use `--project` with the folder of your
-project, and `@latest` so npx does not reuse an old cached version.
+project.
 
 Desktop apps do not load your shell's `PATH`: with Node from nvm, fnm or Volta they cannot find
 `npx`. Use the full path `which npx` prints as the command, and put its folder first in `PATH`.
@@ -98,6 +98,16 @@ npx -y @canvas4agents/mcp@latest --project ~/work/my-site --http 3333 --allow-ho
 # then add https://<tunnel host>/mcp as a custom MCP server
 ```
 
+## Updates
+
+With `@latest`, npx gets the newest version each time your agent starts the server. While it runs,
+the server asks npm once a day whether there is a newer one; the Studio then shows a notice with
+how to update for your install, and the agent tells you once. **Dismiss** hides it until the next
+version. It never updates itself while your agent works.
+
+The check only reads the package's public versions from `registry.npmjs.org`. Turn it off with
+`--no-update-check` or the `NO_UPDATE_NOTIFIER=1` environment variable.
+
 ## Modes and flags
 
 | Command                | What it serves                                                                                       |
@@ -123,8 +133,9 @@ Without a folder, `--project` and `--studio` use the current one.
 | `--allow-origin <url>`  | A page origin allowed to connect in live mode (repeatable). Default: any localhost origin. |
 | `--http <port>`         | Serve MCP over streamable HTTP at `http://127.0.0.1:<port>/mcp` instead of stdio.          |
 | `--allow-host <host>`   | With `--http`: another Host header to accept (repeatable), such as a tunnel's.             |
+| `--no-update-check`     | Do not ask npm whether there is a newer version (see [Updates](#updates)).                 |
 
-`npx -y @canvas4agents/mcp --help` lists them all.
+`npx -y @canvas4agents/mcp@latest --help` lists them all.
 
 ## Tools
 
@@ -257,10 +268,10 @@ the design check, and use the Craft and Impeccable design skills with the canvas
 user has them. Copy it into your agent's skills folder:
 
 ```sh
-npx -y @canvas4agents/mcp install-skill --claude   # Claude Code: ~/.claude/skills/
-npx -y @canvas4agents/mcp install-skill --codex    # Codex: ~/.agents/skills/
-npx -y @canvas4agents/mcp install-skill --claude --project   # this project: .claude/skills/
-npx -y @canvas4agents/mcp install-skill --dir <skills folder> # any other agent
+npx -y @canvas4agents/mcp@latest install-skill --claude   # Claude Code: ~/.claude/skills/
+npx -y @canvas4agents/mcp@latest install-skill --codex    # Codex: ~/.agents/skills/
+npx -y @canvas4agents/mcp@latest install-skill --claude --project   # this project: .claude/skills/
+npx -y @canvas4agents/mcp@latest install-skill --dir <skills folder> # any other agent
 ```
 
 It never replaces a copy without `--force`; with no target it prints where it would go. A host

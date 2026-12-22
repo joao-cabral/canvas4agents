@@ -98,6 +98,45 @@ describe('StudioApp', () => {
     expect((await api.state('demo')).projects[0]?.file.slug).toBe('proposals')
   })
 
+  test('tells about a new version, opens what changed through the host, and is dismissed', async () => {
+    const api = seed()
+    const update = {
+      current: '1.0.0',
+      latest: '2.0.0',
+      how: 'Run this, then restart your agent.',
+      command: 'npm install -g x@latest',
+      url: 'https://x.test/changelog',
+    }
+    const dismissed: string[] = []
+    const opened: string[] = []
+    const told = {
+      ...api,
+      state: async (...args: Parameters<typeof api.state>) => ({
+        ...(await api.state(...args)),
+        update,
+      }),
+      dismissUpdate: async (version: string) => void dismissed.push(version),
+    }
+    const host: StudioHostAdapter = {
+      post: () => true,
+      openLink: (url) => {
+        opened.push(url)
+        return true
+      },
+    }
+    await act(async () => root.render(<StudioApp api={told} host={host} pollInterval={20} />))
+    const notice = () => document.querySelector<HTMLElement>('.c4a-studio-update')
+    await until(() => Boolean(notice()))
+    expect(notice()?.textContent).toContain('canvas4agents 2.0.0 is available')
+    expect(notice()?.textContent).toContain(update.command)
+    await act(async () => notice()?.querySelector('a')?.click())
+    expect(opened).toEqual([update.url])
+    await act(async () => button('Dismiss', notice() ?? document)?.click())
+    expect(dismissed).toEqual(['2.0.0'])
+    // Still in the state, as from a server that could not save it: hidden in this page anyway.
+    expect(notice()).toBeNull()
+  })
+
   test('locked on a project the server does not serve, says another server answered', async () => {
     // A View of one connector whose calls reached another canvas4agents server (another project):
     // never that server's empty "Main".

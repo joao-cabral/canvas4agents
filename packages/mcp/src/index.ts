@@ -39,3 +39,11 @@ export {
   skillsFolder,
   skillText,
 } from './skill.js'
+export {
+  createUpdateCheck,
+  type UpdateCheck,
+  type UpdateCheckOptions,
+  type UpdateSteps,
+  updateSteps,
+  updateText,
+} from './update-check.js'

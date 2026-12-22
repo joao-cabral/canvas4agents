@@ -97,6 +97,25 @@ describe('Studio backend', () => {
     expect((await backend.state({ project: empty.key })).projects).toHaveLength(2)
   })
 
+  it('tells about a new version until it is dismissed', async () => {
+    expect(await backend.state({})).not.toHaveProperty('update')
+    await refused(backend.dismissUpdate({ version: '2.0.0' }), 'not_found')
+    const update = { current: '1.0.0', latest: '2.0.0', how: 'Restart.', url: 'https://x.test' }
+    let dismissed = ''
+    backend = make({
+      update: {
+        notice: () => (dismissed === update.latest ? undefined : update),
+        dismiss: (version) => {
+          dismissed = version
+        },
+      },
+    })
+    expect((await backend.state({})).update).toEqual(update)
+    await refused(backend.run('dismissUpdate', {}) as Promise<unknown>, 'bad_input')
+    await backend.dismissUpdate({ version: '2.0.0' })
+    expect(await backend.state({})).not.toHaveProperty('update')
+  })
+
   it('makes, copies, renames, opens and deletes files', async () => {
     const landing = await backend.createFile({ project, name: ' Landing ' })
     expect(landing).toMatchObject({ slug: 'landing', name: 'Landing' })

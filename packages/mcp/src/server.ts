@@ -73,6 +73,11 @@ export type CanvasMcpOptions = {
    * and the app-only `canvas_studio` over the Studio's backend. Needs a workspace project.
    */
   app?: CanvasAppOptions
+  /**
+   * A line for the agent to pass on (a new version), or nothing for now: added to the result of
+   * the next tool call that worked. Asked at every call, so it says each thing once.
+   */
+  notice?: () => string | undefined
   name?: string
   version?: string
 }
@@ -294,6 +299,8 @@ export function createCanvasMcpServer(options: CanvasMcpOptions): Server {
     if (problem) return failure(new Error(problem))
     try {
       const output = result(await tool.run(input))
+      const notice = output.isError ? undefined : options.notice?.()
+      if (notice) output.content.push({ type: 'text', text: notice })
       // The View that canvas_create shows learns its project from this result.
       if (app && tool.name === 'canvas_create' && !output.isError) {
         return { ...output, structuredContent: { project: app.projectKey } }

@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.25
 
 - **Comments of several people.** `canvas4agents/react`: `CanvasComment` takes `authorAvatarUrl`
   (the author's photo, on replies too; initials without it) and `access`

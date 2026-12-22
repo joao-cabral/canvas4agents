@@ -1163,6 +1163,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         .map((comment) => ({
           id: comment.id,
           authorName: comment.authorName,
+          authorAvatarUrl: comment.authorAvatarUrl,
           withAssistant: assistantReplied(comment),
           label: pc.pinLabel
             .replace('{{person}}', () => comment.authorName || pc.unknownAuthor)
@@ -1181,6 +1182,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         pins.push({
           id: threadComment.id,
           authorName: threadComment.authorName,
+          authorAvatarUrl: threadComment.authorAvatarUrl,
           withAssistant: assistantReplied(threadComment),
           label: threadComment.target.label,
           rect: commentRect(threadComment),

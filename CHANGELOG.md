@@ -3,6 +3,13 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Comments of several people.** `canvas4agents/react`: `CanvasComment` takes `authorAvatarUrl`
+  (the author's photo, on replies too; initials without it) and `access`
+  (`CanvasCommentAccess`: `edit`, `resolve`, `remove`), which hides the actions the person looking
+  cannot take in the thread and in "All comments". Without them nothing changes.
+
 ## 0.3.0-alpha.24
 
 - **You hear of new versions.** The MCP server asks npm once a day whether there is a newer

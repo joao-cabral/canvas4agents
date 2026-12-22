@@ -78,10 +78,23 @@ function useCommentDate() {
   return (iso: string) => formatCommentDate(host, iso)
 }
 
-function Avatar({ name, small }: { name: string | null | undefined; small?: boolean }) {
+function Avatar({
+  name,
+  url,
+  small,
+}: {
+  name: string | null | undefined
+  url?: string | null | undefined
+  small?: boolean
+}) {
+  const [failed, setFailed] = useState<string>()
   return (
     <span aria-hidden className={`c4a-avatar${small ? ' c4a-avatar-sm' : ''}`}>
-      {initialsOf(name)}
+      {url && url !== failed ? (
+        <img alt="" onError={() => setFailed(url)} referrerPolicy="no-referrer" src={url} />
+      ) : (
+        initialsOf(name)
+      )}
     </span>
   )
 }
@@ -105,6 +118,7 @@ function AssistantAvatar({ small }: { small?: boolean }) {
  */
 export function CommentPin({
   authorName,
+  authorAvatarUrl,
   withAssistant,
   active,
   pending,
@@ -112,6 +126,7 @@ export function CommentPin({
   onClick,
 }: {
   authorName: string | null
+  authorAvatarUrl?: string | null | undefined
   withAssistant?: boolean
   active?: boolean
   pending?: boolean
@@ -134,7 +149,7 @@ export function CommentPin({
       title={label}
       type="button"
     >
-      <Avatar name={authorName} />
+      <Avatar name={authorName} url={authorAvatarUrl} />
       {withAssistant ? (
         <span className="c4a-pin-second">
           <AssistantAvatar />
@@ -745,7 +760,11 @@ function ReplyItem({
   return (
     <li className="c4a-reply">
       <div className="c4a-comment-meta">
-        {fromAssistant ? <AssistantAvatar small /> : <Avatar name={reply.authorName} small />}
+        {fromAssistant ? (
+          <AssistantAvatar small />
+        ) : (
+          <Avatar name={reply.authorName} small url={reply.authorAvatarUrl} />
+        )}
         <span className="c4a-comment-author">
           <strong>
             {fromAssistant ? copy.assistantName : reply.authorName || copy.unknownAuthor}
@@ -796,10 +815,11 @@ function MoreMenu({
   onDelete,
 }: {
   copy: CommentsCopy
-  onEdit: () => void
-  onDelete: () => void
+  onEdit?: (() => void) | undefined
+  onDelete?: (() => void) | undefined
 }) {
   const menu = usePopover()
+  if (!onEdit && !onDelete) return null
   return (
     <>
       <IconButton anchor={menu.anchor} label={copy.more} onClick={() => menu.setOpen(!menu.open)}>
@@ -813,24 +833,28 @@ function MoreMenu({
         open={menu.open}
         role="menu"
       >
-        <MenuItem
-          onSelect={() => {
-            menu.setOpen(false)
-            onEdit()
-          }}
-        >
-          {copy.edit}
-        </MenuItem>
-        <MenuItem
-          danger
-          icon={<TrashIcon />}
-          onSelect={() => {
-            menu.setOpen(false)
-            onDelete()
-          }}
-        >
-          {copy.delete}
-        </MenuItem>
+        {onEdit ? (
+          <MenuItem
+            onSelect={() => {
+              menu.setOpen(false)
+              onEdit()
+            }}
+          >
+            {copy.edit}
+          </MenuItem>
+        ) : null}
+        {onDelete ? (
+          <MenuItem
+            danger
+            icon={<TrashIcon />}
+            onSelect={() => {
+              menu.setOpen(false)
+              onDelete()
+            }}
+          >
+            {copy.delete}
+          </MenuItem>
+        ) : null}
       </Popover>
     </>
   )
@@ -914,21 +938,27 @@ export function CommentThread({
       {...overlay}
     >
       <div className="c4a-thread-header">
-        <Avatar name={comment.authorName} />
+        <Avatar name={comment.authorName} url={comment.authorAvatarUrl} />
         <span className="c4a-comment-author">
           <strong>{comment.authorName || copy.unknownAuthor}</strong>
           <span className="c4a-muted">{` · ${formatDate(comment.createdAt)}`}</span>
         </span>
         {canWrite ? (
           <>
-            <IconButton
-              label={comment.resolvedAt ? copy.reopen : copy.resolve}
-              onClick={() => onResolve(!comment.resolvedAt)}
-              pressed={Boolean(comment.resolvedAt)}
-            >
-              {comment.resolvedAt ? <UndoIcon /> : <CheckIcon />}
-            </IconButton>
-            <MoreMenu copy={copy} onDelete={onDelete} onEdit={() => setEditing(comment.body)} />
+            {comment.access?.resolve === false ? null : (
+              <IconButton
+                label={comment.resolvedAt ? copy.reopen : copy.resolve}
+                onClick={() => onResolve(!comment.resolvedAt)}
+                pressed={Boolean(comment.resolvedAt)}
+              >
+                {comment.resolvedAt ? <UndoIcon /> : <CheckIcon />}
+              </IconButton>
+            )}
+            <MoreMenu
+              copy={copy}
+              onDelete={comment.access?.remove === false ? undefined : onDelete}
+              onEdit={comment.access?.edit === false ? undefined : () => setEditing(comment.body)}
+            />
           </>
         ) : null}
         <IconButton
@@ -1101,7 +1131,7 @@ export function CommentsPanel({
                     type="button"
                   >
                     <span className="c4a-comment-meta">
-                      <Avatar name={comment.authorName} />
+                      <Avatar name={comment.authorName} url={comment.authorAvatarUrl} />
                       <strong>{comment.authorName || copy.unknownAuthor}</strong>
                       <span className="c4a-muted">{formatDate(comment.createdAt)}</span>
                       {comment.sentToAssistant || assistantReplied(comment) ? (
@@ -1132,15 +1162,19 @@ export function CommentsPanel({
                   </button>
                   {canWrite ? (
                     <div className="c4a-comment-item-actions">
-                      <IconButton
-                        label={comment.resolvedAt ? copy.reopen : copy.resolve}
-                        onClick={() => onResolve(comment.id, !comment.resolvedAt)}
-                      >
-                        {comment.resolvedAt ? <UndoIcon /> : <CheckIcon />}
-                      </IconButton>
-                      <IconButton label={copy.delete} onClick={() => onDelete(comment.id)}>
-                        <TrashIcon />
-                      </IconButton>
+                      {comment.access?.resolve === false ? null : (
+                        <IconButton
+                          label={comment.resolvedAt ? copy.reopen : copy.resolve}
+                          onClick={() => onResolve(comment.id, !comment.resolvedAt)}
+                        >
+                          {comment.resolvedAt ? <UndoIcon /> : <CheckIcon />}
+                        </IconButton>
+                      )}
+                      {comment.access?.remove === false ? null : (
+                        <IconButton label={copy.delete} onClick={() => onDelete(comment.id)}>
+                          <TrashIcon />
+                        </IconButton>
+                      )}
                     </div>
                   ) : null}
                 </li>

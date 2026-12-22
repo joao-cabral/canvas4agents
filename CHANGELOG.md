@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.23
 
 - **Small animations on the canvas.** CSS animations and the Web Animations API are now part of
   the canvas; what a script draws frame by frame still only plays.

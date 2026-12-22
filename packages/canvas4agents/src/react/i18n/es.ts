@@ -140,6 +140,15 @@ export const canvasEs: CanvasDictionary = {
   collapse: 'Contraer',
   prototypeClose: 'Volver al lienzo',
   prototypeHint: 'Los enlaces a secciones funcionan. Esc vuelve al lienzo.',
+  motion: {
+    label: 'Animaciones',
+    action: 'Animación',
+    playHere: 'Reproducir la animación aquí',
+    play: 'Reproducir',
+    pause: 'Pausar',
+    restart: 'Reiniciar',
+    time: 'Tiempo de la animación',
+  },
   tooLarge:
     'La mesa de trabajo superó el límite de tamaño. Deshaz el último cambio o elimina una sección.',
   layer: {

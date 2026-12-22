@@ -1,4 +1,4 @@
-import { DEFAULT_EXPORT_FOLDER } from '../../export/files.js'
+import { DEFAULT_EXPORT_FOLDER, EXPORT_FORMATS } from '../../export/files.js'
 import { DEFAULT_MAX_INSERT_HTML } from '../../protocol.js'
 import { ARRANGE_OPS, COLUMN_LIMIT, ROW_NAME_LIMIT } from '../arrange.js'
 import { DEFAULT_COMPONENTS_COLLECTION } from '../components.js'
@@ -87,6 +87,7 @@ export function toolDescriptions(options: ToolTextOptions = {}): Record<CanvasTo
               `${layout} Place the new artboards with \`below\` an artboard (right under it), \`before\` or \`after\` one (in its row), or \`row\` (a row name or number; a new name makes a new row at the bottom) and \`column\`; without them, they go after the others. To move artboards later, use canvas_arrange.`,
             ]
           : []),
+        'Small animations (an entrance, a hover, a loader, an icon) run on the canvas: write them as CSS @keyframes and transitions, or element.animate(); avoid scripts that write inline styles on every frame, because a hand edit saves the page as it is at that moment. Leave each element in its finished state without the animation, respect prefers-reduced-motion, and check the movement with canvas_capture `times`.',
         'To change an existing artboard use canvas_apply, never create it again.',
         "After creating, stop and wait: the user's edits, selections and comments arrive in their next message.",
       ].join(' ') + note('canvas_create'),
@@ -102,8 +103,8 @@ Ops: replace (element to \`content\` HTML), setHtml (children to \`content\` HTM
 \`baseVersion\` is required: the version from your latest canvas_read or canvas_describe, or from your last successful canvas_apply. Apply only the change that was asked. \`conflict\` means the artboard changed after that version (by hand when editedBy is "human"): nothing was saved; read it again and reapply only your change on the current HTML with the new version. Never resend older HTML: it would erase the user's edits.
 
 The artboard is \`id\` in \`file\` (or a qualified id \`<file>:<id>\`); without either, the file open in ${editor}. ${reuse} The result warns when added HTML looks like a project component without reusing it.${proposals === 2 ? ' A significant visual change of a screen is 2 new proposals made with canvas_create (see its description), not a rewrite here.' : ''}${note('canvas_apply')}`,
-    canvas_capture: `Return an image of an artboard as ${editor} renders it now; \`rect\` crops a part of the page (page px from the top-left). Use it to check a change visually. It needs ${editor} open: when it is not, the result says so${share ? ' and where the user opens it' : ''}.${note('canvas_capture')}`,
-    canvas_export: `Export artboards as files, when the user asks for files to share or hand off: in the project folder by default (\`path\`, a folder inside it; default "${DEFAULT_EXPORT_FOLDER}"), or where the user asked ("save it on my Desktop"): an absolute or ~ \`path\`, a folder that exists (\`~/Desktop\`) or a file whose extension is the format's (\`~/Desktop/home.png\`, one file only; never replaced unless \`overwrite\`). Save outside the project only when the user named the place; to look at a design yourself, use canvas_capture. Formats: \`png\` (\`scale\` 1 or 2, default 2; \`transparent\` with a \`nodeId\` for the element alone), \`svg\` (the page inside a <foreignObject> with its images and fonts inlined: browsers show it as is, but it is not vector shapes and design tools import it only partly), \`pdf\` (pages as images, text not selectable; one PDF with a page per artboard, or one per artboard with \`combine: false\`) and \`html\` (the artboard's HTML; with a \`nodeId\`, a page of that element with the artboard's head). \`id\` exports one artboard (with \`nodeId\`, cropped to that element, as canvas_describe numbers them); \`artboards\` several; neither, every artboard of the file. A file of the same name is kept: the new one gets -2, -3… before the extension, unless \`overwrite\` is true. PNG, SVG and PDF are drawn by ${editor}, which must be open: when it is not, the result says so${share ? ' and where the user opens it' : ''}; HTML needs no editor. The result lists the paths written, which may be numbered.${note('canvas_export')}`,
+    canvas_capture: `Return an image of an artboard as ${editor} renders it now; \`rect\` crops a part of the page (page px from the top-left). Use it to check a change visually. Animations show finished; to check the movement pass \`times\` (ms after the page loads, such as [0, 150, 300, 600]): the image then has one labelled frame per time, side by side, and the text says how long the animations last. It needs ${editor} open: when it is not, the result says so${share ? ' and where the user opens it' : ''}.${note('canvas_capture')}`,
+    canvas_export: `Export artboards as files, when the user asks for files to share or hand off: in the project folder by default (\`path\`, a folder inside it; default "${DEFAULT_EXPORT_FOLDER}"), or where the user asked ("save it on my Desktop"): an absolute or ~ \`path\`, a folder that exists (\`~/Desktop\`) or a file whose extension is the format's (\`~/Desktop/home.png\`, one file only; never replaced unless \`overwrite\`). Save outside the project only when the user named the place; to look at a design yourself, use canvas_capture. Formats: \`png\` (\`scale\` 1 or 2, default 2; \`transparent\` with a \`nodeId\` for the element alone), \`svg\` (the page inside a <foreignObject> with its images and fonts inlined: browsers show it as is, but it is not vector shapes and design tools import it only partly), \`pdf\` (pages as images, text not selectable; one PDF with a page per artboard, or one per artboard with \`combine: false\`) and \`html\` (the artboard's HTML; with a \`nodeId\`, a page of that element with the artboard's head). For an animation: \`gif\` (opens anywhere, 256 colors), \`webp\` (lighter, for the web, \`transparent\` works), \`mp4\` (a video) and \`animated-svg\` (light and sharp, plays in browsers); they loop, and hold the CSS and element.animate() animations that run when the page loads. \`component\` is code to paste in a project: the artboard or element with only the CSS it uses. \`id\` exports one artboard (with \`nodeId\`, cropped to that element, as canvas_describe numbers them); \`artboards\` several; neither, every artboard of the file. A file of the same name is kept: the new one gets -2, -3… before the extension, unless \`overwrite\` is true. Images and animations are drawn by ${editor}, which must be open: when it is not, the result says so${share ? ' and where the user opens it' : ''}; \`html\` and \`component\` need no editor. The result lists the paths written, which may be numbered.${note('canvas_export')}`,
     canvas_comments: `List the comments the user pinned to elements of the artboards: artboard id (qualified by file), \`nodeId\` of the element, text and replies. Every file unless \`file\` or a qualified \`artboard\` is given. Resolved ones are left out unless asked.${note('canvas_comments')}`,
     canvas_reply_comment: `Reply to a comment as the assistant, for example to say what you changed for it. Apply the change with canvas_apply first. The reply goes to ${editor} when it shows the comment's file, else to the file's saved comments.${note('canvas_reply_comment')}`,
     canvas_components: `List the project's components so you reuse them before inventing new ones: each element marked \`data-component="<Name>"\` (uppercase first letter, like a component in code) with \`data-variant\` on the artboards of the canvas file "${components}", with its variants, the artboard it is on and its reference HTML. Copy the reference HTML into new artboards keeping both attributes; the user also inserts them from the editor's Insert panel (up to ${limit} characters each).
@@ -286,6 +287,13 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
         maximum: 1024,
         description: 'Image width; default 1024',
       },
+      times: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 8,
+        items: { type: 'integer', minimum: 0, maximum: 60000 },
+        description: 'Animation frames to show, in ms after the page loads, such as [0, 200, 400]',
+      },
     },
     required: ['id'],
     additionalProperties: false,
@@ -293,7 +301,7 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
   canvas_export: {
     type: 'object',
     properties: {
-      format: { type: 'string', enum: ['png', 'svg', 'pdf', 'html'] },
+      format: { type: 'string', enum: [...EXPORT_FORMATS] },
       id: { ...ID, description: `${ID.description}; exports this artboard only` },
       artboards: {
         type: 'array',
@@ -308,10 +316,15 @@ export const TOOL_INPUTS: Record<CanvasToolName, JsonSchema> = {
         maxLength: 500,
         description: 'With `id`: export only this element (id from canvas_describe, such as 1.0.2)',
       },
-      scale: { type: 'integer', enum: [1, 2], description: 'png and pdf pixels per px; default 2' },
+      scale: {
+        type: 'integer',
+        enum: [1, 2],
+        description:
+          'Pixels per px of images and animations (less for a large animation); default 2',
+      },
       transparent: {
         type: 'boolean',
-        description: 'png: no page background (with nodeId, the element alone)',
+        description: 'png, webp, animated-svg: no page background (with nodeId, the element alone)',
       },
       combine: {
         type: 'boolean',

@@ -319,12 +319,26 @@ export async function assertExportFolder(directory: string): Promise<void> {
 
 /** The image the Studio sent, with only the fields a capture has (sizes as finite numbers). */
 function cleanCapture(capture: StudioCapture): StudioCapture {
-  const { data, mimeType, width, height, pageHeight, shownHeight } = capture
+  const { data, mimeType, width, height, pageHeight, shownHeight, motion } = capture
   const cropped =
     Number.isFinite(pageHeight) && Number.isFinite(shownHeight)
       ? { pageHeight: pageHeight as number, shownHeight: shownHeight as number }
       : {}
-  return { data, mimeType, width, height, ...cropped }
+  const frames =
+    motion &&
+    Array.isArray(motion.times) &&
+    motion.times.length <= 8 &&
+    [...motion.times, motion.count, motion.duration].every(Number.isFinite)
+      ? {
+          motion: {
+            times: [...motion.times],
+            count: motion.count,
+            duration: motion.duration,
+            infinite: motion.infinite === true,
+          },
+        }
+      : {}
+  return { data, mimeType, width, height, ...cropped, ...frames }
 }
 
 /** The Studio's backend over a `Workspace`: what its HTTP routes and app tools call. */

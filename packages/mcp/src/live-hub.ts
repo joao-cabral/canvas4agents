@@ -79,7 +79,10 @@ export type LiveEditorsView = DocumentStore &
     readonly shown: string | undefined
     /** What any connected editor can do. */
     readonly capabilities: LiveCapabilities
-    capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+    capture(
+      id: string,
+      options?: { rect?: LiveRect; width?: number; times?: number[] },
+    ): Promise<LiveCapture>
     /** A document (or an element of it) as a PNG or SVG file, drawn by an editor that exports. */
     exportArtboard(id: string, options: LiveExportOptions): Promise<LiveExport>
     /** Comments of every editor; `documentId` is qualified like the documents' ids. */
@@ -553,11 +556,12 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
           if (!editors.size) throw new Error(notConnected)
           throw new Error(`No document "${ref}" in an editor that can capture.`)
         }
-        const reply = await request(editor, {
-          type: 'capture',
-          ...targetOf(document),
-          ...captureOptions,
-        })
+        // Several frames load the page and draw it once each: as long as an export.
+        const reply = await request(
+          editor,
+          { type: 'capture', ...targetOf(document), ...captureOptions },
+          captureOptions.times ? Math.max(timeoutMs, EXPORT_TIMEOUT_MS) : timeoutMs,
+        )
         if (!reply.ok || !reply.capture) throw new Error(reply.error ?? 'Capture failed.')
         return reply.capture
       },

@@ -145,6 +145,7 @@ export { Inspector, type InspectorProps, type InspectorTab } from './inspector/i
 export { PropertiesTab, type PropertiesTabProps } from './inspector/properties-tab.js'
 export { elementLabel, layerName } from './layers/layer-names.js'
 export { LayersPanel, type LayersPanelProps } from './layers/layers-panel.js'
+export { hasMotion, PlayMotionButton, playArtboardMotion } from './motion/play-motion.js'
 export { SidePanel, SplitPane } from './panel/side-panel.js'
 export {
   MenuItem,

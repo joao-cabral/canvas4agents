@@ -1,14 +1,56 @@
 // Names of exported files and the folder they go to.
 
-export type ExportFormat = 'png' | 'svg' | 'pdf' | 'html'
+/**
+ * `gif`, `webp`, `mp4` and `animated-svg` keep the animations; `component` is the code of an
+ * artboard or element with only the CSS it uses.
+ */
+export type ExportFormat =
+  | 'png'
+  | 'svg'
+  | 'pdf'
+  | 'html'
+  | 'gif'
+  | 'webp'
+  | 'mp4'
+  | 'animated-svg'
+  | 'component'
 
-export const EXPORT_FORMATS: readonly ExportFormat[] = ['png', 'svg', 'pdf', 'html']
+export const EXPORT_FORMATS: readonly ExportFormat[] = [
+  'png',
+  'svg',
+  'pdf',
+  'html',
+  'gif',
+  'webp',
+  'mp4',
+  'animated-svg',
+  'component',
+]
+
+/** Formats that keep the movement: they need a page with animations. */
+export const ANIMATED_FORMATS = ['gif', 'webp', 'mp4', 'animated-svg'] as const
+export type AnimatedExportFormat = (typeof ANIMATED_FORMATS)[number]
+
+export const isAnimatedFormat = (format: string): format is AnimatedExportFormat =>
+  (ANIMATED_FORMATS as readonly string[]).includes(format)
+
+/** The end of a format's file names, from the artboard's name on: `home` + `-animated.svg`. */
+export function exportEnding(format: ExportFormat): string {
+  if (format === 'animated-svg') return '-animated.svg'
+  if (format === 'component') return '-component.html'
+  return `.${format}`
+}
 
 export const EXPORT_MIME: Record<ExportFormat | 'zip', string> = {
   png: 'image/png',
   svg: 'image/svg+xml',
   pdf: 'application/pdf',
   html: 'text/html',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  'animated-svg': 'image/svg+xml',
+  component: 'text/html',
   zip: 'application/zip',
 }
 
@@ -29,7 +71,7 @@ export function exportBaseName(name: string, fallback = 'artboard'): string {
 }
 
 /** The extensions of exported files (a zip holds several). */
-export const EXPORT_EXTENSIONS = ['png', 'svg', 'pdf', 'html', 'zip'] as const
+export const EXPORT_EXTENSIONS = ['png', 'svg', 'pdf', 'html', 'gif', 'webp', 'mp4', 'zip'] as const
 
 /**
  * The rule for a file name taken already: `count` 1 is `name`, then `-2`, `-3`… before the
@@ -86,8 +128,6 @@ export function extensionOf(name: string): string {
 const OTHER_FILE_EXTENSIONS = [
   'jpg',
   'jpeg',
-  'gif',
-  'webp',
   'avif',
   'heic',
   'bmp',
@@ -129,17 +169,18 @@ export function exportDestination(
     throw new Error(`The path "${path}" has "..": pass the folder itself, such as "~/Desktop".`)
   }
   const extension = extensionOf(trimmed)
+  const own = extensionOf(`x${exportEnding(format)}`)
   if (OTHER_FILE_EXTENSIONS.includes(extension)) {
     throw new Error(
-      `The file "${path}" ends in .${extension}, which canvas_export does not write: name it .${format}, or pass a folder.`,
+      `The file "${path}" ends in .${extension}, which canvas_export does not write: name it .${own}, or pass a folder.`,
     )
   }
   if (!(EXPORT_EXTENSIONS as readonly string[]).includes(extension)) {
     return { kind: 'folder', path: trimmed.replace(/(?<=.)[/\\]+$/, '') }
   }
-  if (extension !== format) {
+  if (extension !== own) {
     throw new Error(
-      `The file "${path}" ends in .${extension}, but the format is ${format}: name it .${format}, or pass a folder.`,
+      `The file "${path}" ends in .${extension}, but the format is ${format}: name it .${own}, or pass a folder.`,
     )
   }
   if ((parts.at(-1) ?? '').startsWith('.')) {

@@ -1,4 +1,5 @@
 import { type LiveCapture, type LiveRect, toBase64 } from '../../agent/live.js'
+import type { ArtboardChannel } from '../../channel.js'
 import {
   ArtboardFrameError,
   type ExportFrameOptions,
@@ -88,18 +89,128 @@ export async function toCapture(
   }
 }
 
+const FRAME_GAP = 8
+const FRAME_LABEL = 20
+const SHEET_MAX_HEIGHT = 4096
+
+/** The page at each time, one labelled frame per time in a grid, `width` px wide at most. */
+async function captureFrames(
+  channel: ArtboardChannel,
+  times: readonly number[],
+  { rect, width = 1024 }: { rect?: LiveRect | undefined; width?: number | undefined },
+): Promise<LiveCapture> {
+  const state = await channel.send({ type: 'motion' })
+  const frames: { bitmap: ImageBitmap; crop: LiveRect }[] = []
+  try {
+    for (const time of times) {
+      const result = await channel.send({
+        type: 'thumbnail',
+        width: 1024,
+        maxHeight: SHEET_MAX_HEIGHT,
+        settle: true,
+        time,
+      })
+      if (!result.ok || !result.thumbnail) {
+        throw new Error(
+          `The frame at ${time} ms could not be drawn (${result.error ?? 'no image'}).`,
+        )
+      }
+      const bitmap = await createImageBitmap(result.thumbnail.blob)
+      const scale = result.thumbnail.width / result.thumbnail.pageWidth
+      const x = Math.round((rect?.x ?? 0) * scale)
+      const y = Math.round((rect?.y ?? 0) * scale)
+      if (x >= bitmap.width || y >= bitmap.height) {
+        bitmap.close()
+        throw new Error('`rect` is outside the captured part of the page.')
+      }
+      frames.push({
+        bitmap,
+        crop: {
+          x,
+          y,
+          width: Math.max(1, Math.min(bitmap.width - x, Math.round((rect?.width ?? 1e6) * scale))),
+          height: Math.max(
+            1,
+            Math.min(bitmap.height - y, Math.round((rect?.height ?? 1e6) * scale)),
+          ),
+        },
+      })
+    }
+    // The page may grow while it animates: every cell takes the largest frame.
+    const cropWidth = Math.max(...frames.map((frame) => frame.crop.width))
+    const cropHeight = Math.max(...frames.map((frame) => frame.crop.height))
+    const columns = Math.min(frames.length, cropWidth > cropHeight * 1.5 ? 2 : 4)
+    const rows = Math.ceil(frames.length / columns)
+    const scale = Math.min(
+      1,
+      (width - FRAME_GAP * (columns - 1)) / columns / cropWidth,
+      (SHEET_MAX_HEIGHT / rows - FRAME_LABEL - FRAME_GAP) / cropHeight,
+    )
+    const cellWidth = Math.max(1, Math.floor(cropWidth * scale))
+    const cellHeight = Math.max(1, Math.floor(cropHeight * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = cellWidth * columns + FRAME_GAP * (columns - 1)
+    canvas.height = (cellHeight + FRAME_LABEL) * rows + FRAME_GAP * (rows - 1)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('This browser cannot draw the frames.')
+    context.fillStyle = '#27272a'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.font = '12px ui-monospace, monospace'
+    context.textBaseline = 'middle'
+    for (const [index, { bitmap, crop }] of frames.entries()) {
+      const left = (index % columns) * (cellWidth + FRAME_GAP)
+      const top = Math.floor(index / columns) * (cellHeight + FRAME_LABEL + FRAME_GAP)
+      context.fillStyle = '#f4f4f5'
+      context.fillText(`${times[index]} ms`, left + 4, top + FRAME_LABEL / 2)
+      context.drawImage(
+        bitmap,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        left,
+        top + FRAME_LABEL,
+        crop.width * scale,
+        crop.height * scale,
+      )
+    }
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (out) => (out ? resolve(out) : reject(new Error('The frames could not be encoded.'))),
+        'image/png',
+      ),
+    )
+    return {
+      data: toBase64(new Uint8Array(await blob.arrayBuffer())),
+      mimeType: blob.type || 'image/png',
+      width: canvas.width,
+      height: canvas.height,
+      motion: {
+        times: [...times],
+        count: state.motion?.count ?? 0,
+        duration: state.motion?.duration ?? 0,
+        infinite: state.motion?.infinite ?? false,
+      },
+    }
+  } finally {
+    for (const { bitmap } of frames) bitmap.close()
+  }
+}
+
 /**
  * An image of an artboard's page drawn in a throwaway hidden frame (the canvas's sandbox, CSP and
  * bridge): what `canvas_capture` returns, whatever the canvas shows (another file, an artboard
  * asleep as a still or off screen). `page.width` is the page's width in px; `width` the image's
- * (default 1024). The error says the step that failed: loading the page or drawing it.
+ * (default 1024); with `times` (ms), one frame of its animations per time, in one image. The
+ * error says the step that failed: loading the page or drawing it.
  */
 export async function captureArtboardPage(
   page: Pick<ExportFrameOptions, 'html' | 'width' | 'viewportHeight' | 'bridge' | 'timeoutMs'>,
-  { rect, width }: { rect?: LiveRect; width?: number } = {},
+  { rect, width, times }: { rect?: LiveRect; width?: number; times?: readonly number[] } = {},
 ): Promise<LiveCapture> {
   try {
     return await withArtboardFrame(page, async (channel) => {
+      if (times?.length) return captureFrames(channel, times, { rect, width })
       const result = await channel.send({
         type: 'thumbnail',
         width: width ?? 1024,

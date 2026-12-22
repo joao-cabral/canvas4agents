@@ -3,6 +3,36 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Small animations on the canvas.** CSS animations and the Web Animations API are now part of
+  the canvas; what a script draws frame by frame still only plays.
+  - Stills, captures, element snapshots and PNG, SVG and PDF exports show animations settled
+    (finite ones over, endless ones at their start). Before, an element that fades in from its own
+    `opacity: 0` was missing from them.
+  - An **Animation** button in the header of an artboard that has any plays it in place: the first
+    frame for a moment, then the movement to its end (`PlayMotionButton`, `playArtboardMotion`).
+  - **Export the animation** of an artboard or an element: GIF, animated WebP (with an optional
+    transparent background), MP4 and animated SVG, from the Export menu (when the artboard has
+    animations) and `canvas_export` (`gif`, `webp`, `mp4`, `animated-svg`). Drawn frame by frame,
+    so none is late or dropped; an entrance holds its last frame 1.2 s before it loops, and
+    endless animations alone loop with no jump. At most 15 s. MP4 needs a browser with an H.264
+    encoder (Chrome, Edge).
+  - The Export menu no longer locks while a file is made: more exports wait in a queue, each with
+    what the artboard showed when it was asked for, and the status line says the progress.
+  - **Component code** (`component`, `componentCode`): the HTML of an artboard or element with only
+    the CSS it uses, under a root of its own that leaves the project around it alone.
+  - The preview has play, pause, restart and a time bar when the page has animations.
+  - `canvas_capture` takes `times` (1 to 8, in ms): one labelled frame per time in one image, and
+    how long the animations last. `canvas_create` tells the agent how to write them.
+  - Bridge: the `motion` command (`ArtboardMotion`) and `time` on `thumbnail`;
+    `captureArtboardPage` takes `times`; `LiveCapture` has `motion`. New copy: `motion`.
+  - The `canvas4agents-design` skill has a section on small animations.
+
+- **Fixed: borders and paddings missing from images.** A shorthand with a `var()` followed by one
+  of its longhands (`border: 2px solid var(--a); border-top-color: var(--b)`, a common spinner)
+  was lost in stills, captures and PNG, SVG and PDF exports.
+
 ## 0.3.0-alpha.22
 
 - **`liveUrl` can follow the state's hub port.** `StudioApp` / `mountStudio` take `liveUrl` as a

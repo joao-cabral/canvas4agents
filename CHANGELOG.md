@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.24
 
 - **You hear of new versions.** The MCP server asks npm once a day whether there is a newer
   version. The Studio shows a notice with how to update for your install (npx, global, in a

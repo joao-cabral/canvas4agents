@@ -41,10 +41,10 @@ the Studio on them. The agent also gets the link.
 
 ```sh
 # Claude Code
-claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
+claude mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio
 
 # Codex
-codex mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio
+codex mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio
 ```
 
 Cursor (`~/.cursor/mcp.json`, or `.cursor/mcp.json` in your project) and other clients with a
@@ -53,7 +53,7 @@ JSON config:
 ```json
 {
   "mcpServers": {
-    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp", "--studio"] }
+    "canvas4agents": { "command": "npx", "args": ["-y", "@canvas4agents/mcp@latest", "--studio"] }
   }
 }
 ```
@@ -133,8 +133,8 @@ The server ships an agent skill, `canvas4agents-design`, that tells the agent ho
 the canvas: read the project's brief, reuse its components, and fix what the design check finds.
 
 ```sh
-npx -y @canvas4agents/mcp install-skill --claude   # Claude Code: ~/.claude/skills/
-npx -y @canvas4agents/mcp install-skill --codex    # Codex: ~/.agents/skills/
+npx -y @canvas4agents/mcp@latest install-skill --claude   # Claude Code: ~/.claude/skills/
+npx -y @canvas4agents/mcp@latest install-skill --codex    # Codex: ~/.agents/skills/
 ```
 
 Clients without skills get it as the MCP prompt `canvas4agents-design`.

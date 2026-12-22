@@ -14,6 +14,7 @@ export {
   STUDIO_EXPORT_LIMIT,
   STUDIO_MESSAGE_LIMIT,
   type StudioState,
+  type StudioUpdate,
 } from '../api.js'
 export {
   createStudioBackend,

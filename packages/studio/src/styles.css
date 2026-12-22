@@ -136,6 +136,54 @@
   cursor: pointer;
 }
 
+/* A new version (ui/update-notice.tsx): at the bottom left, above the status line. */
+.c4a-studio-update {
+  position: absolute;
+  bottom: 58px;
+  left: 16px;
+  z-index: 15;
+  box-sizing: border-box;
+  width: 280px;
+  max-width: calc(100% - 32px);
+  padding: 10px 12px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius);
+  background: var(--c4a-surface);
+  box-shadow: var(--c4a-shadow);
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.c4a-studio-main[data-one-pill] .c4a-studio-update {
+  bottom: 146px;
+  left: 12px;
+}
+.c4a-studio-update p {
+  margin: 0;
+}
+.c4a-studio-update-title {
+  color: var(--c4a-fg);
+  font-weight: 600;
+}
+.c4a-studio-update-command {
+  display: block;
+  margin-top: 6px;
+  color: var(--c4a-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.c4a-studio-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.c4a-studio-update-actions a {
+  text-decoration: none;
+}
+
 /* Artboard header actions (Design, Chat, "⋯"), next to "Keep this". */
 .c4a-studio-action {
   height: 22px;

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { basename, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
   CaptureQueue,
@@ -24,6 +25,7 @@ import { editorOpener, openBrowser } from './open-browser.js'
 import { projectFolder } from './project-folder.js'
 import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
 import { installSkillCommand } from './skill.js'
+import { createUpdateCheck, updateSteps, updateText } from './update-check.js'
 
 const HELP = `canvas4agents-mcp: MCP server for editing HTML documents with version checks.
 
@@ -69,6 +71,8 @@ Options:
   --allow-host <host>     With --http: another Host header to accept (repeatable), such as a
                           tunnel's host for clients that only reach servers on the internet.
                           Anyone who reaches that host can use the server.
+  --no-update-check       Do not ask npm (once a day) whether there is a newer version. The
+                          NO_UPDATE_NOTIFIER environment variable does the same.
   -h, --help              Show this help.
 
 install-skill copies the design skill into Claude Code's (~/.claude/skills) or Codex's
@@ -109,6 +113,7 @@ async function main() {
       claude: { type: 'boolean' },
       codex: { type: 'boolean' },
       force: { type: 'boolean' },
+      'no-update-check': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -153,6 +158,22 @@ async function main() {
     }
     return origin
   })
+
+  const version = packageVersion()
+  const steps = updateSteps(fileURLToPath(import.meta.url))
+  const update =
+    steps && !values['no-update-check'] && !process.env.NO_UPDATE_NOTIFIER && !process.env.CI
+      ? createUpdateCheck({ current: version, steps })
+      : undefined
+  update?.start()
+  // The agent hears of a version once while this server runs.
+  let told: string | undefined
+  const notice = () => {
+    const found = update?.notice()
+    if (!found || found.latest === told) return undefined
+    told = found.latest
+    return updateText(found)
+  }
 
   let project: ToolProject | undefined
   let app: CanvasAppOptions | undefined
@@ -213,6 +234,7 @@ async function main() {
           workspace,
           activity: live?.activity ?? (appActivity as ActivityHub),
           captures,
+          ...(update ? { update } : {}),
           // Open, Reveal and the save dialog of "Save as…" run on this machine: only when the
           // client is on it too (stdio). Over HTTP, "Save as…" saves in the project.
           openExports: !values.http,
@@ -236,6 +258,7 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
+        ...(update ? { update } : {}),
         // The server runs on the person's machine: the Export menu's Open and Reveal work here,
         // and its "Save as…" shows this machine's save dialog when the page has no picker.
         openExports: true,
@@ -281,7 +304,6 @@ async function main() {
     log(`Serving the HTML files in ${directory}`)
   }
 
-  const version = packageVersion()
   const create = () =>
     createCanvasMcpServer({
       ...(project ? { project } : {}),
@@ -293,6 +315,7 @@ async function main() {
         : {}),
       ...(app ? { app } : {}),
       ...(values.studio ? { tools: { editorName: 'the Studio' } } : {}),
+      notice,
       version,
     })
 

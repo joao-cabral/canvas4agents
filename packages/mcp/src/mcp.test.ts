@@ -124,6 +124,19 @@ async function connectedMcp(options: Parameters<typeof createCanvasMcpServer>[0]
 }
 
 describe('MCP server', () => {
+  it('adds a notice to the next result that worked', async () => {
+    const notices = ['Version 2 is available']
+    const { call } = await connectedMcp({
+      store: createDirectoryStore(await tempDir()),
+      notice: () => notices.shift(),
+    })
+    const failed = await call('canvas_read', { id: 'nope.html' })
+    expect(failed.isError).toBe(true)
+    expect(failed.content).toHaveLength(1)
+    expect((await call('canvas_list')).content.at(-1)?.text).toBe('Version 2 is available')
+    expect((await call('canvas_list')).content).toHaveLength(1)
+  })
+
   it('serves the design skill as a prompt, unless turned off', async () => {
     const { client } = await connectedMcp({ store: createDirectoryStore(await tempDir()) })
     const { prompts } = await client.listPrompts()

@@ -76,6 +76,7 @@ import type {
   StudioPostResult,
   StudioProject,
   StudioState,
+  StudioUpdate,
 } from '../api.js'
 import { ArtboardMoreMenu, Fold, type FoldedItem } from './artboard-more.js'
 import { capturePage } from './capture-page.js'
@@ -130,6 +131,7 @@ import {
 import { onPageZoomStep, zoomCanvasBy } from './page-zoom-input.js'
 import type { PageZoomStep } from './page-zoom-levels.js'
 import { GridIcon, SquareIcon } from './switcher.js'
+import { UpdateNotice } from './update-notice.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
 
@@ -310,6 +312,16 @@ export function StudioApp(props: StudioAppProps) {
     [],
   )
 
+  // Here, so a dismissed notice stays away through a switch of file.
+  const [dismissed, setDismissed] = useState<string>()
+  const dismissUpdate = useCallback(
+    (version: string) => {
+      setDismissed(version)
+      void api.dismissUpdate?.(version).catch(() => {})
+    },
+    [api],
+  )
+
   useEffect(() => {
     void tick
     let stopped = false
@@ -408,6 +420,8 @@ export function StudioApp(props: StudioAppProps) {
       refresh={refresh}
       status={status}
       submittedAt={submittedAt}
+      onDismissUpdate={dismissUpdate}
+      update={state.update?.latest === dismissed ? undefined : state.update}
     />
   )
 }
@@ -419,6 +433,8 @@ type CanvasProps = Omit<StudioAppProps, 'project' | 'file'> & {
   status: StatusEntry | undefined
   submittedAt: number | undefined
   onStatus: (status: Status | undefined) => void
+  update: StudioUpdate | undefined
+  onDismissUpdate: (version: string) => void
   onSwitchFile: (slug: string) => void
   onSwitchProject: (key: string) => void
   /** Reads the state now (after a change made here). */
@@ -469,6 +485,8 @@ function StudioCanvas({
   status,
   submittedAt,
   onStatus: setStatus,
+  update,
+  onDismissUpdate,
   onSwitchFile,
   onSwitchProject,
   refresh,
@@ -1894,6 +1912,14 @@ function StudioCanvas({
               onLeftChange={setRightPillsLeft}
               sidePanel={panel}
               status={agent.status}
+            />
+          ) : null}
+          {update ? (
+            <UpdateNotice
+              host={host}
+              onDismiss={() => onDismissUpdate(update.latest)}
+              onStatus={setStatus}
+              update={update}
             />
           ) : null}
           <StatusLine at={status?.at} sticky={files.error} text={status?.value} />

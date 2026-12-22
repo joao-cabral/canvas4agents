@@ -84,7 +84,7 @@
               </div>
               <div class="code-line" data-code>
                 <span class="prompt" aria-hidden="true">$</span>
-                <code>npx -y @canvas4agents/mcp --studio</code>
+                <code>npx -y @canvas4agents/mcp@latest --studio</code>
                 <button class="copy" type="button" data-copy hidden>Copy</button>
               </div>
               <p class="req">Needs Node 22+. Works with any MCP client.</p>
@@ -210,21 +210,21 @@
               <p>Run in your terminal, then start a new Claude Code session:</p>
               <figure class="code-card" data-code>
                 <figcaption><span>Terminal</span><button class="copy" type="button" data-copy hidden>Copy</button></figcaption>
-                <pre><code>claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio</code></pre>
+                <pre><code>claude mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio</code></pre>
               </figure>
             </div>
             <div class="client-panel" role="tabpanel" id="p-codex" aria-labelledby="tab-codex">
               <p>Run in your terminal, then start a new Codex session:</p>
               <figure class="code-card" data-code>
                 <figcaption><span>Terminal</span><button class="copy" type="button" data-copy hidden>Copy</button></figcaption>
-                <pre><code>codex mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio</code></pre>
+                <pre><code>codex mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio</code></pre>
               </figure>
               <p>Or add it to <code>~/.codex/config.toml</code>:</p>
               <figure class="code-card" data-code>
                 <figcaption><span>config.toml</span><button class="copy" type="button" data-copy hidden>Copy</button></figcaption>
                 <pre><code>[mcp_servers.canvas4agents]
 command = "npx"
-args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
+args = ["-y", "@canvas4agents/mcp@latest", "--studio"]</code></pre>
               </figure>
             </div>
             <div class="client-panel" role="tabpanel" id="p-cursor" aria-labelledby="tab-cursor">
@@ -235,7 +235,7 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
   "mcpServers": {
     "canvas4agents": {
       "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--studio"]
+      "args": ["-y", "@canvas4agents/mcp@latest", "--studio"]
     }
   }
 }</code></pre>
@@ -250,7 +250,7 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
     "canvas4agents": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--studio"]
+      "args": ["-y", "@canvas4agents/mcp@latest", "--studio"]
     }
   }
 }</code></pre>
@@ -264,7 +264,7 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
   "mcpServers": {
     "canvas4agents": {
       "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--studio"]
+      "args": ["-y", "@canvas4agents/mcp@latest", "--studio"]
     }
   }
 }</code></pre>
@@ -278,7 +278,7 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
   "mcpServers": {
     "canvas4agents": {
       "command": "npx",
-      "args": ["-y", "@canvas4agents/mcp", "--studio"]
+      "args": ["-y", "@canvas4agents/mcp@latest", "--studio"]
     }
   }
 }</code></pre>
@@ -308,7 +308,7 @@ args = ["-y", "@canvas4agents/mcp", "--studio"]</code></pre>
               <p>Any MCP client: add a stdio server named <code>canvas4agents</code> that runs</p>
               <figure class="code-card" data-code>
                 <figcaption><span>Command</span><button class="copy" type="button" data-copy hidden>Copy</button></figcaption>
-                <pre><code>npx -y @canvas4agents/mcp --studio</code></pre>
+                <pre><code>npx -y @canvas4agents/mcp@latest --studio</code></pre>
               </figure>
               <p>
                 ChatGPT's desktop app runs it as a STDIO server: see the

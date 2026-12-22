@@ -12,7 +12,7 @@ embed it: an app, an IDE panel, a plugin, a chat.
 **Status: alpha.** APIs may change before 1.0.
 
 > **Just want to use it?** Add the MCP server to your agent:
-> `claude mcp add canvas4agents -- npx -y @canvas4agents/mcp --studio`. It serves this Studio for
+> `claude mcp add canvas4agents -- npx -y @canvas4agents/mcp@latest --studio`. It serves this Studio for
 > you. See [`@canvas4agents/mcp`](https://www.npmjs.com/package/@canvas4agents/mcp).
 
 ```sh

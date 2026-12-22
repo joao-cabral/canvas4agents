@@ -3,6 +3,19 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **You hear of new versions.** The MCP server asks npm once a day whether there is a newer
+  version. The Studio shows a notice with how to update for your install (npx, global, in a
+  project), What's new and Dismiss (until the next version), and the agent tells you once. Off
+  with `--no-update-check` or `NO_UPDATE_NOTIFIER`; a local build never asks. The install
+  commands now use `@canvas4agents/mcp@latest`.
+  - `@canvas4agents/studio`: `StudioState.update` (`StudioUpdate`), `StudioApi.dismissUpdate`,
+    the host adapter's `openLink`; the backend's `update` option (`notice`, `dismiss`), the
+    `dismissUpdate` op and `POST /api/update/dismiss`, so a host can tell about its own versions.
+  - `@canvas4agents/mcp`: `createCanvasMcpServer` takes `notice`, a line added to the next tool
+    result; `createUpdateCheck`, `updateSteps`, `updateText`.
+
 ## 0.3.0-alpha.22
 
 - **`liveUrl` can follow the state's hub port.** `StudioApp` / `mountStudio` take `liveUrl` as a

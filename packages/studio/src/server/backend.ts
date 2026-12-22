@@ -49,6 +49,7 @@ import {
   type StudioSaveAsResult,
   type StudioSaveResult,
   type StudioState,
+  type StudioUpdate,
 } from '../api.js'
 import type { CaptureQueue, CaptureRequest } from './captures.js'
 import { openOnThisMachine } from './opener.js'
@@ -68,6 +69,14 @@ export type StudioBackendOptions = {
   hubPort?: () => number | undefined
   /** Why the live hub is not running, shown by the app. */
   hubError?: () => string | undefined
+  /**
+   * New versions: `notice` is the one the state tells about (none once dismissed), `dismiss` the
+   * `dismissUpdate` op. A host that ships the Studio gives its own version and steps.
+   */
+  update?: {
+    notice: () => StudioUpdate | undefined
+    dismiss: (version: string) => void | Promise<void>
+  }
   /** The agent's activity (the `activity` op) and how to stop it (`stop`). */
   activity?: ActivityHub
   /** Artboards being written, given with the activity. */
@@ -186,6 +195,8 @@ export type StudioOps = {
     args: { file: string; moves: readonly ArrangeMove[]; baseVersion: string }
     result: StudioArrangeResult
   }
+  /** Stops telling about a new version. */
+  dismissUpdate: { args: { version: string }; result: undefined }
   comments: { args: { file: string }; result: { comments: unknown[] } }
   saveComments: { args: { file: string; comments: readonly unknown[] }; result: undefined }
   /** The components on the project's components file, for the Insert panel. */
@@ -252,6 +263,7 @@ export const STUDIO_OPS = [
   'keepProposal',
   'restoreProposals',
   'arrange',
+  'dismissUpdate',
   'comments',
   'saveComments',
   'components',
@@ -405,10 +417,12 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       const projects = listedProjects.filter(
         (project) => project.files.some((file) => file.count > 0) || project.key === shown,
       )
+      const update = options.update?.notice()
       return {
         hubPort: options.hubPort?.() ?? null,
         hubError: options.hubError?.() ?? null,
         projects: only ? projects.slice(0, 1) : projects,
+        ...(update ? { update } : {}),
       }
     },
 
@@ -582,6 +596,15 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         version: result.version,
         artboards: await file.state(),
       }
+    },
+
+    async dismissUpdate(args) {
+      if (!options.update) throw notFound('update')
+      if (typeof args.version !== 'string' || !args.version || args.version.length > 100) {
+        throw badInput('version is required')
+      }
+      await options.update.dismiss(args.version)
+      return undefined
     },
 
     async comments(args) {

@@ -1,6 +1,6 @@
 {
   "name": "@canvas4agents/workspace",
-  "version": "0.3.0-alpha.22",
+  "version": "0.3.0-alpha.23",
   "description": "The project folder of canvas4agents on disk: canvas files, artboards, comments, migration, trash and an index, as stores the agent contract works on.",
   "license": "MIT",
   "author": "Jo\u00e3o Cabral",
@@ -47,6 +47,6 @@
     "prepack": "cp ../../LICENSE ."
   },
   "dependencies": {
-    "canvas4agents": "0.3.0-alpha.22"
+    "canvas4agents": "0.3.0-alpha.23"
   }
 }

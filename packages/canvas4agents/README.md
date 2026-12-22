@@ -21,7 +21,7 @@ What is in it:
   artboards with pan, zoom, selection, an inspector, layers, comments and a pen.
 - **The agent contract** (`canvas4agents/agent`): list, read, describe and apply with version
   checks, the same over a JS API, MCP and HTTP, in Node, browsers and Workers.
-- **Export** (`canvas4agents/export`): PNG, SVG, PDF and HTML in the browser, no dependency.
+- **Export** (`canvas4agents/export`): PNG, SVG, PDF, HTML, and animations as GIF, WebP, MP4 or SVG, in the browser, no dependency.
 
 Artboards out of view sleep as stills: 24 artboards zoomed out take 191 MB instead of 455 MB in
 Chrome (−58%, [benchmark](https://github.com/joao-cabral/canvas4agents/blob/main/bench/README.md)).
@@ -313,7 +313,7 @@ It also has what a host needs around the agent:
 ## Export
 
 The Studio's Export menu (⇧⌘E) and the `canvas_export` tool save an artboard, one element of it,
-or every artboard of a file as PNG, SVG, PDF or HTML. `canvas4agents/export` does it in the browser
+or every artboard of a file as PNG, SVG, PDF, HTML, or GIF, WebP and MP4 when it is animated. `canvas4agents/export` does it in the browser
 with no dependency, and its writers (PNG, PDF, ZIP), the CSS rewriting and the element page run
 anywhere:
 

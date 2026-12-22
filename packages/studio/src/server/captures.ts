@@ -10,6 +10,8 @@ export type CaptureRequest = {
   id: string
   rect?: LiveRect
   width?: number
+  /** Animation times in ms: one frame each. */
+  times?: number[]
 }
 
 export type CaptureAnswer = { ok: true; capture: LiveCapture } | { ok: false; error: string }
@@ -129,8 +131,15 @@ export class CaptureQueue {
       if (waiting.project !== project || waiting.handed) continue
       waiting.handed = true
       clearTimeout(waiting.pickup)
-      const { requestId, file, id, rect, width } = waiting
-      out.push({ requestId, file, id, ...(rect ? { rect } : {}), ...(width ? { width } : {}) })
+      const { requestId, file, id, rect, width, times } = waiting
+      out.push({
+        requestId,
+        file,
+        id,
+        ...(rect ? { rect } : {}),
+        ...(width ? { width } : {}),
+        ...(times ? { times } : {}),
+      })
     }
     return out
   }

@@ -144,7 +144,10 @@ export interface LiveEditors extends DocumentStore, CollectionStore {
   /** Collection the editor used last shows. */
   readonly shown: string | undefined
   readonly capabilities: LiveCapabilities
-  capture(id: string, options?: { rect?: LiveRect; width?: number }): Promise<LiveCapture>
+  capture(
+    id: string,
+    options?: { rect?: LiveRect; width?: number; times?: number[] },
+  ): Promise<LiveCapture>
   /** A document (or an element of it) as a PNG or SVG file; with `capabilities.export`. */
   exportArtboard?(id: string, options: LiveExportOptions): Promise<LiveExport>
   comments(): LiveComment[]

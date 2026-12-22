@@ -667,6 +667,33 @@ describe('canvas_capture through the capture hook', () => {
     expect(asked).toEqual([['main', 'home', { rect, width: 640 }]])
   })
 
+  it('asks for animation frames, and says what they show', async () => {
+    const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
+    const motion = { times: [0, 300], count: 2, duration: 600, infinite: false }
+    const asked: unknown[] = []
+    let answer: object = { ...image, motion }
+    const tools = createCanvasTools({
+      project,
+      capture: async (_file, _id, options) => {
+        asked.push(options)
+        return answer as typeof image
+      },
+    })
+    const capture = (times: unknown) =>
+      tool(tools, 'canvas_capture').run({ id: 'main:home', times })
+    expect((await capture([0, 300])).text).toContain(
+      'Frames at 0, 300 ms; 2 animations, over at 600 ms',
+    )
+    expect(asked).toEqual([{ times: [0, 300] }])
+    answer = { ...image, motion: { ...motion, count: 0, duration: 0 } }
+    expect((await capture([0, 300])).text).toContain('no CSS or Web Animations API animation')
+    answer = image
+    expect((await capture([0, 300])).text).toContain('older version')
+    for (const times of [[], [-1], [0.5], [70_000], Array(9).fill(0), 300]) {
+      await expect(capture(times)).rejects.toThrow('whole numbers of ms')
+    }
+  })
+
   it("gives the hook's reason, and goes on as before when the hook passes", async () => {
     const { project } = memoryProject({ Main: [{ id: 'home', html: '<h1>Home</h1>' }] })
     const refusing = createCanvasTools({

@@ -14,7 +14,18 @@ The canvas4agents canvas holds the project's artboards: self-contained HTML page
 3. **Reuse the project's components.** `canvas_components` lists them (the "Components" file). Copy their reference HTML with its `data-component` and `data-variant` marks.
 4. **Fix the design check.** When Impeccable's detector is installed, `canvas_create` and `canvas_apply` list its findings (contrast, text size, anti-patterns) for the HTML just written. Fix them with `canvas_apply` unless the brief or the user wants it so, and say which you kept on purpose.
 5. **Arrange with `canvas_arrange`.** When the user asks where artboards go ("put the new proposals below the first one"), place new ones with `canvas_create` (`below`, `after`, `row`) or move existing ones with `canvas_arrange`; check the result with `canvas_describe` without an `id` (the layout: rows, columns, order). Rows are layout only: never create or rename a `group` to start a row, and never edit the canvas manifest (`canvas.json`) or any other file of the canvas by hand.
-6. **Export when the user asks.** For files to share or hand off (PNG, SVG, PDF, HTML), call `canvas_export`: it writes them into the project folder (default `.canvas4agents/exports/`), or where the user asked (`path: "~/Desktop"`), and lists the paths. To look at a design yourself, use `canvas_capture` instead.
+6. **Export when the user asks.** For files to share or hand off (PNG, SVG, PDF, HTML, code), call `canvas_export`: it writes them into the project folder (default `.canvas4agents/exports/`), or where the user asked (`path: "~/Desktop"`), and lists the paths. To look at a design yourself, use `canvas_capture` instead.
+
+## Small animations
+
+Entrances, hovers, loaders and animated icons run on the canvas. When the user asks for one:
+
+1. **Follow the brief's motion rules** (`DESIGN.md`), when it has them. Otherwise keep it short: 150 to 300 ms for feedback, 300 to 700 ms for an entrance, 40 to 100 ms between staggered items, ease-out to enter.
+2. **Write CSS** (`@keyframes`, `transition`) or `element.animate()`, inside the artboard. Prefer `transform` and `opacity`. No script that writes inline styles on every frame: a hand edit in the Studio saves the page as it is at that moment.
+3. **Leave the finished state as the element's own style** and start hidden only in the keyframes (`from { opacity: 0 }` with `animation-fill-mode: both`), so the page is complete without the animation. Under `prefers-reduced-motion: reduce`, turn the movement off.
+4. **Look at the movement.** Call `canvas_capture` with `times` in ms (such as `[0, 150, 300, 600]`; add `rect` to see one element closely): one image with a frame per time, and how long the animations last. Check the order, the overlap and the last frame, fix with `canvas_apply` and capture again. A hover has no frames to capture: check its two states and say the user should try it.
+5. **Tell the user** to click **Animation** in the artboard's header to play it in place, or to open the preview (the play button) to pause and move through it.
+6. **Export it when asked** with `canvas_export`: `gif` (chats, READMEs), `webp` (sites; `transparent` with a `nodeId`), `mp4` (social media, slides), `animated-svg` (light and sharp, browsers) or `component` (the code to put in the project).
 
 ## With Craft installed
 

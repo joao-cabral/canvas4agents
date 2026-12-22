@@ -73,6 +73,7 @@ export function ArtboardMoreMenu({
   onExport,
   onDelete,
   destinations,
+  motion,
 }: {
   /** The artboard's name. */
   name: string
@@ -84,6 +85,8 @@ export function ArtboardMoreMenu({
   onDelete: () => void
   /** Save as… or in the project, in the Export submenu. */
   destinations?: ExportDestinations | undefined
+  /** It has animations: the formats that keep them are offered. */
+  motion?: boolean
 }) {
   const menu = usePopover()
   const rows = useRef<HTMLDivElement>(null)
@@ -128,7 +131,7 @@ export function ArtboardMoreMenu({
             close()
             onExport(request)
           }}
-          scopes={{ artboard: name }}
+          scopes={{ artboard: name, ...(motion ? { motion } : {}) }}
         />
       </>
     )

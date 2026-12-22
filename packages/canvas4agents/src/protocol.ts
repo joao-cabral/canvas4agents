@@ -254,16 +254,30 @@ export type ArtboardCommand =
    * Low-resolution image of the whole artboard: `width` px wide and at most `maxHeight` px tall.
    * Lets the host replace an idle iframe by an image. Answers `thumbnail`. `settle` first waits
    * (a few seconds at most) for the page's images and web fonts, as an export does: a capture
-   * measures and draws the page as it ends up, not half loaded.
+   * measures and draws the page as it ends up, not half loaded. Animations show settled (finite
+   * ones over, endless ones at their start), or as they are `time` ms after they start.
    */
-  | { type: 'thumbnail'; width?: number; maxHeight?: number; settle?: boolean }
+  | { type: 'thumbnail'; width?: number; maxHeight?: number; settle?: boolean; time?: number }
+  /**
+   * The page's CSS and Web Animations API animations: `play`, `pause`, `restart`, or `seek` to
+   * `time` ms (which pauses them); without an action, only their state. What a script animates by
+   * itself is not reached. Answers `motion`.
+   */
+  | { type: 'motion'; action?: 'play' | 'pause' | 'restart' | 'seek'; time?: number }
   /**
    * Copy of the page for an export (`inlineSnapshot` in `canvas4agents/export` makes it an SVG):
    * its body as XHTML, its style sheets, its size; with `path`, the box of that element, and with
    * `transparent`, no page background (and, with `path`, nothing but the element). Waits up to
-   * 8 s for images and fonts. Answers `exportSnapshot`.
+   * 8 s for images and fonts. Animations show settled, or as they are at `time` ms; with
+   * `animated` the copy keeps them running. Answers `exportSnapshot`.
    */
-  | { type: 'exportSnapshot'; path?: string; transparent?: boolean }
+  | {
+      type: 'exportSnapshot'
+      path?: string
+      transparent?: boolean
+      time?: number
+      animated?: boolean
+    }
   /** Writes a `--*` variable on the `<html>` style, which beats the `:root` rule. */
   | { type: 'setRootVariable'; name: string; value: string; preview?: boolean }
   /** Describes the element at `path` (`''` = `<body>`) without changing the selection. */
@@ -381,6 +395,24 @@ export type ArtboardThumbnail = {
   fullHeight?: number
 }
 
+/** Answer of `motion`, in ms. */
+export type ArtboardMotion = {
+  /** Animations found; 0 = nothing to play. */
+  count: number
+  /** When the last one ends; an endless one counts one iteration. */
+  duration: number
+  infinite: boolean
+  /** Time since they started (past `duration` when `infinite`). */
+  time: number
+  playing: boolean
+  /** When the last animation that ends is over; 0 without one. */
+  end: number
+  /** How long the endless ones take to be back where they were, all together; 0 without one. */
+  loop: number
+  /** When every endless one has started. */
+  loopStart: number
+}
+
 export type ArtboardResult = {
   ok: boolean
   /**
@@ -400,6 +432,7 @@ export type ArtboardResult = {
   measure?: ArtboardMeasure
   snapshot?: ArtboardSnapshot
   thumbnail?: ArtboardThumbnail
+  motion?: ArtboardMotion
   exportSnapshot?: ExportSnapshot
 }
 
@@ -501,6 +534,8 @@ const LIMITS = {
 
 /** Coordinate ceiling: far above any real page. */
 const COORDINATE_LIMIT = 100_000
+/** Ceiling of an animation time: a day. */
+const MOTION_MAX_MS = 86_400_000
 const NODE_ID = /^n\d{1,7}$/
 const PATH = /^(\d{1,5}(\.\d{1,5}){0,80})?$/
 const TAG = /^[a-z][a-z0-9-]*$/
@@ -898,6 +933,24 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
         pageWidth,
         pageHeight,
         ...(fullHeight && fullHeight >= pageHeight ? { fullHeight } : {}),
+      }
+    }
+  }
+  if ('motion' in raw) {
+    const item = record(raw.motion)
+    const count = finite(item?.count, 0)
+    const duration = finite(item?.duration, 0, MOTION_MAX_MS)
+    const time = finite(item?.time, 0, MOTION_MAX_MS)
+    if (item && count !== null && duration !== null && time !== null) {
+      result.motion = {
+        count,
+        duration,
+        infinite: item.infinite === true,
+        time,
+        playing: item.playing === true,
+        end: finite(item.end, 0, MOTION_MAX_MS) ?? 0,
+        loop: finite(item.loop, 0, MOTION_MAX_MS) ?? 0,
+        loopStart: finite(item.loopStart, 0, MOTION_MAX_MS) ?? 0,
       }
     }
   }

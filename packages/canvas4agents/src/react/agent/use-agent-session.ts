@@ -16,8 +16,9 @@ import {
 import { contentVersion } from '../../agent/version.js'
 import { exportEditorArtboards } from '../editor/export-artboards.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
+import { artboardWidth, viewHeight } from '../frame/viewport.js'
 import type { CanvasComment } from '../types.js'
-import { captureArtboard } from './capture-artboard.js'
+import { captureArtboard, captureArtboardPage } from './capture-artboard.js'
 
 export type AgentSessionOptions = {
   editor: CanvasEditor
@@ -125,14 +126,34 @@ export function useAgentSession({
       {
         rect,
         width,
+        times,
         ...target
-      }: { rect?: LiveRect; width?: number; collection?: string; project?: string },
+      }: {
+        rect?: LiveRect
+        width?: number
+        times?: number[]
+        collection?: string
+        project?: string
+      },
     ): Promise<LiveCapture> => {
       if (!inCollection(target) || !documentOf(id)) throw new Error(`No artboard "${id}".`)
-      return captureArtboard(() => editorRef.current, id, {
-        ...(rect ? { rect } : {}),
-        ...(width ? { width } : {}),
-      })
+      const options = { ...(rect ? { rect } : {}), ...(width ? { width } : {}) }
+      if (times?.length) {
+        // In a frame of its own: the animations the person is watching do not move.
+        await editorRef.current.settle(id)
+        const current = editorRef.current
+        const artboard = current.artboards.find((entry) => entry.id === id)
+        return captureArtboardPage(
+          {
+            html: current.htmlOf(id),
+            width: artboardWidth(artboard?.width, current.viewport),
+            viewportHeight: viewHeight(current.viewport),
+            ...(current.bridge ? { bridge: current.bridge } : {}),
+          },
+          { ...options, times },
+        )
+      }
+      return captureArtboard(() => editorRef.current, id, options)
     }
 
     // Drawn in a throwaway frame (`canvas4agents/export`): the canvas is not woken or moved.
@@ -165,6 +186,7 @@ export function useAgentSession({
         pageWidth: file.pageWidth ?? 0,
         pageHeight: file.pageHeight ?? 0,
         ...(file.missing?.length ? { missing: file.missing } : {}),
+        ...(file.duration ? { duration: file.duration } : {}),
       }
     }
 

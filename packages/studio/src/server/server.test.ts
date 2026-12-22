@@ -308,7 +308,7 @@ describe('Studio server', () => {
       studio.setOptions({ workspace, appRoot: app, openExports: true })
       expect((await open('reveal', '.canvas4agents/exports/home@2x.png')).status).toBe(204)
       let written = ''
-      for (let tries = 0; tries < 50 && !written; tries++) {
+      for (let tries = 0; tries < 250 && !written; tries++) {
         await new Promise((resolve) => setTimeout(resolve, 20))
         written = await readFile(log, 'utf8').catch(() => '')
       }

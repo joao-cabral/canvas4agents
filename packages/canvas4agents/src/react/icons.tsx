@@ -54,6 +54,8 @@ export const SectionIcon = icon(
 export const UndoIcon = icon(<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />)
 export const RedoIcon = icon(<path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3" />)
 export const PlayIcon = icon(<path d="M7 4l13 8-13 8z" />)
+export const PauseIcon = icon(<path d="M8 5v14M16 5v14" />)
+export const RestartIcon = icon(<path d="M4 4v6h6M4.5 10a8 8 0 1 1-.5 4" />)
 export const SlidersIcon = icon(
   <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4" />,
 )

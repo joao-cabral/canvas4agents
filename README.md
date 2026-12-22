@@ -177,7 +177,7 @@ the browser. This is a preview: hosts differ in what they support.
 - **Components**: mark elements with `data-component="Name"` on a "Components" canvas file. The
   agent reuses them, and they show in the Insert panel.
 - **Design brief**: a `DESIGN.md` (and `PRODUCT.md`) at the project root is the agent's brief.
-- **Export**: PNG, SVG, PDF or HTML, from the Studio or by the agent (`canvas_export`).
+- **Export**: PNG, SVG, PDF, HTML, component code, or the animation as GIF, WebP, MP4 or SVG, from the Studio or by the agent (`canvas_export`).
 - **Arrange**: drag artboards by their name, or ask the agent to lay them out.
 
 ## Where your canvases live

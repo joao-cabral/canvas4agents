@@ -1,9 +1,13 @@
+import { componentCode } from '../../export/component.js'
 import {
   DEFAULT_EXPORT_FOLDER,
   EXPORT_FORMATS,
+  EXPORT_MIME,
   type ExportFormat,
   exportBaseName,
   exportDestination,
+  exportEnding,
+  isAnimatedFormat,
   joinOutside,
   uniqueNames,
 } from '../../export/files.js'
@@ -114,7 +118,7 @@ export type CanvasToolsDeps = {
   capture?: (
     file: ToolFile,
     id: string,
-    options: { rect?: LiveRect; width?: number },
+    options: { rect?: LiveRect; width?: number; times?: number[] },
   ) => Promise<LiveCapture | undefined>
   /**
    * Where the user opens the editor on a file (such as the Studio's address). The tools give it to
@@ -167,6 +171,10 @@ const TITLES: Record<CanvasToolName, string> = {
   canvas_design_context: 'Read the design brief',
   canvas_arrange: 'Arrange the artboards',
 }
+
+/** Most frames one capture draws, and the latest time (ms) of a frame. */
+const CAPTURE_TIMES_MAX = 8
+const CAPTURE_TIME_LIMIT = 60_000
 
 /** Validates the create input beyond its schema, so a bad call explains itself. */
 export function parseCreateInput(input: unknown): {
@@ -284,14 +292,38 @@ const wholeIn = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 
 /** Validates the capture input beyond its schema, as canvas_create does its widths. */
-export function parseCaptureInput(input: unknown): { rect?: LiveRect; width?: number } {
-  const { rect, width } = (input ?? {}) as { rect?: unknown; width?: unknown }
+export function parseCaptureInput(input: unknown): {
+  rect?: LiveRect
+  width?: number
+  times?: number[]
+} {
+  const { rect, width, times } = (input ?? {}) as {
+    rect?: unknown
+    width?: unknown
+    times?: unknown
+  }
+  if (
+    times !== undefined &&
+    times !== null &&
+    (!Array.isArray(times) ||
+      times.length < 1 ||
+      times.length > CAPTURE_TIMES_MAX ||
+      !times.every((time) => wholeIn(time, 0, CAPTURE_TIME_LIMIT)))
+  ) {
+    throw new Error(
+      `The times ${JSON.stringify(times)} are not 1 to ${CAPTURE_TIMES_MAX} whole numbers of ms from 0 to ${CAPTURE_TIME_LIMIT}, such as [0, 200, 400].`,
+    )
+  }
+  const rest = {
+    ...(typeof width === 'number' ? { width } : {}),
+    ...(Array.isArray(times) ? { times: times as number[] } : {}),
+  }
   if (width !== undefined && width !== null && !wholeIn(width, 64, 1024)) {
     throw new Error(
       `The image width ${JSON.stringify(width)} is not a whole number of px from 64 to 1024; pass one, or none for 1024.`,
     )
   }
-  if (rect === undefined || rect === null) return typeof width === 'number' ? { width } : {}
+  if (rect === undefined || rect === null) return rest
   const { x, y, width: w, height: h } = rect as Record<string, unknown>
   const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
   if (
@@ -311,7 +343,7 @@ export function parseCaptureInput(input: unknown): { rect?: LiveRect; width?: nu
   }
   return {
     rect: { x, y, width: w, height: h } as LiveRect,
-    ...(typeof width === 'number' ? { width } : {}),
+    ...rest,
   }
 }
 
@@ -340,10 +372,23 @@ export type ExportInput = {
 
 /** Validates canvas_export's input beyond its schema (and the folder: inside the project). */
 /** canvas_capture's text: the image's size, and when the page was too tall, what it leaves out. */
-export function captureText(ref: string, image: LiveCapture): string {
-  const size = `${ref}: ${image.width}x${image.height} px`
+export function captureText(ref: string, image: LiveCapture, times?: readonly number[]): string {
+  const size = `${ref}: ${image.width}x${image.height} px${motionText(image, times)}`
   if (image.pageHeight === undefined || image.shownHeight === undefined) return size
   return `${size}. Cropped: the page is ${Math.round(image.pageHeight)} px tall and the image shows its top ${Math.round(image.shownHeight)} px; the rest (such as a footer) is not in it.`
+}
+
+function motionText(image: LiveCapture, times?: readonly number[]): string {
+  const { motion } = image
+  if (!motion) {
+    return times ? '. The open editor is an older version: it ignored `times`' : ''
+  }
+  const frames = `. Frames at ${motion.times.join(', ')} ms`
+  if (!motion.count) {
+    return `${frames}, all alike: the page has no CSS or Web Animations API animation when it loads (one that starts on hover or that a script draws frame by frame cannot be captured by time)`
+  }
+  const length = Math.round(motion.duration)
+  return `${frames}; ${motion.count} animation${motion.count === 1 ? '' : 's'}, ${motion.infinite ? `endless (one pass takes ${length} ms)` : `over at ${length} ms`}`
 }
 
 export function parseExportInput(input: unknown): ExportInput {
@@ -1052,7 +1097,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   add(
     'canvas_capture',
     async (input, call = {}) => {
-      const { rect, width } = parseCaptureInput(input)
+      const options = parseCaptureInput(input)
       const { file, id } = await target(input as { id: string; file?: string })
       if (!(await has(file, id))) {
         throw new Error(
@@ -1064,10 +1109,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         file,
         { ...callLabel('capture', await nameOf(file, id)), artboard: id },
         async () => {
-          const options = { ...(rect ? { rect } : {}), ...(width ? { width } : {}) }
           if (deps.capture && !(await liveStore(file))) {
             const image = await deps.capture(file, id, options)
-            if (image) return { text: captureText(qualified(file, id), image), image }
+            if (image) {
+              return { text: captureText(qualified(file, id), image, options.times), image }
+            }
           }
           const editors = await liveOn(file)
           if (!editors.capabilities.capture) {
@@ -1079,7 +1125,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
               : qualifyId(file.slug, id)
             : qualifyId(liveRef(file), id)
           const image = await editors.capture(ref, options)
-          return { text: captureText(qualified(file, id), image), image }
+          return { text: captureText(qualified(file, id), image, options.times), image }
         },
       )
     },
@@ -1135,18 +1181,23 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         const element = nodeId ? `-${nodeId.replace(/\./g, '-')}` : ''
         const files: { name: string; data: Uint8Array; size?: string }[] = []
         const missing = new Set<string>()
-        if (format === 'html') {
+        if (format === 'html' || format === 'component') {
           for (const { file, id } of picked) {
             const document = await (await source(file)).get(id)
             if (!document) throw new Error(`No artboard "${id}" in the file "${file.name}".`)
-            const html = nodeId ? elementDocument(document.html, nodeId) : document.html
+            const html =
+              format === 'component'
+                ? componentCode(document.html, nodeId)
+                : nodeId
+                  ? elementDocument(document.html, nodeId)
+                  : document.html
             if (html === undefined) {
               throw new Error(
                 `No element ${nodeId} in ${qualified(file, id)}: find its id with canvas_describe.`,
               )
             }
             files.push({
-              name: `${exportBaseName(await nameOf(file, id))}${element}.html`,
+              name: `${exportBaseName(await nameOf(file, id))}${element}${exportEnding(format)}`,
               data: new TextEncoder().encode(html),
             })
           }
@@ -1158,6 +1209,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
             height: number
             pageWidth: number
             pageHeight: number
+            duration?: number
           }[] = []
           for (const { file, id } of picked) {
             const editors = await liveOn(file)
@@ -1172,11 +1224,18 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
                 : qualifyId(file.slug, id)
               : qualifyId(liveRef(file), id)
             const out = await editors.exportArtboard(ref, {
-              format: format === 'svg' ? 'svg' : 'png',
+              format: format === 'pdf' ? 'png' : format,
               scale,
               ...(nodeId ? { nodeId } : {}),
-              ...(format === 'png' && request.transparent ? { transparent: true } : {}),
+              ...(['png', 'webp', 'animated-svg'].includes(format) && request.transparent
+                ? { transparent: true }
+                : {}),
             })
+            if (isAnimatedFormat(format) && out.mimeType !== EXPORT_MIME[format]) {
+              throw new Error(
+                `${capitalize(editorName)} is an older version that cannot export animations: reload or update it.`,
+              )
+            }
             for (const url of out.missing ?? []) missing.add(url)
             rendered.push({
               name: exportBaseName(await nameOf(file, id)),
@@ -1185,6 +1244,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
               height: out.height,
               pageWidth: out.pageWidth,
               pageHeight: out.pageHeight,
+              ...(out.duration ? { duration: out.duration } : {}),
             })
           }
           if (format === 'pdf') {
@@ -1214,9 +1274,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           } else {
             for (const page of rendered) {
               files.push({
-                name: `${page.name}${element}${format === 'png' && scale === 2 ? '@2x' : ''}.${format}`,
+                name: `${page.name}${element}${format === 'png' && scale === 2 ? '@2x' : ''}${exportEnding(format)}`,
                 data: page.data,
-                size: `${page.width}x${page.height} px`,
+                size: `${page.width}x${page.height} px${page.duration ? `, ${(page.duration / 1000).toFixed(1)} s` : ''}`,
               })
             }
           }

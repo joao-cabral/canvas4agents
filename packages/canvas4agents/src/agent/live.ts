@@ -84,11 +84,26 @@ export type LiveCapture = {
   pageHeight?: number
   /** Page px from the top the image covers, when it is cropped (`pageHeight` is set). */
   shownHeight?: number
+  /** A capture with `times`: the frames in the image, and the animations the page has. */
+  motion?: LiveCaptureMotion
 }
 
-/** What an editor renders for `export`: a PNG at a scale, or an SVG. */
+export type LiveCaptureMotion = {
+  /** Time of each frame in ms, in reading order. */
+  times: number[]
+  /** Animations found (CSS and Web Animations API). */
+  count: number
+  /** When the last one ends, in ms; an endless one counts one iteration. */
+  duration: number
+  infinite: boolean
+}
+
+const LIVE_EXPORT_FORMATS = ['png', 'svg', 'gif', 'webp', 'mp4', 'animated-svg'] as const
+export type LiveExportFormat = (typeof LIVE_EXPORT_FORMATS)[number]
+
+/** What an editor renders for `export`: an image (PNG at a scale, SVG) or an animation. */
 export type LiveExportOptions = {
-  format: 'png' | 'svg'
+  format: LiveExportFormat
   /** PNG pixels per CSS px. Default 2. */
   scale?: number
   /** An element (path from `<body>`, as canvas_describe numbers them): the file is cropped to it. */
@@ -109,6 +124,8 @@ export type LiveExport = {
   pageHeight: number
   /** Images or fonts that could not be inlined (they are missing from the file). */
   missing?: string[]
+  /** Length of an animation, in ms. */
+  duration?: number
 }
 
 export type LiveWriteResult = { ok: true; version: string } | { ok: false; current?: LiveDocument }
@@ -160,6 +177,7 @@ export type LiveServerMessage =
       project?: string
       rect?: LiveRect
       width?: number
+      times?: number[]
     }
   | ({
       type: 'export'
@@ -204,7 +222,13 @@ export type LiveSource = {
   /** Image of a document, or of a part of it. */
   capture?: (
     id: string,
-    options: { rect?: LiveRect; width?: number; collection?: string; project?: string },
+    options: {
+      rect?: LiveRect
+      width?: number
+      times?: number[]
+      collection?: string
+      project?: string
+    },
   ) => Promise<LiveCapture>
   /** A document (or one of its elements) as a PNG or SVG file. */
   export?: (
@@ -347,13 +371,14 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
         const capture = await source.capture(message.id, {
           ...(message.rect ? { rect: message.rect } : {}),
           ...(message.width ? { width: message.width } : {}),
+          ...(message.times?.length ? { times: message.times } : {}),
           ...target(message),
         })
         reply({ ok: true, capture })
       } else if (message.type === 'export') {
         if (!source.export) return reply({ ok: false, error: 'Export is not available.' })
         const exported = await source.export(message.id, {
-          format: message.format === 'svg' ? 'svg' : 'png',
+          format: LIVE_EXPORT_FORMATS.find((format) => format === message.format) ?? 'png',
           ...(typeof message.scale === 'number' ? { scale: message.scale } : {}),
           ...(typeof message.nodeId === 'string' ? { nodeId: message.nodeId } : {}),
           ...(message.transparent === true ? { transparent: true } : {}),

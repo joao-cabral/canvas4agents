@@ -2532,3 +2532,86 @@ pre code {
     gap: 8px;
   }
 }
+
+/* Privacy: a reading page, one column */
+
+.prose {
+  max-width: 744px;
+  padding-top: 80px;
+  padding-bottom: 96px;
+  color: var(--fg-muted);
+}
+
+.prose h1 {
+  color: var(--fg);
+  font-size: 44px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+.prose h2 {
+  margin: 56px 0 0;
+  scroll-margin-top: 84px;
+  color: var(--fg);
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.prose h3 {
+  margin-top: 32px;
+  color: var(--fg);
+  font-size: 17px;
+}
+
+.prose p,
+.prose ul {
+  margin-top: 16px;
+}
+
+.prose .prose-date {
+  margin-bottom: 32px;
+  font: 13px / 1.5 var(--mono);
+}
+
+.prose ul {
+  display: grid;
+  gap: 10px;
+}
+
+.prose li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.prose li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 6px;
+  height: 6px;
+  background: var(--line-strong);
+}
+
+.prose strong {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.prose a {
+  color: var(--fg);
+}
+
+@media (max-width: 640px) {
+  .prose {
+    padding-top: 48px;
+    padding-bottom: 64px;
+  }
+
+  .prose h1 {
+    font-size: 34px;
+  }
+}

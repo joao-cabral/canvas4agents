@@ -91,3 +91,12 @@ overwrites the other"), not adjectives. No "revolutionary", no "AI-powered" as a
 - No gradients of purple and blue, no glow everywhere, no glassmorphism.
 - No more than one lime element competing in a viewport besides the agent's cursor.
 - No stock illustrations: every visual is the canvas, artboards and cursors.
+
+## Decisions log
+
+- 2026-12-22: Review links use the Studio's theme, not the site's: the review page is the same
+  canvas, without editing.
+- 2026-12-22: Anyone with a review link can view the designs and the comments. Commenting needs a
+  sign-in with Google or GitHub, asked for only when the person sends, and the draft is kept.
+- 2026-12-22: A review link shows a fixed copy until its owner updates it, so people comment on the
+  same version. The owner can resolve or delete any comment.

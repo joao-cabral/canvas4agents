@@ -85,6 +85,9 @@ export type ArtboardCommands = {
   redo: () => void
 }
 
+/** What the person looking may do with a comment. Left out, it is allowed. */
+export type CanvasCommentAccess = { edit?: boolean; resolve?: boolean; remove?: boolean }
+
 /** A comment pinned to an element of an artboard. */
 export type CanvasComment = {
   id: string
@@ -95,6 +98,10 @@ export type CanvasComment = {
   target: { tag: string; label: string; text: string }
   body: string
   authorName: string | null
+  /** The author's photo; without it, or when it does not load, their initials. */
+  authorAvatarUrl?: string | null
+  /** For comments of several people: hides the actions this person cannot take. */
+  access?: CanvasCommentAccess
   /** ISO date. */
   createdAt: string
   resolvedAt: string | null
@@ -108,6 +115,7 @@ export type CanvasCommentReply = {
   /** `assistant` = written by the agent: its pin becomes double (author + assistant). */
   author: 'user' | 'assistant'
   authorName: string | null
+  authorAvatarUrl?: string | null
   body: string
   createdAt: string
   sentToAssistant?: boolean

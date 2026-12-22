@@ -45,6 +45,7 @@ export type ArtboardOutline = {
 export type ArtboardCommentPin = {
   id: string
   authorName: string | null
+  authorAvatarUrl?: string | null | undefined
   withAssistant: boolean
   label: string
   rect: ArtboardRect
@@ -451,6 +452,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             >
               <CommentPin
                 active={pin.active}
+                authorAvatarUrl={pin.authorAvatarUrl}
                 authorName={pin.authorName}
                 label={pin.label}
                 onClick={() => onPin?.(pin.id)}

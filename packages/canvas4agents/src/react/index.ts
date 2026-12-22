@@ -197,6 +197,7 @@ export type {
   ArtboardStyleOptions,
   CanvasArtboard,
   CanvasComment,
+  CanvasCommentAccess,
   CanvasCommentReply,
   CanvasCommentsAdapter,
   CanvasNewComment,

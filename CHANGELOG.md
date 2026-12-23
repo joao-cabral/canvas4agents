@@ -5,11 +5,13 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
-- **Share a canvas file by link (not open yet).** Share, next to Export, makes a link to the
+- **Share a canvas file by link.** Share, next to Export, makes a link to the
   artboards you choose: anyone with it sees them, and comments after signing in. The comments come
   to the canvas while the Studio is open, your replies and resolves go back, and the link keeps
-  the version you sent until you choose Update link. The review service is not public yet: the
-  button only shows with `CANVAS4AGENTS_REVIEW_URL` set.
+  the version you sent until you choose Update link. Nothing is sent to the review service
+  (`app.canvas4agents.dev`) until you sign in from Share. `CANVAS4AGENTS_REVIEW_URL=off` removes
+  the button, an address there uses another service, and with `--http` Share is always off. See the
+  [privacy policy](https://canvas4agents.dev/privacy/).
   - `@canvas4agents/studio/server`: `createReviewLinks` and the backend's `review` option; the ops
     `share`, `stopSharing`, `signInToShare` and `signOutOfShare`. The account and the links are in
     `~/.config/canvas4agents/review-links.json`, for this person only, never in the project.

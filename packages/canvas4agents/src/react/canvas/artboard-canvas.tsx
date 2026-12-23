@@ -70,6 +70,7 @@ import { gridPlaces } from './grid.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
+import { useTouchCamera } from './use-touch-camera.js'
 
 const ZOOM_MIN = 0.05
 const ZOOM_MAX = 4
@@ -590,14 +591,54 @@ export function ArtboardCanvas({
     }
   }, [editor.extensions, zoomAt, updateCamera, wheel, reveal, handles, viewportBox])
 
+  const { send } = editor
+  // A tap on a still wakes the artboard, and reaches the page once it loads.
+  const tapOnLoad = useRef<{ artboardId: string; x: number; y: number } | undefined>(undefined)
+  const tapArtboard = useCallback(
+    (artboardId: string, page: Element, at: { x: number; y: number }) => {
+      const rect = page.getBoundingClientRect()
+      const { zoom } = cameraRef.current
+      const point = { x: (at.x - rect.left) / zoom, y: (at.y - rect.top) / zoom }
+      if (handles.current.get(artboardId)?.frame.current) {
+        void send(artboardId, { type: 'tap', ...point })
+        return
+      }
+      tapOnLoad.current = { artboardId, ...point }
+      setAwake(artboardId)
+      editor.selectArtboard(artboardId)
+    },
+    [handles, send, editor.selectArtboard],
+  )
+  useEffect(() => {
+    const tap = tapOnLoad.current
+    if (!tap || !loads[tap.artboardId] || !handles.current.get(tap.artboardId)?.frame.current)
+      return
+    tapOnLoad.current = undefined
+    void send(tap.artboardId, { type: 'tap', x: tap.x, y: tap.y })
+  }, [loads, handles, send])
+  const readCamera = useCallback(() => cameraRef.current, [])
+  const writeCamera = useCallback((next: CanvasCamera) => updateCamera(() => next), [updateCamera])
+  const touch = useTouchCamera({
+    enabled: !editor.editable,
+    element: viewportBox,
+    get: readCamera,
+    set: writeCamera,
+    clamp: clampZoom,
+    onTap: tapArtboard,
+  })
+
   // Pan (the hand, Space, or dragging the background): a drag layer covers the artboards.
   const dragFrom = useRef<{ x: number; y: number } | null>(null)
-  const startPan = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 && event.button !== 1) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragFrom.current = { x: event.clientX, y: event.clientY }
-    setPanning(true)
-  }, [])
+  const startPan = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 && event.button !== 1) return
+      if (touch.on && event.pointerType === 'touch') return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      dragFrom.current = { x: event.clientX, y: event.clientY }
+      setPanning(true)
+    },
+    [touch.on],
+  )
   const movePan = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       const from = dragFrom.current
@@ -803,7 +844,7 @@ export function ArtboardCanvas({
   const stillSource = useCallback((artboardId: string) => contentOf(artboardId, true), [contentOf])
   const previousLive = useRef<ReadonlySet<string>>(new Set())
   const [liveKey, setLiveKey] = useState('')
-  const gesture = Boolean(drop) || Boolean(editor.resizeCursorValue)
+  const gesture = Boolean(drop) || Boolean(editor.resizeCursorValue) || touch.touching
   const stillsTrigger = useMemo(
     () => ({ loads, revision: documents.revision, heights, viewport, liveKey }),
     [loads, documents.revision, heights, viewport, liveKey],
@@ -1076,6 +1117,7 @@ export function ArtboardCanvas({
           className="c4a-viewport"
           data-commenting={commentMode || undefined}
           data-panning={panMode || undefined}
+          data-touch={touch.on || undefined}
           onPointerCancel={endPan}
           onPointerDown={(event) => {
             if (

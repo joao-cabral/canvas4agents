@@ -162,6 +162,14 @@ edited by a human and builds on your version.
 
 ![The user rewrites the headline by hand. The agent lists the artboard, sees it was edited by a human, reads the new text and changes only the button.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/hand-edit.gif)
 
+### Share a link for review
+
+**Share** makes a link to the artboards you choose. Anyone with the link sees them; people sign in
+with Google or GitHub to comment. While the Studio is open, their comments come to your canvas,
+where the agent can read them, and your replies go back. Nothing is sent until you sign in from
+Share. See [Review links](packages/mcp/README.md#review-links) and the
+[privacy policy](https://canvas4agents.dev/privacy/).
+
 ### The Studio inside a chat
 
 In chat apps that support MCP Apps, the result of `canvas_create` is a card in the conversation:

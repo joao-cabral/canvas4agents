@@ -154,6 +154,51 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+describe('before the person signs in', () => {
+  it('asks the service for nothing, however long the Studio is open', async () => {
+    review = createReviewLinks({ url: O, file: store(), fetch: service.fetch, interval: 0 })
+    const backend = createStudioBackend({ workspace, review })
+    const mine = { id: 'mine', artboardId: 'home', body: 'Mine', createdAt: '' }
+    await backend.saveComments({ file: file.key, comments: [mine] })
+    for (let poll = 0; poll < 5; poll++) {
+      const { projects } = await backend.state({})
+      expect(projects[0]?.share).toEqual({})
+      await backend.comments({ file: file.key })
+    }
+    // Not even when asked to: these need the account first.
+    await expect(backend.share({ file: file.key, artboards: ['home'] })).rejects.toThrow(/Sign in/)
+    await expect(backend.stopSharing({ file: file.key })).rejects.toThrow(/Sign in/)
+    await expect(review.sync(file)).rejects.toThrow(/Sign in/)
+    await backend.signOutOfShare({})
+    expect(service.calls).toEqual([])
+    await backend.signInToShare({})
+    expect(service.calls[0]).toBe('POST /api/auth/device/code')
+  })
+
+  it('stops asking after a sign-out, with a link still there', async () => {
+    review = createReviewLinks({ url: O, file: store(), fetch: service.fetch, interval: 0 })
+    await signIn()
+    await review.share(file, ['home'])
+    await review.status(file)
+    await review.sync(file)
+    await review.signOut()
+    service.calls = []
+    for (let poll = 0; poll < 5; poll++) {
+      expect((await review.status(file)).link?.url).toBe(`${O}/r/s1`)
+    }
+    expect(service.calls).toEqual([])
+  })
+
+  it('opens the Studio when the file of the links is damaged, and leaves it as it is', async () => {
+    await signIn()
+    await writeFile(store(), '{ broken')
+    const { projects } = await createStudioBackend({ workspace, review }).state({})
+    expect(projects[0]?.share?.error).toMatch(/Could not read your review links/)
+    await expect(review.share(file, ['home'])).rejects.toThrow()
+    expect(await readFile(store(), 'utf8')).toBe('{ broken')
+  })
+})
+
 describe('account', () => {
   it('waits for the approval, and keeps the token private and out of the project', async () => {
     const started = await review.signIn()

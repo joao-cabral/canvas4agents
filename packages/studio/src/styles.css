@@ -732,6 +732,23 @@
 .c4a-studio-share-notice .c4a-button {
   flex-shrink: 0;
 }
+/* As wide in both texts, so nothing moves under the pointer. */
+.c4a-studio-share-copy {
+  width: 82px;
+}
+.c4a-studio-share-copy[data-copied],
+.c4a-studio-share-copy[data-copied]:hover {
+  border-color: transparent;
+  background: #15803d;
+  color: #fff;
+}
+.c4a-studio-share-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .c4a-studio-share-notice {
   display: flex;
   align-items: center;

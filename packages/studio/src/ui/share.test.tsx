@@ -88,3 +88,16 @@ test('without an account the link asks for a sign-in and says why', () => {
   expect(container.textContent).toContain('Sign in again')
   expect(container.textContent).not.toContain('Create link')
 })
+
+test('copying says so on the button, and a copy that fails says why', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  show({ account: 'João', link })
+  await click('Copy link')
+  expect(writeText).toHaveBeenCalledWith(link.url)
+  expect(container.querySelector('.c4a-studio-share-copy')?.textContent).toBe('Copied')
+  writeText.mockRejectedValueOnce(new Error('denied'))
+  await click('Copied')
+  expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/Could not copy/)
+  vi.unstubAllGlobals()
+})

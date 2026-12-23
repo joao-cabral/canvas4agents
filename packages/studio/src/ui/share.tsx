@@ -1,5 +1,5 @@
-import { LinkIcon, Popover, type usePopover } from 'canvas4agents/react'
-import { type RefObject, useState } from 'react'
+import { CheckIcon, LinkIcon, Popover, type usePopover } from 'canvas4agents/react'
+import { type RefObject, useEffect, useState } from 'react'
 import type { StudioApi, StudioHostAdapter, StudioShare } from '../api.js'
 import type { Status } from './chrome.js'
 
@@ -18,6 +18,8 @@ export type ShareProps = {
   refresh: () => void
   onStatus: (status: Status) => void
 }
+
+const COPIED_MS = 2000
 
 const time = (at: number) =>
   new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(at)
@@ -78,12 +80,21 @@ export function SharePanel({
       await api.share?.(file, ids)
       onStatus(link ? 'Updated the link' : 'Created the link')
     })
+  // Said on the button itself, where the person is looking.
+  const [copied, setCopied] = useState(0)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(0), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
   const copy = async (url: string) => {
+    setFailed(undefined)
     try {
       await navigator.clipboard.writeText(url)
-      onStatus('Copied the link')
+      setCopied((count) => count + 1)
     } catch {
-      onStatus('Could not copy it: select the address instead')
+      setCopied(0)
+      setFailed('Could not copy the link. Select the address and copy it.')
     }
   }
   const problem = failed ?? share.error
@@ -250,12 +261,23 @@ export function SharePanel({
           value={link.url}
         />
         <button
-          className={`c4a-button ${changed ? 'c4a-studio-share-outline' : 'c4a-button-primary'}`}
+          className={`c4a-button c4a-studio-share-copy ${changed ? 'c4a-studio-share-outline' : 'c4a-button-primary'}`}
+          data-copied={copied ? '' : undefined}
           onClick={() => void copy(link.url)}
           type="button"
         >
-          Copy link
+          {copied ? (
+            <>
+              <CheckIcon size={13} />
+              Copied
+            </>
+          ) : (
+            'Copy link'
+          )}
         </button>
+        <span aria-live="polite" className="c4a-studio-share-said">
+          {copied ? 'Link copied' : ''}
+        </span>
       </div>
       {changed ? (
         <div className="c4a-studio-share-notice">

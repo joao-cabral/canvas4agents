@@ -26,6 +26,29 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     `CanvasArtboard`; `ArtboardCanvas`'s `onScreenUpdate`, `onScreenSynced` and `screenUpdating`.
   - `@canvas4agents/workspace`: `CanvasFile.syncScreen`, `create`'s `screen` and `versionOf`.
     `@canvas4agents/studio`: `StudioApi.syncScreen`.
+- **See a design at other widths.** The ruler, in the bottom toolbar (R), opens the artboard: drag an
+  edge and the page follows, with its width in px and a mark where its layout changes. The edge
+  stops at each mark; keep dragging to go past it. **Side by side** shows four widths at once.
+  Nothing here changes the design. Marks come from the `@media` rules in the page's own `<style>`,
+  not from container queries or linked style sheets.
+  - Text, Button, Image and Section left the Studio's bottom toolbar: insert them from Components,
+    with everything else.
+  - Preview goes to the previous and next artboard, with buttons or the arrow keys, in any of its
+    views; closing it leaves the canvas on the last one seen.
+  - Preview works without a selection: it opens the first artboard.
+  - Preview scrolls pages whose `body` or `html` has `overflow: hidden`, which were cut at the window.
+  - `canvas4agents/react`: `PrototypeView`'s `initialView` and `pages`, `ArtboardCanvas`'s `onResponsive`.
+- **A design check is built in.** When the agent creates or changes an artboard, the tools now warn
+  it about a few signs of unfinished design, with nothing to install, and the Studio shows them on
+  the artboard: corners that do not follow the rounded box around them (measured while the Studio
+  is open), emoji as icons, colored glows, placeholder content and stock phrases. They are only
+  warnings: your brief wins. `--no-design-check` turns it off.
+  - `canvas4agents/agent`: `CanvasToolsOptions.builtInCheck` (default `true`), `checkHtml`,
+    `cornerFindings`. A host's `designCheck` still runs, and its findings are listed with these.
+  - The live protocol has an optional `corners` request (`LiveSource.corners`,
+    `LiveCapabilities.corners`, `LiveEditors.corners`); older editors and servers go on without it.
+  - `@canvas4agents/mcp`: the Studio it serves now shows the design check's findings.
+- The `canvas4agents-design` skill says how to keep a screen from looking like a template.
 
 ## 0.3.0-alpha.28
 

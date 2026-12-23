@@ -470,6 +470,55 @@ function fakeLive(shown: { project: string; file: string }, documents: MemorySto
   return { live: view(), replies }
 }
 
+describe('built-in design check', () => {
+  const html = '<html><body><a>🚀 Deals</a><div class="card"><b>Hi</b></div></body></html>'
+  const setup = (corners: LiveEditors['corners'], builtInCheck?: boolean) => {
+    const { project } = memoryProject({ Main: [] })
+    const { live } = fakeLive({ project: 'p1', file: 'other' }, createMemoryStore([]))
+    const store = new DesignFindings()
+    const tools = createCanvasTools({
+      project,
+      live: {
+        ...live,
+        capabilities: { capture: true, comments: true, corners: true },
+        ...(corners ? { corners } : {}),
+      },
+      designFindings: store,
+      ...(builtInCheck === undefined ? {} : { options: { builtInCheck } }),
+    })
+    return { tools, store }
+  }
+  const create = (tools: ReturnType<typeof createCanvasTools>) =>
+    tool(tools, 'canvas_create').run({ artboards: [{ name: 'Home', html, width: 390 }] })
+
+  // Without a linter from the host the agent still hears about what the HTML shows and what an
+  // open editor measures, at the artboard's own width.
+  it('lists and keeps what the HTML shows and an editor measures', async () => {
+    const asked: unknown[] = []
+    const { tools, store } = setup(async (request) => {
+      asked.push(request)
+      return [{ path: '1', outer: 16, distance: 8, inner: 16 }]
+    })
+    const created = await create(tools)
+    expect(created.text).toContain('Design check: 2 findings.')
+    expect(created.text).toContain('warning nested-radius')
+    expect(asked).toEqual([{ html, id: 'home', width: 390, collection: 'main' }])
+    expect(store.of('', 'main').home?.map(({ rule, nodeId }) => [rule, nodeId])).toEqual([
+      ['nested-radius', '1'],
+      ['emoji-icon', '0'],
+    ])
+  })
+
+  it('goes on without the corners when the editor fails, and is off when asked', async () => {
+    const failing = setup(async () => {
+      throw new Error('too slow')
+    })
+    expect((await create(failing.tools)).text).toContain('Design check: 1 finding.')
+    const off = setup(async () => [{ path: '1', outer: 16, distance: 8, inner: 16 }], false)
+    expect((await create(off.tools)).text).not.toContain('Design check')
+  })
+})
+
 describe('live editors of several projects', () => {
   // The Studio shows one project at a time, and every project has a "main" file: the tools take
   // the editor's "main" for this project's only when the editor reports this project.

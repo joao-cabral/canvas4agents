@@ -205,6 +205,42 @@ describe('live hub exports', () => {
   })
 })
 
+describe('live hub corners', () => {
+  // The design check measures a page before any editor lists it (canvas_create just wrote it): any
+  // editor of the project that measures takes it, and what it answers is checked.
+  it('asks an editor of the project that measures, and drops malformed answers', async () => {
+    const live = await hub()
+    tab(live, [doc('home', 'Old', 'main')], 'main', 'p1')
+    await waitFor(() => live.editors === 1)
+    expect(live.forProject('p1').capabilities.corners).toBe(false)
+    await expect(live.forProject('p1').corners({ html: '<p>x</p>' })).rejects.toThrow()
+
+    const asked: unknown[] = []
+    const corner = { path: '0.1', outer: 16, distance: 8, inner: 16 }
+    const session = connectLiveSession({
+      url: `ws://127.0.0.1:${live.port}`,
+      reconnectMs: 50,
+      WebSocket: WebSocket as unknown as new (url: string) => WebSocketLike,
+      source: {
+        shown: () => 'main',
+        project: () => 'p2',
+        documents: () => [],
+        write: async () => ({ ok: false }),
+        corners: async (request) => {
+          asked.push(request)
+          return [corner, { ...corner, path: 'body > div' }, { ...corner, inner: Number.NaN }]
+        },
+      },
+    })
+    cleanups.push(() => session.close())
+    await waitFor(() => live.editors === 2)
+    expect(
+      await live.forProject('p2').corners({ html: '<p>x</p>', id: 'new', width: 390 }),
+    ).toEqual([corner])
+    expect(asked).toEqual([{ html: '<p>x</p>', id: 'new', width: 390, project: 'p2' }])
+  })
+})
+
 describe('live hub with several editors', () => {
   it('keeps every tab, sends requests to the one used last and keeps the others alike', async () => {
     const live = await hub()

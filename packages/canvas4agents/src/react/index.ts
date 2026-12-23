@@ -178,7 +178,11 @@ export {
   restoreProposals,
   useKeepProposal,
 } from './proposals/keep-proposal.js'
-export { PrototypeView, type PrototypeViewProps } from './prototype/prototype-view.js'
+export {
+  type PreviewSizes,
+  PrototypeView,
+  type PrototypeViewProps,
+} from './prototype/prototype-view.js'
 export {
   type BubbleKind,
   type BubbleMenuItem,

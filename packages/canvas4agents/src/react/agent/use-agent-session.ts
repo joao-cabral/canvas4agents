@@ -14,11 +14,15 @@ import {
   toBase64,
 } from '../../agent/live.js'
 import { contentVersion } from '../../agent/version.js'
+import { withArtboardFrame } from '../../export/frame.js'
 import { exportEditorArtboards } from '../editor/export-artboards.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
 import { artboardWidth, viewHeight } from '../frame/viewport.js'
 import type { CanvasComment } from '../types.js'
 import { captureArtboard, captureArtboardPage } from './capture-artboard.js'
+
+/** A page that takes longer to load is not measured: the agent's call waits for it. */
+const CORNERS_TIMEOUT_MS = 5000
 
 export type AgentSessionOptions = {
   editor: CanvasEditor
@@ -190,6 +194,24 @@ export function useAgentSession({
       }
     }
 
+    // The page as it was written, in a frame of its own: the canvas may not show it yet.
+    const corners: NonNullable<LiveSource['corners']> = async ({ html, id, width, ...target }) => {
+      const current = editorRef.current
+      const artboard = inCollection(target)
+        ? current.artboards.find((entry) => entry.id === id)
+        : undefined
+      return withArtboardFrame(
+        {
+          html,
+          width: width ?? artboardWidth(artboard?.width, current.viewport),
+          viewportHeight: viewHeight(current.viewport),
+          timeoutMs: CORNERS_TIMEOUT_MS,
+          ...(current.bridge ? { bridge: current.bridge } : {}),
+        },
+        async (channel) => (await channel.send({ type: 'corners' })).corners ?? [],
+      )
+    }
+
     const source: LiveSource = {
       ...(collection ? { shown: () => collection } : {}),
       ...(project ? { project: () => project } : {}),
@@ -218,6 +240,7 @@ export function useAgentSession({
       },
       capture,
       export: exportFile,
+      corners,
       ...(hasComments
         ? {
             comments: (): LiveComment[] =>

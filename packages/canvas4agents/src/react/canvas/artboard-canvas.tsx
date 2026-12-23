@@ -41,6 +41,7 @@ import {
   RedoIcon,
   SlidersIcon,
   UndoIcon,
+  WidthIcon,
 } from '../icons.js'
 import { insertableLabel } from '../insert/insertables.js'
 import { ColorFieldContext } from '../inspector/color-picker.js'
@@ -219,6 +220,8 @@ export type ArtboardCanvasProps = {
   stills?: boolean
   /** The Preview button (top right); absent = no button. */
   onPlay?: (artboardId: string) => void
+  /** Shows a tool that opens the artboard at other widths (`PrototypeView`'s ruler). */
+  onResponsive?: (artboardId: string) => void
   /** The Settings button (top right and on each artboard header); absent = no button. */
   onOpenSettings?: (artboardId: string) => void
   /** Whether the settings panel is open (the button shows pressed). */
@@ -308,6 +311,7 @@ export function ArtboardCanvas({
   alwaysLive,
   stills: stillsOn = true,
   onPlay,
+  onResponsive,
   onOpenSettings,
   settingsOpen = false,
   commentsPanelOpen = false,
@@ -951,6 +955,8 @@ export function ArtboardCanvas({
     ]
   }, [layout, stills, failedStills, contentOf, stillsOn])
   const activeArtboardId = editor.activeArtboardId
+  // Seeing a page needs no selection: without one, the first artboard opens.
+  const playableId = activeArtboardId ?? shownArtboards[0]?.id
   const liveIds = useMemo(
     () =>
       liveArtboards({
@@ -1465,8 +1471,8 @@ export function ArtboardCanvas({
               <button
                 aria-label={t.play}
                 className="c4a-tool"
-                disabled={!activeArtboardId}
-                onClick={() => activeArtboardId && onPlay(activeArtboardId)}
+                disabled={!playableId}
+                onClick={() => playableId && onPlay(playableId)}
                 title={t.play}
                 type="button"
               >
@@ -1610,6 +1616,18 @@ export function ArtboardCanvas({
             {drawMode ? (
               <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
             ) : null}
+            {onResponsive && !tinyDock ? (
+              <button
+                aria-label={t.responsive.open}
+                className="c4a-tool"
+                disabled={!playableId}
+                onClick={() => playableId && onResponsive(playableId)}
+                title={t.responsive.open}
+                type="button"
+              >
+                <WidthIcon />
+              </button>
+            ) : null}
             {toolMenu ? (
               <>
                 <span className="c4a-toolbar-separator" />
@@ -1660,6 +1678,18 @@ export function ArtboardCanvas({
                           }}
                         >
                           {t.drawTool}
+                        </MenuItem>
+                      ) : null}
+                      {onResponsive ? (
+                        <MenuItem
+                          disabled={!playableId}
+                          icon={<WidthIcon />}
+                          onSelect={() => {
+                            insertMenu.setOpen(false)
+                            if (playableId) onResponsive(playableId)
+                          }}
+                        >
+                          {t.responsive.open}
                         </MenuItem>
                       ) : null}
                       {menuInsertables.length ? <MenuSeparator /> : null}

@@ -18,7 +18,13 @@ import {
 import { toolProject, Workspace, writeFileAt, writeProjectFile } from '@canvas4agents/workspace'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { ActivityHub, DEFAULT_LIVE_PORT, storeProject, type ToolProject } from 'canvas4agents/agent'
+import {
+  ActivityHub,
+  DEFAULT_LIVE_PORT,
+  DesignFindings,
+  storeProject,
+  type ToolProject,
+} from 'canvas4agents/agent'
 import type { CanvasAppOptions } from './app.js'
 import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
@@ -65,6 +71,10 @@ Options:
                           that shows the app (it declared MCP Apps, or its app called the server).
   --app-display <mode>    How the host should first show the app: fullscreen (default) or
                           inline. A hint; hosts may ignore it.
+  --no-design-check       No built-in design check. By default the results of canvas_create and
+                          canvas_apply list what it finds (corners that do not follow the box
+                          around them, emoji as icons, placeholder content…), and the Studio
+                          shows it on the artboards.
   --dir <folder>          Serve the HTML files under this folder.
   --live                  Open a WebSocket for the browser editor (canvas4agents/react). With
                           --project, the editor is the source of truth for the file it shows.
@@ -114,6 +124,7 @@ async function main() {
       'studio-port': { type: 'string' },
       'no-open': { type: 'boolean' },
       'no-app': { type: 'boolean' },
+      'no-design-check': { type: 'boolean' },
       'app-domain': { type: 'string', multiple: true },
       'no-app-on-create': { type: 'boolean' },
       'app-display': { type: 'string' },
@@ -192,6 +203,8 @@ async function main() {
   const reviewUrl = reviewServiceUrl({ http: values.http !== undefined })
   const review = reviewUrl ? createReviewLinks({ url: reviewUrl }) : undefined
 
+  // What the design check found, for the Studio to show.
+  const designFindings = new DesignFindings()
   let project: ToolProject | undefined
   let app: CanvasAppOptions | undefined
   let live: LiveHub | undefined
@@ -251,6 +264,7 @@ async function main() {
           workspace,
           activity: live?.activity ?? (appActivity as ActivityHub),
           captures,
+          designFindings,
           ...(review ? { review } : {}),
           ...(update ? { update } : {}),
           // Open, Reveal and the save dialog of "Save as…" run on this machine: only when the
@@ -276,6 +290,7 @@ async function main() {
         workspace,
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
+        designFindings,
         ...(live ? { activity: live.activity } : {}),
         ...(review ? { review } : {}),
         ...(update ? { update } : {}),
@@ -330,11 +345,12 @@ async function main() {
       ...(live ? { live } : {}),
       ...(appActivity ? { activity: appActivity } : {}),
       ...(projectKey ? { projectKey } : {}),
-      ...(hooks || appCapture
-        ? { hooks: { ...hooks, ...(appCapture ? { capture: appCapture } : {}) } }
-        : {}),
+      hooks: { ...hooks, designFindings, ...(appCapture ? { capture: appCapture } : {}) },
       ...(app ? { app } : {}),
-      ...(values.studio ? { tools: { editorName: 'the Studio' } } : {}),
+      tools: {
+        ...(values.studio ? { editorName: 'the Studio' } : {}),
+        ...(values['no-design-check'] ? { builtInCheck: false } : {}),
+      },
       notice,
       version,
     })

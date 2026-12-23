@@ -4,6 +4,7 @@
  * wipes an edit made by hand. Portable: runs in Node 20+, browsers and Workers (no Node APIs).
  */
 
+export { sanitizeCorners } from '../protocol.js'
 export {
   ACTIVITY_DRAFTS,
   ACTIVITY_EVENTS,
@@ -89,6 +90,7 @@ export {
   summarizeBrief,
 } from './design-brief.js'
 export { locateFindings } from './design-findings.js'
+export { type BuiltInFinding, checkHtml, cornerFindings } from './design-rules.js'
 export {
   type ApplyOptions,
   type ApplyResult,
@@ -131,6 +133,8 @@ export {
   type LiveCaptureMotion,
   type LiveClientMessage,
   type LiveComment,
+  type LiveCorner,
+  type LiveCornersRequest,
   type LiveDocument,
   type LiveExport,
   type LiveExportFormat,

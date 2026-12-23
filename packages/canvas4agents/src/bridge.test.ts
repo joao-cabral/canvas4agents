@@ -99,6 +99,22 @@ function heading() {
 // document to edit (ephemeral id, contenteditable, its own script, the CSP, pinned vh) must not
 // leak into it.
 describe('artboard bridge', () => {
+  test('the preview scrolls a page that locks the window, and leaves the others alone', () => {
+    const page = (css: string) =>
+      `<html><head><style>${css}</style></head><body><p>Tall</p></body></html>`
+    const root = () => document.documentElement.style.overflowY
+
+    loadBridge(page('body { overflow-x: hidden; overflow-y: hidden }'), { mode: 'prototype' })
+    expect(root()).toBe('auto')
+    loadBridge(page('html { overflow-x: hidden; overflow-y: hidden }'), { mode: 'prototype' })
+    expect(root()).toBe('auto')
+    loadBridge(page('p { color: red }'), { mode: 'prototype' })
+    expect(root()).toBe('')
+    // The canvas saves the page: nothing of this may reach it.
+    loadBridge(page('body { overflow-x: hidden; overflow-y: hidden }'))
+    expect(root()).toBe('')
+  })
+
   // Scroll mode: the page scrolls like a browser. If the bridge captured the wheel again, the page
   // would stay still with no error at all.
   test('with scroll, the wheel stays with the page and every scroll notifies the host', async () => {
@@ -1122,5 +1138,50 @@ describe('artboard bridge in an opaque host', () => {
     // origin: what matters is that this one posts to "*" and nothing posts to "null".
     expect(targets).toContain('*')
     expect(targets).not.toContain('null')
+  })
+})
+
+// The design check asks the page which corners do not share a center with the box around them.
+// jsdom lays nothing out: each element gets its box from `data-box` (x, y, width, height).
+describe('corners', () => {
+  const measure = async (body: string) => {
+    const send = loadBridge(`<!DOCTYPE html><html><body>${body}</body></html>`)
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const [x = 0, y = 0, width = 0, height = 0] = (this.getAttribute('data-box') ?? '')
+        .split(' ')
+        .map(Number)
+      return new DOMRect(x, y, width, height)
+    })
+    onTestFinished(() => spy.mockRestore())
+    const result = await send({ type: 'corners' })
+    expect(result.ok).toBe(true)
+    return result.corners
+  }
+  const box = (rect: string, radius: string, children = '', style = '') =>
+    `<div data-box="${rect}" style="background:#eee;border-radius:${radius};${style}">${children}</div>`
+
+  test('finds a box with the same radius as the one around it, once, by its path', async () => {
+    expect(
+      await measure(
+        `<main>${box('0 0 200 200', '16px', `<section>${box('8 8 184 184', '16px')}</section>`)}</main>`,
+      ),
+    ).toEqual([{ path: '0.0.0.0', outer: 16, distance: 8, inner: 16 }])
+    // Opaque black is a color, not a clear one.
+    expect(
+      await measure(
+        box('0 0 200 200', '16px', box('8 8 184 184', '16px', '', 'background:rgb(0, 0, 0)')),
+      ),
+    ).toHaveLength(1)
+  })
+
+  test('leaves alone what follows the corner, is far from it, is a pill or is clipped', async () => {
+    expect(await measure(box('0 0 200 200', '16px', box('8 8 184 184', '8px')))).toEqual([])
+    expect(await measure(box('0 0 200 200', '16px', box('24 24 100 100', '16px')))).toEqual([])
+    expect(await measure(box('0 0 200 200', '16px', box('8 8 80 24', '999px')))).toEqual([])
+    expect(
+      await measure(box('0 0 200 200', '16px', box('0 0 200 80', '0px'), 'overflow:hidden')),
+    ).toEqual([])
   })
 })

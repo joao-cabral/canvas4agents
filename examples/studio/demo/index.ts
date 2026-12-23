@@ -5,6 +5,7 @@ import { APP_ARTBOARDS } from './files/app.js'
 import { COMPONENT_ARTBOARDS } from './files/components-file.js'
 import { EXPLORATION_ARTBOARDS } from './files/explorations.js'
 import { LANDING_ARTBOARDS } from './files/landing.js'
+import { RESPONSIVE_ARTBOARDS } from './files/responsive.js'
 
 /** The files of the project, in the order of the Studio's file switcher (the first opens first). */
 export const ORBIT_FILES = [
@@ -13,6 +14,7 @@ export const ORBIT_FILES = [
   // The Studio reads the project's components from the file named exactly "Components".
   { name: 'Components', artboards: COMPONENT_ARTBOARDS, pins: [] },
   { name: 'Explorations', artboards: EXPLORATION_ARTBOARDS, pins: [] },
+  { name: 'Responsive', artboards: RESPONSIVE_ARTBOARDS, pins: [] },
 ]
 
 /** The project as `memoryStudioApi` takes it. */

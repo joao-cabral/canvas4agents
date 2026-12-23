@@ -330,6 +330,8 @@ export type ArtboardCommand =
    * for the same tag + text start (the element moved). Answers `located`.
    */
   | { type: 'locate'; anchors: { path: string; tag: string; text: string }[] }
+  /** Boxes whose corners do not follow the rounded box around them. Answers `corners`. */
+  | { type: 'corners' }
   /** Measures for resize handles: the parent, the siblings and an image's natural size. */
   | { type: 'measure'; nodeId: string }
   /**
@@ -360,6 +362,12 @@ export type ArtboardCommand =
 
 /** Element found by path (`locate`). */
 export type ArtboardLocated = { tag: string; rect: ArtboardRect }
+
+/**
+ * A box near a rounded corner of the box around it whose radius (`inner`) is not that corner's
+ * (`outer`) minus the `distance` between their edges, in px. `path` is the inner box.
+ */
+export type ArtboardCorner = { path: string; outer: number; distance: number; inner: number }
 
 /** Answer of `measure`, in page px. */
 export type ArtboardMeasure = {
@@ -431,6 +439,7 @@ export type ArtboardResult = {
   variables?: Record<string, string>
   located?: Record<string, ArtboardLocated>
   textStyles?: ArtboardTextStyle[]
+  corners?: ArtboardCorner[]
   measure?: ArtboardMeasure
   snapshot?: ArtboardSnapshot
   thumbnail?: ArtboardThumbnail
@@ -841,6 +850,27 @@ function sanitizeExportSnapshot(value: unknown): ExportSnapshot | null {
   }
 }
 
+/** Measured corners (from a page or an editor) rebuilt with checked paths and numbers. */
+export function sanitizeCorners(value: unknown): ArtboardCorner[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 40).flatMap((entry) => {
+    const item = record(entry)
+    const outer = finite(item?.outer, 0)
+    const distance = finite(item?.distance, 0)
+    const inner = finite(item?.inner, 0)
+    const path = item?.path
+    return typeof path === 'string' &&
+      path &&
+      path.length <= LIMITS.path &&
+      PATH.test(path) &&
+      outer !== null &&
+      distance !== null &&
+      inner !== null
+      ? [{ path, outer, distance, inner }]
+      : []
+  })
+}
+
 function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
   const raw = record(value) ?? {}
   const result: ArtboardResult = { ok: raw.ok === true }
@@ -871,6 +901,9 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
       const id = TEXT_STYLE_IDS.find((value) => value === item?.id)
       return item && id ? [{ id, declarations: declarations(item.declarations) }] : []
     })
+  }
+  if ('corners' in raw && Array.isArray(raw.corners)) {
+    result.corners = sanitizeCorners(raw.corners)
   }
   if ('measure' in raw) {
     const item = record(raw.measure)

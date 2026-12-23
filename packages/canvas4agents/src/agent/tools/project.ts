@@ -5,6 +5,8 @@ import type {
   LiveCapabilities,
   LiveCapture,
   LiveComment,
+  LiveCorner,
+  LiveCornersRequest,
   LiveExport,
   LiveExportOptions,
   LiveRect,
@@ -187,6 +189,8 @@ export interface LiveEditors extends DocumentStore, CollectionStore {
   ): Promise<LiveCapture>
   /** A document (or an element of it) as a PNG or SVG file; with `capabilities.export`. */
   exportArtboard?(id: string, options: LiveExportOptions): Promise<LiveExport>
+  /** Corners of a page that do not follow the box around them; with `capabilities.corners`. */
+  corners?(request: LiveCornersRequest & { collection?: string }): Promise<LiveCorner[]>
   comments(): LiveComment[]
   replyComment(commentId: string, body: string): Promise<boolean>
   /**

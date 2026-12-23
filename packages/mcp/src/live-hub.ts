@@ -19,6 +19,8 @@ import {
   type LiveCapture,
   type LiveClientMessage,
   type LiveComment,
+  type LiveCorner,
+  type LiveCornersRequest,
   type LiveDocument,
   type LiveExport,
   type LiveExportOptions,
@@ -29,6 +31,7 @@ import {
   qualifyId,
   reduceActivity,
   type StoredDocument,
+  sanitizeCorners,
 } from 'canvas4agents/agent'
 import { type WebSocket, WebSocketServer } from 'ws'
 
@@ -85,6 +88,8 @@ export type LiveEditorsView = DocumentStore &
     ): Promise<LiveCapture>
     /** A document (or an element of it) as a PNG or SVG file, drawn by an editor that exports. */
     exportArtboard(id: string, options: LiveExportOptions): Promise<LiveExport>
+    /** Corners of a page that do not follow the box around them, measured by an editor. */
+    corners(request: LiveCornersRequest & { collection?: string }): Promise<LiveCorner[]>
     /** Comments of every editor; `documentId` is qualified like the documents' ids. */
     comments(): LiveComment[]
     replyComment(commentId: string, body: string): Promise<boolean>
@@ -149,6 +154,9 @@ type Editor = {
 
 /** How long an editor may take to draw one export. */
 const EXPORT_TIMEOUT_MS = 90_000
+
+/** How long an editor may take to measure a page's corners: the agent's write waits for it. */
+const CORNERS_TIMEOUT_MS = 10_000
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -539,6 +547,7 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
           capture: all.some((editor) => editor.capabilities.capture),
           comments: all.some((editor) => editor.capabilities.comments),
           export: all.some((editor) => editor.capabilities.export === true),
+          corners: all.some((editor) => editor.capabilities.corners === true),
         }
       },
       list: async () => [...list()].map(([ref, document]) => documentInfo(stored(ref, document))),
@@ -580,6 +589,18 @@ export async function startLiveHub(options: LiveHubOptions = {}): Promise<LiveHu
         )
         if (!reply.ok || !reply.exported) throw new Error(reply.error ?? 'Export failed.')
         return reply.exported
+      },
+      corners: async (cornersRequest) => {
+        const editor = showing().find((entry) => entry.capabilities.corners === true)
+        if (!editor) throw new Error(notConnected)
+        const project = scope ?? editor.project
+        const reply = await request(
+          editor,
+          { type: 'corners', ...cornersRequest, ...(project ? { project } : {}) },
+          Math.min(timeoutMs, CORNERS_TIMEOUT_MS),
+        )
+        if (!reply.ok) throw new Error(reply.error ?? 'The corners could not be measured.')
+        return sanitizeCorners(reply.corners)
       },
       comments,
       replyComment: async (commentId, body) => {

@@ -41,6 +41,7 @@ import {
   findingLines,
   locateFindings,
 } from '../design-findings.js'
+import { checkHtml, cornerFindings } from '../design-rules.js'
 import { apply, read } from '../document.js'
 import { fromBase64, type LiveCapture, type LiveComment, type LiveRect } from '../live.js'
 import { applyOperations, type Operation } from '../operations.js'
@@ -102,9 +103,17 @@ export type ToolActivity = Omit<AgentEventInput, 'project'>
 export type CanvasToolsOptions = ToolTextOptions & {
   /** Refuses an artboard longer than this many characters after the operations. */
   maxHtmlBytes?: number
+  /**
+   * The built-in design check of what canvas_create and canvas_apply write (corners that do not
+   * follow the box around them, emoji as icons, colored glows, placeholder content, stock
+   * phrases). Its findings go with the ones of `designCheck`. Default `true`.
+   */
+  builtInCheck?: boolean
   /** How long capture and replies wait for the editor to show a file after `openEditor`. Default 20 s. */
   openTimeoutMs?: number
 }
+
+type Written = { id: string; html: string; width?: number | undefined }
 
 /** An artboard just written, for a design check. `label` is its id as the tools give it. */
 export type CheckedArtboard = { file: ToolFile; id: string; label: string; html: string }
@@ -143,7 +152,8 @@ export type CanvasToolsDeps = {
   onCreated?: (call: ToolCall, file: ToolFile, artboards: readonly ToolArtboard[]) => void
   onCreateFailed?: (call: ToolCall) => void
   /**
-   * A design check of the HTML just written (create, apply): the host runs its linter and returns
+   * More design checks of the HTML just written (create, apply), next to the built-in one
+   * (`options.builtInCheck`): the host runs its linter and returns
    * what it found on each artboard (`file` and `artboard` set from the input), or `undefined`
    * when it did not run. The tools place findings given by selector or line (`nodeId`), list them
    * in the result and keep them in `designFindings`. A failing check never fails the tool.
@@ -546,6 +556,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   const insertLimit = options.insertLimit ?? DEFAULT_MAX_INSERT_HTML
   const openTimeoutMs = options.openTimeoutMs ?? 20_000
   const editorName = options.editorName ?? 'the editor'
+  const builtIn = options.builtInCheck !== false
 
   const qualified = (file: ToolFile, id: string) =>
     file.qualified === false ? id : qualifyId(file.slug, id)
@@ -749,34 +760,69 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     return reuseWarnings(html, library.list, { collection: componentsFile })
   }
 
+  /**
+   * The built-in check: what the HTML shows and, with an editor open that measures them, corners
+   * that do not follow the box around them. What fails is left out: it never fails the call.
+   */
+  const builtInCheck = async (
+    file: ToolFile,
+    written: readonly Written[],
+  ): Promise<DesignFinding[]> => {
+    const measures = live?.connected && live.capabilities.corners ? live : undefined
+    const collection = liveRef(file)
+    const lists = await Promise.all(
+      written.map(async ({ id, html, width }) => {
+        const corners = await measures
+          ?.corners?.({
+            html,
+            id,
+            ...(width ? { width } : {}),
+            ...(collection ? { collection } : {}),
+          })
+          .catch(() => [])
+        let findings = cornerFindings(corners ?? [])
+        try {
+          findings = [...findings, ...checkHtml(html)]
+        } catch {}
+        return findings.map((finding) => ({ ...finding, file: file.slug, artboard: id }))
+      }),
+    )
+    return lists.flat()
+  }
+
   /** The design check's lines (and kept findings) for artboards just written. */
-  const check = async (file: ToolFile, written: readonly { id: string; html: string }[]) => {
-    const entries = written.map((entry) => ({ file, ...entry, label: qualified(file, entry.id) }))
+  const check = async (file: ToolFile, written: readonly Written[]) => {
+    const entries = written.map(({ id, html }) => ({ file, id, html, label: qualified(file, id) }))
     const lines: string[] = []
-    if (deps.designCheck) {
+    const byHost = async () => {
       try {
-        const found = await deps.designCheck(entries)
-        if (found) {
-          const findings = entries.flatMap((entry) =>
-            locateFindings(
-              entry.html,
-              found.filter(
-                (finding) => finding.file === file.slug && finding.artboard === entry.id,
-              ),
+        return await deps.designCheck?.(entries)
+      } catch {
+        return undefined
+      }
+    }
+    const [own, found] = await Promise.all([builtIn ? builtInCheck(file, written) : [], byHost()])
+    if (builtIn || found) {
+      try {
+        const findings = entries.flatMap((entry) =>
+          locateFindings(
+            entry.html,
+            [...own, ...(found ?? [])].filter(
+              (finding) => finding.file === file.slug && finding.artboard === entry.id,
             ),
-          )
-          deps.designFindings?.set(
-            project.key ?? '',
-            file.slug,
-            entries.map((entry) => entry.id),
-            findings,
-          )
-          lines.push(
-            ...findingLines(findings, (finding) =>
-              entries.length > 1 ? qualified(file, finding.artboard) : '',
-            ),
-          )
-        }
+          ),
+        )
+        deps.designFindings?.set(
+          project.key ?? '',
+          file.slug,
+          entries.map((entry) => entry.id),
+          findings,
+        )
+        lines.push(
+          ...findingLines(findings, (finding) =>
+            entries.length > 1 ? qualified(file, finding.artboard) : '',
+          ),
+        )
       } catch {}
     }
     if (deps.check) {
@@ -986,6 +1032,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           created.map((artboard, index) => ({
             id: artboard.id,
             html: artboards[index]?.html ?? '',
+            width: artboards[index]?.width,
           })),
         )
         const places = canArrange && file.arrange ? placesOf(await file.artboards()) : undefined

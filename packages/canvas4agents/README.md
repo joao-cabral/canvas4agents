@@ -221,6 +221,10 @@ one as current, and the dialog then offers to delete it too (`onKeep`'s `replace
 `caption` shows under its name, and `ArtboardCanvas`'s `onCaption` lets people edit it. `keepProposal` and `restoreProposals` do it on a list in memory;
 `CanvasFile.keep(id)` and `restore(trash)` in `@canvas4agents/workspace` on disk.
 
+Two artboards with the same `pair` and a `platform` each (`ios`, `android`) are the versions of one
+screen: `ArtboardCanvas` frames them and compares each with its `synced` version to say which one is
+behind. `onPairUpdate` asks your agent to bring it up to date, `onPairSynced` records that they agree.
+
 The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`
 gives their names, descriptions, JSON schemas and handlers, to register in any agent host (an SDK's
 tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and `storeProject(store)`

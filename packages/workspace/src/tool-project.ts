@@ -40,6 +40,9 @@ const toolArtboard = (artboard: Artboard): ToolArtboard => ({
   ...(artboard.column ? { column: artboard.column } : {}),
   ...(artboard.caption ? { caption: artboard.caption } : {}),
   ...(artboard.basedOn ? { basedOn: artboard.basedOn } : {}),
+  ...(artboard.platform ? { platform: artboard.platform } : {}),
+  ...(artboard.pair ? { pair: artboard.pair } : {}),
+  ...(artboard.synced ? { synced: artboard.synced } : {}),
 })
 
 export function toolProject(project: Project, options: ToolProjectOptions = {}): ToolProject {
@@ -62,8 +65,11 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
           await file.sync()
           return file.list().map(toolArtboard)
         },
-        create: async (inputs, group, place) => {
-          const created = await file.create(inputs, group, Date.now(), place ? { place } : {})
+        create: async (inputs, group, place, pairing) => {
+          const created = await file.create(inputs, group, Date.now(), {
+            ...(place ? { place } : {}),
+            ...pairing,
+          })
           return created.map(toolArtboard)
         },
         arrange: async (moves, baseVersion) => {
@@ -74,6 +80,7 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         save: async (id, html) => {
           await file.write(id, html, { editedBy: 'agent' })
         },
+        syncPair: (id, versions) => file.syncPair(id, versions),
         setCaption: async (id, caption) => Boolean(await file.setCaption(id, caption)),
         comments: () => file.liveComments(),
         replyComment: (commentId, body) => file.replyComment(commentId, body),

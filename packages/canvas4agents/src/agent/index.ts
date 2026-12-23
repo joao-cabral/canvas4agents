@@ -160,6 +160,20 @@ export {
   type OperationType,
 } from './operations.js'
 export {
+  isPlatform,
+  type Pair,
+  type PairItem,
+  type PairStatus,
+  type PairVersion,
+  PLATFORM_NAMES,
+  PLATFORMS,
+  type Platform,
+  pairMate,
+  pairStatus,
+  pairsOf,
+  takePairPlace,
+} from './pairs.js'
+export {
   type DraftArtboard,
   type DraftInput,
   draftInput,

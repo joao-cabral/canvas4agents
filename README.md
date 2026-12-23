@@ -152,6 +152,11 @@ When the proposals change a design that is already on the canvas, it stays besid
 
 ![The agent creates two hero proposals side by side. The user clicks Keep this on Proposal B and confirms, and Proposal A is deleted.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/proposals-keep-this.gif)
 
+### Keep iOS and Android together
+
+Ask for a screen for both platforms and the two versions share one frame. When one changes, the
+frame says the other is behind: ask the agent to update it, or say it is fine as it is.
+
 ### Point at an element and ask
 
 Comment on an element and mention `@Agent`. The agent reads the comment, changes that element and

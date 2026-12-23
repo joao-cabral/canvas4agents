@@ -352,6 +352,17 @@ export const canvasPt: CanvasDictionary = {
     placing: 'Clique onde vai {{item}}. Shift + clique coloca mais, Esc cancela.',
     unavailable: 'indisponível',
   },
+  pairs: {
+    behind: 'O {{base}} mudou depois do {{target}}',
+    both: 'As duas versões mudaram',
+    updating: 'O agente está atualizando o {{target}}',
+    update: 'Atualizar o {{target}}',
+    choose: 'Escolher a base',
+    ask: 'Pedir ao agente para atualizar',
+    useBase: 'O {{target}}, com base no {{base}}',
+    askUpdate: 'Pedir ao agente para atualizar',
+    fine: 'Já está certo assim',
+  },
   proposals: {
     keep: 'Manter esta',
     keepTitle: 'Manter esta proposta e apagar as outras do grupo',

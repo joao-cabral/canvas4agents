@@ -354,6 +354,17 @@ export const canvasEs: CanvasDictionary = {
     placing: 'Haz clic donde va {{item}}. Mayús + clic coloca más, Esc cancela.',
     unavailable: 'no disponible',
   },
+  pairs: {
+    behind: '{{base}} cambió después de {{target}}',
+    both: 'Las dos versiones cambiaron',
+    updating: 'El agente está actualizando {{target}}',
+    update: 'Actualizar {{target}}',
+    choose: 'Elegir la base',
+    ask: 'Pedir al agente que actualice',
+    useBase: '{{target}}, a partir de {{base}}',
+    askUpdate: 'Pedir al agente que la actualice',
+    fine: 'Ya está bien así',
+  },
   proposals: {
     keep: 'Quedarme con esta',
     keepTitle: 'Quedarme con esta propuesta y borrar las otras del grupo',

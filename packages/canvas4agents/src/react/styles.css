@@ -480,6 +480,96 @@
   font-size: 12px;
   line-height: 18px;
 }
+/* The platform a phone screen is for. */
+.c4a-artboard-platform {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c4a-fg) 22%, transparent);
+  color: var(--c4a-fg-muted);
+}
+/* Narrow: the name first. */
+@container c4a-artboard-header (max-width: 159px) {
+  .c4a-artboard-platform {
+    display: none;
+  }
+}
+/* The iOS and Android versions of a screen: a frame under the two, with the screen's name and a
+   notice when one of them changed after the other. */
+.c4a-pair {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0 solid color-mix(in srgb, var(--c4a-fg) 22%, transparent);
+}
+.c4a-pair[data-moving] {
+  opacity: 0.35;
+}
+.c4a-pair-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  transform-origin: top left;
+  container: c4a-pair-bar / inline-size;
+}
+.c4a-pair-name {
+  flex: 1 1 64px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4a-pair-name[data-draggable] {
+  touch-action: none;
+  cursor: grab;
+}
+.c4a-pair-name:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-pair-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--c4a-fg-muted);
+  font-size: 13px;
+}
+.c4a-pair-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-pair-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #d97706;
+}
+.c4a-pair-bar .c4a-keep-button {
+  flex: none;
+}
+/* Narrow: the dot (its text is the tooltip) and the button. */
+@container c4a-pair-bar (max-width: 419px) {
+  .c4a-pair-dot + .c4a-pair-text {
+    display: none;
+  }
+}
+@container c4a-pair-bar (max-width: 199px) {
+  .c4a-keep-button {
+    display: none;
+  }
+}
 /* The caption: a line of its own under the name (the header wraps upwards, so its first line is
    the lowest one), and none on an artboard too narrow on screen to read it. */
 .c4a-artboard-caption {

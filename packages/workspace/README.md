@@ -75,7 +75,7 @@ into the file "Main" on the first read, by renames only; a run cut short resumes
   `renameFile`, `deleteFile`, `setOpen`, `place`, `move`, `defaultSlug`, `recent`, and `collections()`,
   `collection(ref)`, `create()` as a `CollectionStore`), `Workspace` (one project per folder).
 - `CanvasFile`: `list`, `read`, `create(inputs, group, now, { after })`, `write` (compare-and-set),
-  `rename`, `setCaption`, `remove`, `keep(id, { replaceCurrent })` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
+  `rename`, `setCaption`, `syncPair`, `remove`, `keep(id, { replaceCurrent })` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
   `store()` (a `DocumentStore`).
 - `Trash`, `projectIndex(project, { shown, busy, components, limits })`, `indexChanges(message)`.
 - `toolProject(project, { liveCollection })`: the project for `createCanvasTools`.

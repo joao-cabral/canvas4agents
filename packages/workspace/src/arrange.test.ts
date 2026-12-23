@@ -315,3 +315,122 @@ describe('proposals for a current design', () => {
     expect((await listed())?.caption).toBe('Two columns.')
   })
 })
+
+describe('the iOS and Android versions of a screen', () => {
+  const setup = async () => {
+    const directory = await temporary()
+    const project = new Project(directory)
+    const main = await project.createFile('App')
+    const tools = createCanvasTools({ project: toolProject(project) })
+    const run = async (name: string, input: unknown) => {
+      const tool = tools.find((entry) => entry.name === name) as CanvasTool
+      return (await tool.run(input)).text
+    }
+    const states = async () => {
+      const list = JSON.parse(await run('canvas_list', { file: 'app' })) as {
+        files: { artboards: { id: string; version: string; pairState?: string }[] }[]
+      }
+      return new Map((list.files[0]?.artboards ?? []).map((entry) => [entry.id, entry]))
+    }
+    const change = async (id: string, text: string, synced?: boolean) =>
+      JSON.parse(
+        await run('canvas_apply', {
+          id,
+          baseVersion: (await states()).get(id)?.version,
+          operations: [{ op: 'setText', selector: 'h1', content: text }],
+          ...(synced === undefined ? {} : { synced }),
+        }),
+      ) as { pair?: string }
+    return { directory, main, run, states, change }
+  }
+  const both = [
+    { name: 'Home iOS', html: page('a'), platform: 'ios' },
+    { name: 'Home Android', html: page('b'), platform: 'android' },
+  ]
+
+  it('says which one is behind until they agree, for the agent and after a restart', async () => {
+    const { directory, main, run, states, change } = await setup()
+    await expect(run('canvas_create', { artboards: both })).rejects.toThrow('group')
+    await expect(
+      run('canvas_create', { pair: 'Home', artboards: [both[0], both[0]] }),
+    ).rejects.toThrow('two artboards')
+    await run('canvas_create', { file: 'App', pair: 'Home', artboards: both })
+    const state = async (id: string) => (await states()).get(id)?.pairState
+    expect(await state('app:home-ios')).toBe('up to date')
+
+    expect((await change('app:home-ios', 'New')).pair).toContain('The Android version')
+    expect(await state('app:home-ios')).toBe('changed: the other version is behind')
+    expect(await state('app:home-android')).toBe('behind: the other version changed')
+    const again = new Project(directory)
+    await again.sync(0)
+    const file = again.file('app')
+    await file?.sync(0)
+    expect(file?.get('home-ios')?.synced).toBe(main.get('home-ios')?.synced)
+
+    expect((await change('app:home-android', 'New', true)).pair).toBeUndefined()
+    expect(await state('app:home-android')).toBe('up to date')
+
+    await change('app:home-ios', 'x')
+    await change('app:home-android', 'y')
+    expect(await state('app:home-ios')).toBe('both versions changed')
+    expect(await main.syncPair('home-ios')).toBe(true)
+    expect(await state('app:home-ios')).toBe('up to date')
+  })
+
+  it('adds the missing version beside a screen, once', async () => {
+    const { main, run } = await setup()
+    await main.create([
+      { name: 'Home', html: page('Home') },
+      { name: 'Other', html: page('Other') },
+    ])
+    const add = (platform: string) =>
+      run('canvas_create', {
+        pairWith: 'app:home',
+        artboards: [{ name: 'Home Android', html: page('b'), platform }],
+      })
+    await add('android')
+    expect(main.list().map(({ id, platform, pair }) => [id, platform, pair])).toEqual([
+      ['home', 'ios', 'Home'],
+      ['home-android', 'android', 'Home'],
+      ['other', undefined, undefined],
+    ])
+    await expect(add('android')).rejects.toThrow('already has its other version')
+    expect(main.list()).toHaveLength(3)
+  })
+
+  it('keeps a proposal without touching the other platform, in the pair when it replaces', async () => {
+    const { main, run, states } = await setup()
+    await run('canvas_create', { file: 'App', pair: 'Home', artboards: both })
+    await run('canvas_create', {
+      group: 'Home',
+      basedOn: 'app:home-ios',
+      artboards: [
+        { name: 'A', html: page('A') },
+        { name: 'B', html: page('B') },
+      ],
+    })
+    // Under the pair, for its platform.
+    expect(grid(main.list())).toEqual(['-: home-ios@1 home-android@2', 'Row 2: home-a@1 home-b@2'])
+    expect(main.get('home-a')?.platform).toBe('ios')
+    const before = main.list()
+
+    const plain = await main.keep('home-a')
+    if (!plain.ok) throw new Error(plain.error)
+    expect(main.list().map((item) => item.id)).toEqual(['home-ios', 'home-android', 'home-a'])
+    await main.restore(plain.trash)
+    expect(main.list()).toEqual(before)
+
+    const replaced = await main.keep('home-a', { replaceCurrent: true })
+    if (!replaced.ok) throw new Error(replaced.error)
+    expect(main.list().map(({ id, pair }) => [id, pair])).toEqual([
+      ['home-a', 'Home'],
+      ['home-android', 'Home'],
+    ])
+    expect((await states()).get('app:home-android')?.pairState).toBe(
+      'behind: the other version changed',
+    )
+    expect(await main.restore(replaced.trash)).toEqual(['home-ios', 'home-b'])
+    expect(main.list()).toEqual(before)
+    expect((await main.read('home-a'))?.html).toBe(page('A'))
+  })
+})

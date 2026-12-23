@@ -151,6 +151,8 @@ export type ArtboardFrameProps = {
   nameHint?: string
   /** A short tag after the name (the current design of some proposals). */
   tag?: string
+  /** The platform it is drawn for, an outlined tag after the name. */
+  platform?: string
   /** Shown under the name, two lines at most. */
   caption?: string
   /** Edits the caption (a double click on it). Absent: it only shows. */
@@ -205,6 +207,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   actions,
   nameHint,
   tag,
+  platform,
   caption,
   onCaption,
   captionHint = 'Edit the caption',
@@ -293,6 +296,9 @@ export const ArtboardFrame = memo(function ArtboardFrame({
           >
             {onNamePointerDown ? <GripIcon className="c4a-artboard-grip" size={12} /> : null}
             <span className="c4a-artboard-label">{name}</span>
+            {platform ? (
+              <span className="c4a-artboard-tag c4a-artboard-platform">{platform}</span>
+            ) : null}
             {tag ? <span className="c4a-artboard-tag">{tag}</span> : null}
           </button>
           {actions ? <div className="c4a-artboard-actions">{actions}</div> : null}

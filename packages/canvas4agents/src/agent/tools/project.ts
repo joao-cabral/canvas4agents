@@ -9,6 +9,7 @@ import type {
   LiveExportOptions,
   LiveRect,
 } from '../live.js'
+import type { Platform } from '../pairs.js'
 import type { DocumentStore } from '../store.js'
 
 /**
@@ -25,6 +26,11 @@ export type ToolArtboard = {
   caption?: string
   /** Id of the artboard (same file) it is a proposal for: the current design. */
   basedOn?: string
+  platform?: Platform
+  /** The screen's name, shared by its iOS and Android versions (`pairsOf`). */
+  pair?: string
+  /** The version it had when the two last agreed. */
+  synced?: string
 }
 
 /** What `ToolFile.arrange` answers: the new layout, or `conflict` when it changed since `baseVersion`. */
@@ -39,6 +45,7 @@ export type ToolArtboardInput = {
   caption?: string
   /** Id in the same file. */
   basedOn?: string
+  platform?: Platform
 }
 
 /**
@@ -68,13 +75,21 @@ export interface ToolFile {
   /**
    * New artboards after the others (variations share `group`), or at `place` in the layout (only
    * asked of a file with `arrange`; a bad place throws an `ArrangeError` before anything is
-   * written). Without it, no canvas_create.
+   * written). `pairing` (only asked of a file with `syncPair`): `pair` names a screen made in its
+   * iOS and Android versions, `pairWith` is the artboard the one input is the other version of.
+   * Without `create`, no canvas_create.
    */
   create?(
     inputs: readonly ToolArtboardInput[],
     group?: string,
     place?: ArrangePlace,
+    pairing?: { pair?: string; pairWith?: string },
   ): Promise<ToolArtboard[]>
+  /**
+   * The two versions of a screen agree at these versions (by id): neither is behind until one
+   * changes. `false` when `id` has no other version. Without it, the file has no pairs.
+   */
+  syncPair?(id: string, versions: Record<string, string>): Promise<boolean>
   /**
    * Moves artboards and rows of the layout (`arrange` in `canvas4agents/agent`), only when it is
    * still at `baseVersion` (`layoutVersion` of `artboards()`); a bad move throws an

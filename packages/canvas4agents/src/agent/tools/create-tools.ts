@@ -44,6 +44,7 @@ import {
 import { apply, read } from '../document.js'
 import { fromBase64, type LiveCapture, type LiveComment, type LiveRect } from '../live.js'
 import { applyOperations, type Operation } from '../operations.js'
+import { isPlatform, PLATFORM_NAMES, pairMate, pairStatus } from '../pairs.js'
 import type { DocumentStore } from '../store.js'
 import {
   type CanvasToolName,
@@ -184,10 +185,23 @@ export function parseCreateInput(input: unknown): {
   artboards: ToolArtboardInput[]
   /** The current design they are proposals for (id as given, maybe qualified by file). */
   basedOn?: string
+  /** The name of the screen they are the iOS and Android versions of. */
+  pair?: string
+  /** The artboard the one given is the other version of (id as given). */
+  pairWith?: string
   /** Where they go in the layout (ids as given, maybe qualified by file). */
   place?: ArrangePlace
 } {
-  const { group, artboards, file, basedOn } = (input ?? {}) as {
+  const {
+    group,
+    artboards,
+    file,
+    basedOn,
+    pair: rawPair,
+    pairWith: rawPairWith,
+  } = (input ?? {}) as {
+    pair?: unknown
+    pairWith?: unknown
     group?: unknown
     basedOn?: unknown
     artboards?: unknown
@@ -203,9 +217,11 @@ export function parseCreateInput(input: unknown): {
       html,
       width,
       caption: rawCaption,
+      platform,
     } = (item ?? {}) as {
       name?: unknown
       caption?: unknown
+      platform?: unknown
       html?: unknown
       width?: unknown
     }
@@ -217,15 +233,36 @@ export function parseCreateInput(input: unknown): {
       )
     }
     const caption = cleanCaption(rawCaption)
+    if (platform !== undefined && platform !== null && !isPlatform(platform)) {
+      throw new Error(`Artboard ${index + 1}: \`platform\` is "ios" or "android".`)
+    }
     return {
       name: typeof name === 'string' && name.trim() ? name.trim() : `Artboard ${index + 1}`,
       html,
       ...(typeof width === 'number' ? { width } : {}),
       ...(caption ? { caption } : {}),
+      ...(isPlatform(platform) ? { platform } : {}),
     }
   })
   const name = typeof group === 'string' && group.trim() ? group.trim() : undefined
-  if (parsed.length > 1 && !name) throw new Error('Variations need a `group` name.')
+  const text = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined
+  const pair = text(rawPair)?.slice(0, 200)
+  const pairWith = text(rawPairWith)
+  if (pair !== undefined || pairWith !== undefined) {
+    if (name || text(basedOn) || (pair && pairWith)) {
+      throw new Error(
+        'The two versions of a screen are not proposals: pass `pair` or `pairWith` alone, without `group` or `basedOn`.',
+      )
+    }
+    const platforms = new Set(parsed.flatMap((artboard) => artboard.platform ?? []))
+    if (pair && (parsed.length !== 2 || platforms.size !== 2)) {
+      throw new Error('`pair` takes two artboards: one with `platform` "ios", one with "android".')
+    }
+    if (pairWith && (parsed.length !== 1 || platforms.size !== 1)) {
+      throw new Error('`pairWith` takes one artboard, with its `platform`.')
+    }
+  } else if (parsed.length > 1 && !name) throw new Error('Variations need a `group` name.')
   if (basedOn !== undefined && basedOn !== null && typeof basedOn !== 'string') {
     throw new Error('`basedOn` must be an artboard id, such as one from canvas_list.')
   }
@@ -236,6 +273,8 @@ export function parseCreateInput(input: unknown): {
     ...(name ? { group: name } : {}),
     artboards: parsed,
     ...(current ? { basedOn: current } : {}),
+    ...(pair ? { pair } : {}),
+    ...(pairWith ? { pairWith } : {}),
     ...(place ? { place } : {}),
   }
 }
@@ -624,6 +663,32 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     return lines.join('\n')
   }
 
+  /** For canvas_list: the screen's name and whether its other version agrees with this one. */
+  const pairFields = (
+    file: ToolFile,
+    artboards: readonly ToolArtboard[],
+    versionOf: (id: string) => string | undefined,
+    id: string,
+  ) => {
+    const artboard = artboards.find((entry) => entry.id === id)
+    const mate = pairMate(artboards, id)
+    const [version, other] = [versionOf(id), mate && versionOf(mate.id)]
+    if (!artboard?.pair || !mate || !version || !other) return {}
+    const status = pairStatus({ ...artboard, version }, { ...mate, version: other })
+    return {
+      pair: artboard.pair,
+      otherVersion: qualified(file, mate.id),
+      pairState:
+        status.state === 'synced'
+          ? 'up to date'
+          : status.state === 'both'
+            ? 'both versions changed'
+            : status.behind === id
+              ? 'behind: the other version changed'
+              : 'changed: the other version is behind',
+    }
+  }
+
   /** Where each artboard is: `row 2, column 3`. */
   const placesOf = (artboards: readonly ToolArtboard[]) => {
     const places = new Map<string, string>()
@@ -787,11 +852,14 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         try {
           parsed = parseCreateInput(input)
           // Proposals go in the file of the design they start from.
-          const currentFile =
-            parsed.basedOn !== undefined ? splitId(parsed.basedOn).collection : undefined
+          const start = parsed.basedOn ?? parsed.pairWith
+          const currentFile = start !== undefined ? splitId(start).collection : undefined
           file = await fileFor(parsed.file ?? currentFile, true)
           if (!file.create)
             throw new Error(`The file "${file.name}" cannot get new artboards here.`)
+          if ((parsed.pair || parsed.pairWith) && !file.syncPair) {
+            throw new Error(`The file "${file.name}" cannot pair artboards here.`)
+          }
           if (parsed.place && !file.arrange) {
             throw new Error(
               `The file "${file.name}" has no layout to place artboards in: leave out below, before, after and row.`,
@@ -806,17 +874,26 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         const placeFile = file
         let place: ArrangePlace | undefined
         let artboards = parsed.artboards
+        let pairing: { pair?: string; pairWith?: string } | undefined
         try {
           place = parsed.place ? localPlace(placeFile, parsed.place) : undefined
+          if (parsed.pair) pairing = { pair: parsed.pair }
+          if (parsed.pairWith) {
+            pairing = { pairWith: localId(placeFile, parsed.pairWith) as string }
+          }
           if (parsed.basedOn !== undefined) {
             const basedOn = localId(placeFile, parsed.basedOn) as string
-            if (!(await placeFile.artboards()).some((artboard) => artboard.id === basedOn)) {
+            const listed = await placeFile.artboards()
+            if (!listed.some((artboard) => artboard.id === basedOn)) {
               throw new Error(
                 `\`basedOn\`: no artboard "${basedOn}" in the file "${placeFile.name}". Pass the id of the current design from canvas_list, or leave it out.`,
               )
             }
             artboards = artboards.map((artboard) => ({ ...artboard, basedOn }))
-            if (!place && placeFile.arrange) place = { after: basedOn }
+            // Beside the design; under it when it has its other version beside it.
+            if (!place && placeFile.arrange) {
+              place = pairMate(listed, basedOn) ? { below: basedOn } : { after: basedOn }
+            }
           }
         } catch (error) {
           deps.onCreateFailed?.(call)
@@ -834,9 +911,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           },
           async () => {
             try {
-              const made = place
-                ? await create(artboards, group, place)
-                : await create(artboards, group)
+              const made = pairing
+                ? await create(artboards, group, place, pairing)
+                : place
+                  ? await create(artboards, group, place)
+                  : await create(artboards, group)
               // Before the end events, so an editor swaps its placeholders in place.
               deps.onCreated?.(call, file, made)
               return made
@@ -929,6 +1008,8 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
                 ...(artboard.group ? { group: artboard.group } : {}),
                 ...(artboard.caption ? { caption: artboard.caption } : {}),
                 ...(artboard.basedOn ? { basedOn: qualified(file, artboard.basedOn) } : {}),
+                ...(artboard.platform ? { platform: artboard.platform } : {}),
+                ...pairFields(file, order, (id) => documents.get(id)?.version, artboard.id),
                 version: document.version,
                 editedBy: document.editedBy,
                 bytes: document.bytes,
@@ -1029,10 +1110,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   )
 
   add('canvas_apply', async (input, call = {}) => {
-    const { baseVersion, operations, caption } = input as {
+    const { baseVersion, operations, caption, synced } = input as {
       baseVersion: string
       operations: Operation[]
       caption?: unknown
+      synced?: unknown
     }
     const { file, id } = await target(input as { id: string; file?: string })
     const store = await source(file)
@@ -1061,11 +1143,21 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
     const warnings = result.status === 'ok' ? await reuse(file, addedHtml(operations)) : []
     const written = result.status === 'ok' ? await store.get(id) : undefined
     const checked = written ? await check(file, [{ id, html: written.html }]) : []
+    const mate = written ? pairMate(await file.artboards(), id) : undefined
+    const mateNow = mate ? await store.get(mate.id) : undefined
+    if (written && mate && mateNow && synced === true) {
+      await file.syncPair?.(id, { [id]: written.version, [mate.id]: mateNow.version })
+    }
+    const behind =
+      mate?.platform && result.status === 'ok' && result.changed && synced !== true
+        ? `The ${PLATFORM_NAMES[mate.platform]} version of this screen (${qualified(file, mate.id)}) does not have this change: the user sees that it is behind. Update it too when they asked for both, else tell them.`
+        : undefined
     return json(
       {
         ...result,
         ...(warnings.length ? { warnings } : {}),
         ...(checked.length ? { designCheck: checked } : {}),
+        ...(behind ? { pair: behind } : {}),
       },
       result.status !== 'ok',
     )

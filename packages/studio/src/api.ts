@@ -2,7 +2,7 @@
 // versions, comments, "Keep this", components and the agent's activity. The Studio server
 // (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
 // (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
-import type { ActivityState, ArrangeMove, DesignFinding } from 'canvas4agents/agent'
+import type { ActivityState, ArrangeMove, DesignFinding, Platform } from 'canvas4agents/agent'
 
 /** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
 export type StudioArtboard = {
@@ -20,6 +20,12 @@ export type StudioArtboard = {
   caption?: string
   /** Id of the artboard it is a proposal for (the current design). */
   basedOn?: string
+  /** The platform it is drawn for. */
+  platform?: Platform
+  /** The screen's name, shared by its iOS and Android versions. */
+  pair?: string
+  /** The version it had when the two last agreed. */
+  synced?: string
   version: string
   createdAt: number
   /** When its file last changed (ms). */
@@ -217,6 +223,12 @@ export interface StudioApi {
    * Over HTTP: `PATCH /api/canvases/<file>/artboards/<id>` (`{ caption }`).
    */
   captionArtboard?(file: string, id: string, caption: string): Promise<StudioArtboard>
+  /**
+   * The iOS and Android versions of a screen agree as they are now (`id`: either). Optional:
+   * without it the Studio only shows which one is behind. Over HTTP: `PATCH
+   * /api/canvases/<file>/artboards/<id>` (`{ synced: true }`).
+   */
+  syncPair?(file: string, id: string): Promise<StudioArtboard>
   deleteArtboard(file: string, id: string): Promise<void>
 
   /**

@@ -203,6 +203,8 @@ describe('Studio server', () => {
       caption: 'Shorter.',
     })
     expect(await patch({ caption: '' })).not.toHaveProperty('caption')
+    // It has no other version to agree with.
+    expect(await patch({ synced: true })).toMatchObject({ error: 'no other version' })
     expect((await shown()).project.artboards.map((artboard) => artboard.id).slice(0, 3)).toEqual([
       'home',
       'hero-a',

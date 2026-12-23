@@ -10,6 +10,14 @@ import {
   useState,
 } from 'react'
 import type { ArrangeMove } from '../../agent/arrange.js'
+import {
+  type PairVersion,
+  PLATFORM_NAMES,
+  pairMate,
+  pairStatus,
+  pairsOf,
+} from '../../agent/pairs.js'
+import { contentVersion } from '../../agent/version.js'
 import type { ArtboardNode, ArtboardRect } from '../../protocol.js'
 import {
   CommentComposer,
@@ -67,6 +75,7 @@ import {
 import { type DockWidths, dockLevel } from './dock.js'
 import { type DropTarget, dropTarget } from './drop-target.js'
 import { gridPlaces } from './grid.js'
+import { PAIR_BAR, PairFrame } from './pair-frame.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
@@ -93,6 +102,8 @@ const PADDING = 32
 const HEADER_SPACE = 36
 /** More room above them when an artboard has a caption: its two lines. */
 const CAPTION_SPACE = 40
+/** The headers of a pair's artboards, under its bar. */
+const PAIR_HEADER = 32
 /** Room above the headers, below the view bar at the top right. */
 const TOP_INSET = 56
 /** Room at the bottom for the toolbar when bringing an element into view. */
@@ -260,6 +271,15 @@ export type ArtboardCanvasProps = {
    * artboard back with it. Absent: captions only show.
    */
   onCaption?: (artboardId: string, caption: string) => void
+  /**
+   * The iOS and Android versions of a screen (artboards with the same `pair`): asks the agent to
+   * bring `target` up to date with `base`. Absent: no such entry.
+   */
+  onPairUpdate?: (target: string, base: string) => void
+  /** A person says the two versions of a pair agree as they are (`id`: either). */
+  onPairSynced?: (id: string) => void
+  /** Ids of the artboards the agent is bringing up to date with their other version. */
+  pairUpdating?: readonly string[]
   /** The canvas background: `dots` draws a dot grid that follows the camera. Default `none`. */
   background?: 'none' | 'dots'
   className?: string
@@ -296,6 +316,9 @@ export function ArtboardCanvas({
   page,
   onArrange,
   onCaption,
+  onPairUpdate,
+  onPairSynced,
+  pairUpdating,
   background = 'none',
   className,
 }: ArtboardCanvasProps) {
@@ -342,8 +365,22 @@ export function ArtboardCanvas({
     () => (pageArtboard ? [pageArtboard] : artboards),
     [pageArtboard, artboards],
   )
+  const pairs = useMemo(
+    () =>
+      pairsOf(shownArtboards).map((pair) => {
+        const [a, b] = pair.members.map((artboard) => ({
+          id: artboard.id,
+          version: contentVersion(artboard.html),
+          ...(artboard.synced ? { synced: artboard.synced } : {}),
+        })) as [PairVersion, PairVersion]
+        return { ...pair, status: pairStatus(a, b) }
+      }),
+    [shownArtboards],
+  )
   const headerSpace =
-    HEADER_SPACE + (shownArtboards.some((artboard) => artboard.caption) ? CAPTION_SPACE : 0)
+    HEADER_SPACE +
+    (shownArtboards.some((artboard) => artboard.caption) ? CAPTION_SPACE : 0) +
+    (pairs.length ? PAIR_BAR : 0)
   // The designs that proposals on this canvas start from.
   const currentIds = useMemo(
     () => new Set(artboards.flatMap((artboard) => artboard.basedOn ?? [])),
@@ -379,6 +416,8 @@ export function ArtboardCanvas({
         id: item.artboard.id,
         ...(item.artboard.row ? { row: item.artboard.row } : {}),
         ...(item.artboard.column ? { column: item.artboard.column } : {}),
+        ...(item.artboard.platform ? { platform: item.artboard.platform } : {}),
+        ...(item.artboard.pair ? { pair: item.artboard.pair } : {}),
         width: item.width,
         height: item.height,
       })),
@@ -718,6 +757,8 @@ export function ArtboardCanvas({
             id: item.artboard.id,
             ...(item.artboard.row ? { row: item.artboard.row } : {}),
             ...(item.artboard.column ? { column: item.artboard.column } : {}),
+            ...(item.artboard.platform ? { platform: item.artboard.platform } : {}),
+            ...(item.artboard.pair ? { pair: item.artboard.pair } : {}),
             width: item.width,
             height: item.height,
           })),
@@ -1161,8 +1202,53 @@ export function ArtboardCanvas({
                 width: worldWidth,
               }}
             >
+              {pairs.map((pair) => {
+                const items = pair.members.flatMap(
+                  (member) => layout.find((item) => item.artboard.id === member.id) ?? [],
+                )
+                const [first, second] = pair.members
+                if (items.length !== 2 || !first.platform || !second.platform) return null
+                const left = Math.min(...items.map((item) => item.left))
+                const top = Math.min(...items.map((item) => item.top))
+                return (
+                  <PairFrame
+                    box={{
+                      left,
+                      top,
+                      width: Math.max(...items.map((item) => item.left + item.width)) - left,
+                      height: Math.max(...items.map((item) => item.top + item.height)) - top,
+                    }}
+                    copy={t.pairs}
+                    headerSpace={
+                      PAIR_HEADER +
+                      (pair.members.some((member) => member.caption) ? CAPTION_SPACE : 0)
+                    }
+                    key={`pair:${pair.name}`}
+                    members={[
+                      { id: first.id, platform: first.platform },
+                      { id: second.id, platform: second.platform },
+                    ]}
+                    moving={pair.members.some((member) => member.id === moving?.id)}
+                    name={pair.name}
+                    onNamePointerDown={dragsNames ? startArrange : undefined}
+                    onSelect={(artboardId) => {
+                      editor.selectArtboard(artboardId)
+                      root.current?.focus()
+                    }}
+                    onSynced={editable ? onPairSynced : undefined}
+                    onUpdate={editable ? onPairUpdate : undefined}
+                    status={pair.status}
+                    updating={pair.members.find((member) => pairUpdating?.includes(member.id))?.id}
+                    zoom={camera.zoom}
+                  />
+                )
+              })}
               {layout.map((item) => {
                 const { artboard } = item
+                const platform = artboard.platform && PLATFORM_NAMES[artboard.platform]
+                const paired = pairs.some((pair) =>
+                  pair.members.some((member) => member.id === artboard.id),
+                )
                 const live = liveIds.has(artboard.id)
                 // Only a still of the current content (same screen, HTML and height).
                 const still = freshStills.has(artboard.id) ? stills[artboard.id] : undefined
@@ -1207,7 +1293,8 @@ export function ArtboardCanvas({
                     left={item.left}
                     top={item.top}
                     live={live}
-                    name={artboard.name}
+                    name={paired && platform ? platform : artboard.name}
+                    {...(platform && !paired ? { platform } : {})}
                     {...(currentIds.has(artboard.id) ? { tag: t.currentArtboard } : {})}
                     {...(artboard.caption ? { caption: artboard.caption } : {})}
                     {...(onCaption && !panMode ? { onCaption } : {})}
@@ -1217,7 +1304,11 @@ export function ArtboardCanvas({
                     onFocusArtboard={focusArtboard}
                     onNamePointerDown={dragsNames ? startArrange : undefined}
                     onNameRest={dragHint ? countDragHint : undefined}
-                    moving={moving?.id === artboard.id}
+                    moving={
+                      moving !== undefined &&
+                      (moving.id === artboard.id ||
+                        pairMate(artboards, moving.id)?.id === artboard.id)
+                    }
                     onPin={(commentId) => {
                       if (commentId !== 'draft') editor.openCommentThread(commentId)
                     }}

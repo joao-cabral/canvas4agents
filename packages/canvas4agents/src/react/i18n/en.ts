@@ -353,6 +353,17 @@ export const canvasEn = {
     placing: 'Click where the {{item}} goes. Shift + click places more, Esc cancels.',
     unavailable: 'unavailable',
   },
+  pairs: {
+    behind: '{{base}} changed after {{target}}',
+    both: 'Both versions changed',
+    updating: 'The agent is updating {{target}}',
+    update: 'Update {{target}}',
+    choose: 'Choose the base',
+    ask: 'Ask the agent to update',
+    useBase: '{{target}}, from {{base}}',
+    askUpdate: 'Ask the agent to update it',
+    fine: 'They are fine as they are',
+  },
   proposals: {
     keep: 'Keep this',
     keepTitle: 'Keep this proposal and delete the others of its group',

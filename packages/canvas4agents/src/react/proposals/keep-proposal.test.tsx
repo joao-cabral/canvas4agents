@@ -1,6 +1,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { contentVersion } from '../../agent/version.js'
 import { ArtboardCanvas } from '../canvas/artboard-canvas.js'
 import { useCanvasEditor } from '../editor/use-canvas-editor.js'
 import { createCanvasCopy } from '../i18n/index.js'
@@ -90,6 +91,17 @@ function Harness({
       />
       {keep.dialog}
     </div>
+  )
+}
+
+function Paired({ artboards, calls }: { artboards: CanvasArtboard[]; calls: unknown[] }) {
+  const editor = useCanvasEditor({ artboards, copy })
+  return (
+    <ArtboardCanvas
+      editor={editor}
+      onPairSynced={(id) => calls.push(['synced', id])}
+      onPairUpdate={(target, base) => calls.push([target, base])}
+    />
   )
 }
 
@@ -222,5 +234,55 @@ describe('useKeepProposal', () => {
     expect(caption()?.textContent).toBe('Rows closer')
     await edit('', 'Enter')
     expect(caption()).toBeNull()
+  })
+
+  test('a proposal for iOS never deletes Android, and takes its place in the pair', () => {
+    const pair = { pair: 'Orders', synced: 'v' }
+    const list: CanvasArtboard[] = [
+      { id: 'ios', name: 'iOS', html: '1', group: 'Orders', platform: 'ios', ...pair },
+      { id: 'and', name: 'Android', html: '2', group: 'Orders', platform: 'android', ...pair },
+      { id: 'a', name: 'A', html: 'a', group: 'Orders', platform: 'ios', basedOn: 'ios', row: 'P' },
+      { id: 'b', name: 'B', html: 'b', group: 'Orders', platform: 'ios', basedOn: 'ios', row: 'P' },
+    ]
+    expect(proposalSiblings(list, 'a').map((a) => a.id)).toEqual(['b'])
+    const done = keepProposal(list, 'a', { replaceCurrent: true })
+    if (!done) throw new Error('nothing kept')
+    expect(done.artboards.map((a) => [a.id, a.pair, a.row])).toEqual([
+      ['a', 'Orders', undefined],
+      ['and', 'Orders', undefined],
+    ])
+    expect(restoreProposals(done.artboards, done.result)).toEqual(list)
+  })
+
+  test('the pair says which version is behind, and what to do about it', async () => {
+    const synced = contentVersion('same')
+    const list: CanvasArtboard[] = [
+      { id: 'ios', name: 'x', html: 'new', platform: 'ios', pair: 'Orders', synced },
+      { id: 'and', name: 'y', html: 'same', platform: 'android', pair: 'Orders', synced },
+    ]
+    const calls: unknown[] = []
+    const bar = () => container.querySelector('.c4a-pair-bar')?.textContent
+    await act(async () => root.render(<Paired artboards={list} calls={calls} />))
+    expect(bar()).toBe('OrdersiOS changed after AndroidUpdate Android')
+    const pick = async (index: number) => {
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>('.c4a-pair-bar .c4a-keep-button')?.click(),
+      )
+      await act(async () =>
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[index]?.click(),
+      )
+    }
+    await pick(0)
+    await pick(1)
+    expect(calls).toEqual([
+      ['and', 'ios'],
+      ['synced', 'ios'],
+    ])
+    await act(async () =>
+      root.render(
+        <Paired artboards={list.map((item) => ({ ...item, html: 'same' }))} calls={calls} />,
+      ),
+    )
+    expect(bar()).toBe('Orders')
   })
 })

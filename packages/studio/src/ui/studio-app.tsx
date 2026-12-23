@@ -5,6 +5,7 @@ import {
   EMPTY_ACTIVITY,
   type LayoutItem,
   layoutRows,
+  PLATFORM_NAMES,
   restoreMoves,
 } from 'canvas4agents/agent'
 import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
@@ -225,6 +226,8 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
+/** The agent quiet this long after it was asked to update a version: its turn is over. */
+const PAIR_QUIET_MS = 45_000
 /**
  * A Studio locked on a project the server does not serve: in a chat with two canvas4agents
  * servers (two connectors), the host reached the other one.
@@ -819,7 +822,13 @@ function StudioCanvas({
 
   // A comment sent to the agent that it did not answer: "working on it" until its turn is over.
   const [now, setNow] = useState(() => Date.now())
-  const waitingOnAgent = commentList.some((comment) => awaitingAssistant(comment))
+  /** The version of a screen the agent was asked to bring up to date, until its turn ends. */
+  const [updatingPair, setUpdatingPair] = useState<{ id: string; at: number }>()
+  const pairWaits =
+    updatingPair !== undefined &&
+    (activity.status.busy ||
+      now - Math.max(updatingPair.at, activity.events.at(-1)?.at ?? 0) < PAIR_QUIET_MS)
+  const waitingOnAgent = pairWaits || commentList.some((comment) => awaitingAssistant(comment))
   useEffect(() => {
     if (!waitingOnAgent) return
     const timer = setInterval(() => setNow(Date.now()), 5000)
@@ -1057,6 +1066,19 @@ function StudioCanvas({
     [api, file.key, refresh, setStatus],
   )
 
+  /** A person says the iOS and Android versions of a screen agree as they are. */
+  const syncPair = useCallback(
+    (id: string) => {
+      // What is being saved counts: the versions to agree on are the ones shown.
+      filesRef.current
+        .settle()
+        .then(() => api.syncPair?.(file.key, id))
+        .then(() => refresh())
+        .catch((cause) => setStatus(`Could not save it: ${message(cause)}`))
+    },
+    [api, file.key, refresh, setStatus],
+  )
+
   /** Deletes an artboard: its "⋯" menu asks first. */
   const remove = (id: string) => {
     attempt(async () => {
@@ -1109,7 +1131,7 @@ function StudioCanvas({
     if (!history.latest || !step || !save) return false
     stack.pop()
     const goal = direction === 'undo' ? step.before : step.after
-    const moves = restoreMoves(filesRef.current.artboards, goal)
+    const moves = restoreMoves<LayoutItem>(filesRef.current.artboards, goal)
     if (!moves) {
       layoutChanged()
       setStatus(`Could not ${direction} the move of ${nameOf(step.id)}: its row is gone`)
@@ -1156,6 +1178,20 @@ function StudioCanvas({
     void tell(
       { ...noteMessage(item, place), ...(instruction ? { instruction } : {}) },
       `Sent <${current.node.tag}> to the chat`,
+    )
+  }
+
+  /** Asks the agent to bring one version of a screen up to date with the other. */
+  const updatePair = (target: string, base: string) => {
+    const platform = (id: string) => {
+      const found = files.artboards.find((artboard) => artboard.id === id)?.platform
+      return found ? PLATFORM_NAMES[found] : 'other'
+    }
+    setUpdatingPair({ id: target, at: Date.now() })
+    setNow(Date.now())
+    sendArtboard(
+      target,
+      `Update this ${platform(target)} version to match the ${platform(base)} one (${file.slug}:${base}), which changed. Bring over what changed in content and design, and keep the navigation, controls and type of ${platform(target)}. Pass synced: true in your last canvas_apply.`,
     )
   }
 
@@ -1881,6 +1917,9 @@ function StudioCanvas({
             renderArtboardActions={artboardActions}
             {...(files.arrange && editor.editable ? { onArrange: arrangeArtboards } : {})}
             {...(api.captionArtboard && editor.editable ? { onCaption: captionArtboard } : {})}
+            {...(api.syncPair ? { onPairSynced: syncPair } : {})}
+            {...(host ? { onPairUpdate: updatePair } : {})}
+            {...(pairWaits && updatingPair ? { pairUpdating: [updatingPair.id] } : {})}
             {...(chatPrompt ? { prompt: chatPrompt } : {})}
             settingsOpen={panel === 'settings'}
             toolbarExtras={

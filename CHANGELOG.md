@@ -3,6 +3,25 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **iOS and Android versions of a screen.** The two sit in one frame with the screen's name and
+  move together. When one changes, the frame says which one is behind: ask the agent to update it,
+  or say they are fine as they are. Any change counts, by hand or by the agent. **Keep this** on a
+  proposal for one platform never deletes the other; when it replaces the current design, it joins
+  the frame in its place, and Undo takes it out again.
+  - `canvas_create` takes a `platform` per artboard, `pair` (a screen's name: both versions in one
+    call) and `pairWith` (adds the missing version); proposals for a paired design go under the
+    pair. `canvas_apply` takes `synced: true` and says when the other version is left behind;
+    `canvas_list` says which one is. The agent is also asked for phone screens that fit from
+    360 px up.
+  - `canvas4agents/agent`: `pairsOf`, `pairMate`, `pairStatus`, `takePairPlace`,
+    `ToolFile.syncPair`; `arrange` never splits a pair. `canvas4agents/react`: `platform`, `pair`
+    and `synced` on `CanvasArtboard`; `ArtboardCanvas`'s `onPairUpdate`, `onPairSynced` and
+    `pairUpdating`.
+  - `@canvas4agents/workspace`: `CanvasFile.syncPair`, `create`'s `pair` and `pairWith`.
+    `@canvas4agents/studio`: `StudioApi.syncPair`.
+
 ## 0.3.0-alpha.28
 
 - **Your canvas is out of Git by default, and the same everywhere.** A new project's canvas is in

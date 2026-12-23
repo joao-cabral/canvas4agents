@@ -8,6 +8,7 @@
 // without rows is one row, as before, and `column` anchors an artboard under another one even
 // when the row has fewer artboards.
 
+import { type PairItem, type Platform, pairMate, pairsOf } from './pairs.js'
 import { contentVersion } from './version.js'
 
 /** What the layout needs of an artboard. `column` is 1-based: the leftmost column is 1. */
@@ -15,6 +16,9 @@ export interface LayoutItem {
   readonly id: string
   readonly row?: string
   readonly column?: number
+  /** The iOS and Android versions of a screen (`pairsOf`) stay side by side and move together. */
+  readonly platform?: Platform
+  readonly pair?: string
 }
 
 /** One row of the layout, top to bottom. */
@@ -126,7 +130,7 @@ type Row<T> = { name?: string; items: T[] }
 /**
  * The list after `moves`, in order; the input is not changed. Throws an {@link ArrangeError}
  * when a move names an artboard or row the layout does not have, or cannot be made: then no move
- * counts. Rows left empty go away.
+ * counts. Rows left empty go away. The two artboards of a pair move together, side by side.
  */
 export function arrange<T extends LayoutItem>(
   items: readonly T[],
@@ -140,7 +144,7 @@ export function arrange<T extends LayoutItem>(
   for (const [index, move] of moves.entries()) {
     const at = moves.length > 1 ? `Move ${index + 1}: ` : ''
     try {
-      if (move.op === 'move') moveArtboards(rows, known, move)
+      if (move.op === 'move') moveArtboards(rows, known, withPairs(items, move))
       else if (move.op === 'moveRow') moveRow(rows, move)
       else if (move.op === 'renameRow') renameRow(rows, move)
       else
@@ -152,12 +156,55 @@ export function arrange<T extends LayoutItem>(
       throw error
     }
   }
+  keepPairsTogether(rows)
   return rows.flatMap((row) =>
     row.items.map((item) => {
       const { row: _row, ...rest } = item as T & { row?: string }
       return (row.name === undefined ? rest : { ...rest, row: row.name }) as T
     }),
   )
+}
+
+/** A move with the other version of each artboard it names, and a place that splits no pair. */
+function withPairs<T extends LayoutItem>(
+  items: readonly T[],
+  move: Extract<ArrangeMove, { op: 'move' }>,
+): Extract<ArrangeMove, { op: 'move' }> {
+  if (!Array.isArray(move.artboards) || !pairsOf(items).length) return move
+  const ref = move.below ?? move.before ?? move.after
+  const ids: string[] = []
+  for (const id of move.artboards) {
+    const mate = pairMate(items, id)?.id
+    // Next to its own mate, the two change places.
+    if (mate === undefined || mate === ref || move.artboards.includes(mate)) ids.push(id)
+    else ids.push(...items.flatMap((item) => (item.id === id || item.id === mate ? [item.id] : [])))
+  }
+  const mate = ref === undefined ? undefined : pairMate(items, ref)?.id
+  if (mate === undefined || ids.includes(mate)) return { ...move, artboards: ids }
+  const order = items.flatMap((item) => (item.id === ref || item.id === mate ? [item.id] : []))
+  return {
+    ...move,
+    artboards: ids,
+    ...(move.before !== undefined ? { before: order[0] as string } : {}),
+    ...(move.after !== undefined ? { after: order[1] as string } : {}),
+  }
+}
+
+/** Puts the second artboard of each pair right after the first. */
+function keepPairsTogether<T extends LayoutItem>(rows: Row<T>[]): void {
+  for (const { members } of pairsOf<T & PairItem>(rows.flatMap((row) => row.items))) {
+    const [first, second] = members
+    for (const row of rows) {
+      const at = row.items.findIndex((item) => item.id === second.id)
+      if (at >= 0) row.items.splice(at, 1)
+    }
+    const row = rows.find((entry) => entry.items.some((item) => item.id === first.id)) as Row<T>
+    const at = row.items.findIndex((item) => item.id === first.id)
+    row.items.splice(at + 1, 0, anchored(second))
+  }
+  for (let index = rows.length - 1; index >= 0; index--) {
+    if (!rows[index]?.items.length) rows.splice(index, 1)
+  }
 }
 
 /**
@@ -223,7 +270,7 @@ export function restoreMoves<T extends LayoutItem>(
       }
     }
   }
-  candidates.push(rebuild(before))
+  candidates.push(rebuild(before, current))
   for (const moves of candidates) {
     try {
       if (layoutVersion(arrange(current, moves)) === target) return moves
@@ -238,7 +285,10 @@ export function restoreMoves<T extends LayoutItem>(
  * Every artboard placed again, row by row, into new rows with names no row has, which then get
  * their own names. Never gives a row without a name.
  */
-function rebuild<T extends LayoutItem>(rows: readonly LayoutRow<T>[]): ArrangeMove[] {
+function rebuild<T extends LayoutItem>(
+  rows: readonly LayoutRow<T>[],
+  items: readonly T[],
+): ArrangeMove[] {
   const taken = new Set(rows.map((row) => row.name?.toLowerCase()))
   let seed = 1
   const temporary = rows.map(() => {
@@ -247,14 +297,20 @@ function rebuild<T extends LayoutItem>(rows: readonly LayoutRow<T>[]): ArrangeMo
     return `↺ ${seed}`
   })
   const moves: ArrangeMove[] = rows.flatMap((row, index) =>
-    row.cells.map(
-      (cell): ArrangeMove => ({
-        op: 'move',
-        artboards: [cell.item.id],
-        row: temporary[index] as string,
-        column: cell.column,
-      }),
-    ),
+    row.cells.flatMap((cell, at): ArrangeMove[] => {
+      // A pair goes in one move, named in its old order.
+      const mate = pairMate(items, cell.item.id)?.id
+      if (mate !== undefined && row.cells[at - 1]?.item.id === mate) return []
+      const both = mate !== undefined && row.cells[at + 1]?.item.id === mate
+      return [
+        {
+          op: 'move',
+          artboards: both ? [cell.item.id, mate] : [cell.item.id],
+          row: temporary[index] as string,
+          column: cell.column,
+        },
+      ]
+    }),
   )
   rows.forEach((row, index) => {
     if (row.name !== undefined) moves.push({ op: 'renameRow', row: index + 1, name: row.name })

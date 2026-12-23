@@ -11,9 +11,16 @@ import {
   DEFAULT_COMPONENTS_COLLECTION,
   type DesignFinding,
   layoutVersion,
+  type Platform,
+  pairMate,
   readComponents,
 } from 'canvas4agents/agent'
-import type { CanvasComment } from 'canvas4agents/react'
+import {
+  type CanvasComment,
+  type KeptProposal,
+  keepProposal,
+  restoreProposals,
+} from 'canvas4agents/react'
 import type {
   StudioApi,
   StudioArrangeResult,
@@ -39,6 +46,9 @@ export type MemoryArtboardInput = {
   /** What this proposal changes, and the id of the current design it is for. */
   caption?: string
   basedOn?: string
+  platform?: Platform
+  /** The screen's name, shared by its iOS and Android versions, which start up to date. */
+  pair?: string
   /** Design-check findings to show on it (`file` and `artboard` are filled in). */
   findings?: readonly Omit<DesignFinding, 'file' | 'artboard'>[]
 }
@@ -64,10 +74,7 @@ type Artboard = Omit<StudioArtboard, 'version'> & {
 type FileEntry = StudioFile & {
   artboards: Artboard[]
   comments: unknown[]
-  trash: Map<
-    string,
-    { items: { artboard: Artboard; index: number }[]; kept?: { id: string; basedOn: string } }
-  >
+  trash: Map<string, KeptProposal<Artboard>>
 }
 type Project = { key: string; name: string; directory: string; files: FileEntry[]; open: string }
 
@@ -158,6 +165,8 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
           ...(artboard.column ? { column: artboard.column } : {}),
           ...(artboard.caption ? { caption: artboard.caption } : {}),
           ...(artboard.basedOn ? { basedOn: artboard.basedOn } : {}),
+          ...(artboard.platform ? { platform: artboard.platform } : {}),
+          ...(artboard.pair ? { pair: artboard.pair, synced: contentVersion(artboard.html) } : {}),
           ...(artboard.findings?.length ? { findings: artboard.findings } : {}),
         })),
       )
@@ -327,6 +336,7 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
         ...(source?.width ? { width: source.width } : {}),
         ...(source?.caption ? { caption: source.caption } : {}),
         ...(source?.basedOn ? { basedOn: source.basedOn } : {}),
+        ...(source?.platform ? { platform: source.platform } : {}),
       }
       const at = source ? file.artboards.indexOf(source) : -1
       file.artboards.splice(at < 0 ? file.artboards.length : at + 1, 0, artboard)
@@ -338,6 +348,15 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       const trimmed = name.trim().slice(0, 200)
       if (!trimmed) throw new Error('A name is required.')
       artboard.name = trimmed
+      return artboardView(artboard)
+    },
+
+    async syncPair(key, id) {
+      const file = fileOf(key)
+      const artboard = artboardOf(file, id)
+      const mate = pairMate(file.artboards, id)
+      if (!mate) throw new Error(`"${artboard.name}" has no other version.`)
+      for (const member of [artboard, mate]) member.synced = contentVersion(member.html)
       return artboardView(artboard)
     },
 
@@ -358,29 +377,17 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       const file = fileOf(key)
       const kept = artboardOf(file, id)
       if (!kept.group) throw new Error(`"${kept.name}" is not a proposal.`)
-      const removed = file.artboards.flatMap((artboard, index) =>
-        artboard.group === kept.group && artboard !== kept && artboard.id !== kept.basedOn
-          ? [{ artboard, index }]
-          : [],
-      )
-      if (!removed.length) throw new Error(`"${kept.name}" has no other proposal.`)
+      const done = keepProposal(file.artboards, id, options)
+      if (!done) throw new Error(`"${kept.name}" has no other proposal.`)
       const trash = `trash-${now().toString(36)}`
-      const at = options?.replaceCurrent
-        ? file.artboards.findIndex((artboard) => artboard.id === kept.basedOn)
-        : -1
-      const replaced = file.artboards[at]
-      const items = replaced ? [...removed, { artboard: replaced, index: at }] : removed
-      file.trash.set(trash, {
-        items,
-        ...(kept.basedOn ? { kept: { id: kept.id, basedOn: kept.basedOn } } : {}),
-      })
-      file.artboards = file.artboards.filter(
-        (artboard) => !items.some((entry) => entry.artboard === artboard),
-      )
-      delete kept.basedOn
+      const { replaced, removed } = done.result
+      file.trash.set(trash, done.result)
+      file.artboards = done.artboards
       return {
         kept: { id: kept.id, name: kept.name, group: kept.group },
-        removed: removed.map(({ artboard }) => ({ id: artboard.id, name: artboard.name })),
+        removed: removed
+          .filter(({ artboard }) => artboard !== replaced)
+          .map(({ artboard }) => ({ id: artboard.id, name: artboard.name })),
         ...(replaced ? { replaced: { id: replaced.id, name: replaced.name } } : {}),
         trash,
       }
@@ -390,17 +397,14 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       const file = fileOf(key)
       const entry = file.trash.get(trash)
       if (!entry) throw new Error('Nothing to restore.')
-      const { items } = entry
       file.trash.delete(trash)
-      const restored: string[] = []
-      for (const { artboard, index } of [...items].sort((a, b) => a.index - b.index)) {
-        if (file.artboards.some((entry) => entry.id === artboard.id)) continue
-        file.artboards.splice(Math.min(index, file.artboards.length), 0, artboard)
-        restored.push(artboard.id)
+      const before = new Set(file.artboards.map((artboard) => artboard.id))
+      file.artboards = restoreProposals(file.artboards, entry)
+      return {
+        restored: file.artboards
+          .map((artboard) => artboard.id)
+          .filter((artboardId) => !before.has(artboardId)),
       }
-      const kept = file.artboards.find((artboard) => artboard.id === entry.kept?.id)
-      if (kept && entry.kept) kept.basedOn = entry.kept.basedOn
-      return { restored }
     },
 
     async arrange(key, moves, baseVersion): Promise<StudioArrangeResult> {

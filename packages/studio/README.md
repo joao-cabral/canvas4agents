@@ -84,6 +84,7 @@ They are the props of `StudioApp`, plus `pageZoom`.
 | `designFindings`                | A `DesignFindings` store: the Studio shows the design check's findings.                                 |
 | `saveDialog`, `openExports`     | The system's save dialog for Save as…, and Open / Reveal for exports. Only on the person's own machine. |
 | `review`                        | Share, from `createReviewLinks({ url })`. Off without it. Only on the person's own machine.             |
+| `moveCanvas`                    | `false`: the Studio only says where the canvas is saved. For a server not on the person's machine.      |
 | `onError`                       | Errors of a request (it answers `500`).                                                                 |
 
 ## Server (Node)
@@ -263,6 +264,12 @@ server's `allowedProjects` (above). The MCP App View is locked on the server's p
 ```tsx
 mountStudio(element, { api: httpStudioApi(), host, project: sessionProjectKey, lockProject: true })
 ```
+
+**Where the canvas is saved.** The menu of the canvas files says it (`StudioProject.place`) and opens
+a panel that moves it between the project's folder and the person's own on this computer, after
+asking (`StudioApi.moveCanvas`, `POST /api/canvases/<project>/place` with `{ to }`, the `moveCanvas`
+op). The keys of the project and its files stay the same. A backend that gives no `place` has no
+such row.
 
 ### In an MCP App
 

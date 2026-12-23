@@ -2,7 +2,7 @@
 // The canvas files of a project folder: one repo can hold "Landing", "Dashboard", "Components"…,
 // each a canvas of its own with its artboards and comments.
 //
-// Layout, inside the project's canvas folder (`.canvas4agents/` by default):
+// Layout, inside the project's canvas folder (`place.ts` says where that is):
 //   files.json                 the index: names and order of the files, the one the editor shows
 //   files/<slug>/              one canvas file: <id>.html, canvas.json, comments.json, and boards
 //                              of the old <board>/<variation>.html layout moved in with it
@@ -11,7 +11,7 @@
 // Canvas files live only under `files/`, so a folder of the canvas folder itself is never taken
 // for one. Before files existed, the canvas folder held one canvas directly; the first sync moves
 // it into the file "Main" (see `migrate`).
-import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { cp, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   type CollectionInfo,
@@ -19,23 +19,36 @@ import {
   DEFAULT_COMPONENTS_COLLECTION,
   type DocumentStore,
 } from 'canvas4agents/agent'
-import { atomicWrite, CanvasFile, canvasKey, isArtboardId, slug } from './canvas-file.js'
+import { atomicWrite, CanvasFile, canvasKey, slug } from './canvas-file.js'
+import { ensureFolder } from './canvas-home.js'
+import {
+  CanvasPlace,
+  type CanvasPlaceInfo,
+  type CanvasPlaceKind,
+  type CanvasPlaceOptions,
+  DEFAULT_FOLDER,
+  EXPORTS_FOLDER,
+  FILES_FOLDER,
+  FILES_INDEX,
+  isFileSlug,
+  legacyEntries,
+  MAIN_FILE,
+  STAGING,
+  TRASH_FOLDER,
+} from './place.js'
 import { Trash } from './trash.js'
 
-/** The canvas folder of a project, relative to it, by default. */
-export const DEFAULT_FOLDER = '.canvas4agents'
-/** The index of a project's canvas files, inside the canvas folder. */
-export const FILES_INDEX = 'files.json'
-/** The folder of the canvas files, inside the canvas folder. */
-export const FILES_FOLDER = 'files'
-/** Where a migration gathers the old canvas before it becomes a file (resumed after a crash). */
-export const STAGING = '.migrating'
-/** The file a folder starts with, and the one an old single canvas becomes. */
-export const MAIN_FILE = { slug: 'main', name: 'Main' } as const
-/** What "Keep this" removed, inside the canvas folder. */
-export const TRASH_FOLDER = '.trash'
-/** Where the agent's exports go by default (canvas_export), inside the canvas folder. */
-export const EXPORTS_FOLDER = 'exports'
+export {
+  DEFAULT_FOLDER,
+  EXPORTS_FOLDER,
+  FILES_FOLDER,
+  FILES_INDEX,
+  isFileSlug,
+  MAIN_FILE,
+  STAGING,
+  TRASH_FOLDER,
+}
+
 /** The file of the project's components (`readComponents` in canvas4agents/agent). */
 export const COMPONENTS_FILE = {
   slug: 'components',
@@ -46,13 +59,6 @@ export interface FileEntry {
   readonly slug: string
   readonly name: string
   readonly createdAt: number
-}
-
-const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
-
-/** Whether `value` is a canvas file's slug (a folder name under `files/`). */
-export function isFileSlug(value: unknown): value is string {
-  return typeof value === 'string' && SLUG.test(value)
 }
 
 /** "landing-page" as "Landing page", for a file folder the index does not name. */
@@ -79,28 +85,6 @@ export function parseFilesIndex(raw: unknown): { files: FileEntry[]; open?: stri
   return { files, ...(isFileSlug(value.open) ? { open: value.open } : {}) }
 }
 
-/** Entries of the canvas folder that belong to the old single canvas. */
-async function legacyEntries(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
-  const found: string[] = []
-  for (const entry of entries) {
-    // Exports may hold HTML files too: never an old board folder.
-    if (entry.name.startsWith('.') || entry.name === EXPORTS_FOLDER) continue
-    if (entry.isFile()) {
-      const id = entry.name.endsWith('.html') ? entry.name.slice(0, -5) : ''
-      if (isArtboardId(id) || entry.name === 'canvas.json' || entry.name === 'comments.json') {
-        found.push(entry.name)
-      }
-    } else if (entry.isDirectory() && isArtboardId(entry.name)) {
-      // A board folder of the old layout holds HTML files; the files folder holds folders only.
-      const inside = await readdir(path.join(root, entry.name)).catch(() => [] as string[])
-      if (inside.some((name) => name.endsWith('.html') && !name.startsWith('.')))
-        found.push(entry.name)
-    }
-  }
-  return found
-}
-
 const exists = (file: string) =>
   stat(file).then(
     () => true,
@@ -115,27 +99,54 @@ const exists = (file: string) =>
 export class Project implements CollectionStore {
   readonly key: string
   readonly directory: string
-  /** The canvas folder, absolute. */
-  readonly root: string
   readonly name: string
   /** What "Keep this" removed, shared by the files. */
   readonly trash: Trash
-  readonly #folderName: string
+  readonly #place: CanvasPlace
   #entries: FileEntry[] = []
   readonly #canvases = new Map<string, CanvasFile>()
   #open: string | undefined
-  #queue: Promise<unknown> = Promise.resolve()
+  /** Counts the changes made here: what was read before one is not kept after it. */
+  #changes = 0
   #syncing: Promise<void> | undefined
   #syncedAt = 0
 
-  /** `folder`: the canvas folder, relative to `directory` (default {@link DEFAULT_FOLDER}). */
-  constructor(directory: string, folder: string = DEFAULT_FOLDER) {
+  /**
+   * `options`: the canvas folder, relative to `directory`, or {@link CanvasPlaceOptions}. Without
+   * a folder the canvas is where the project has one ({@link DEFAULT_FOLDER}, also of the main
+   * worktree), else on this computer, out of Git.
+   */
+  constructor(directory: string, options: string | CanvasPlaceOptions = {}) {
     this.directory = path.resolve(directory)
-    this.#folderName = folder
-    this.root = path.join(this.directory, folder)
+    this.#place = new CanvasPlace(
+      this.directory,
+      typeof options === 'string' ? { folder: options } : options,
+    )
     this.key = canvasKey(this.directory)
     this.name = path.basename(this.directory) || this.directory
-    this.trash = new Trash(path.join(this.root, TRASH_FOLDER))
+    this.trash = new Trash(() => path.join(this.root, TRASH_FOLDER))
+  }
+
+  /** The canvas folder, absolute. It changes when the canvas moves ({@link sync}). */
+  get root(): string {
+    return this.#place.root
+  }
+
+  /** Where the canvas is and where {@link move} would put it. */
+  get place(): CanvasPlaceInfo {
+    return this.#place.info
+  }
+
+  /**
+   * Moves the canvas, with its trash and its comments, into the project's folder or to this
+   * computer's (out of Git). A linked worktree's goes to the main one, so every worktree keeps
+   * showing it. Rejects with a `CanvasMoveError`, and moves nothing, when there is one there.
+   */
+  async move(kind: CanvasPlaceKind): Promise<CanvasPlaceInfo> {
+    await this.sync(0)
+    await this.#place.move(kind)
+    await this.sync(0)
+    return this.place
   }
 
   /** The files in order; a folder without any has "Main", made on its first write. */
@@ -181,14 +192,40 @@ export class Project implements CollectionStore {
   async sync(minAge = 500): Promise<void> {
     if (this.#syncing) return this.#syncing
     if (Date.now() - this.#syncedAt < minAge) return
-    this.#syncing = this.#serialized(async () => {
-      await this.#migrate()
-      await this.#scan()
-    }).finally(() => {
+    this.#syncing = this.#read().finally(() => {
       this.#syncedAt = Date.now()
       this.#syncing = undefined
     })
     return this.#syncing
+  }
+
+  async #read(): Promise<void> {
+    await this.#place.settle()
+    for (;;) {
+      const { root } = this
+      const changes = this.#changes
+      if (await this.#unmigrated()) await this.#place.change(() => this.#migrate())
+      const { entries, open } = await this.#scan()
+      this.#place.refresh()
+      if (this.root !== root) continue
+      if (changes === this.#changes) this.#take(entries, open)
+      return
+    }
+  }
+
+  /** One change of the file list at a time, in any process, from what is on disk now. */
+  #change<T>(task: () => Promise<T>): Promise<T> {
+    return this.#place.change(async () => {
+      this.#changes++
+      try {
+        await this.#migrate()
+        const { entries, open } = await this.#scan()
+        this.#take(entries, open)
+        return await task()
+      } finally {
+        this.#changes++
+      }
+    })
   }
 
   /** Whether any file has an artboard. */
@@ -224,8 +261,7 @@ export class Project implements CollectionStore {
     name: string,
     options: { from?: string; now?: number } = {},
   ): Promise<CanvasFile> {
-    await this.sync(0)
-    return this.#serialized(async () => {
+    return this.#change(async () => {
       const trimmed = name.trim().slice(0, 200) || 'Untitled'
       const source = options.from ? this.file(options.from) : undefined
       if (options.from && !source) throw new Error(`No canvas file "${options.from}".`)
@@ -243,17 +279,18 @@ export class Project implements CollectionStore {
         // Copied aside first, so the new file appears whole or not at all.
         const staging = path.join(this.root, FILES_FOLDER, `.copy-${fileSlug}`)
         await rm(staging, { recursive: true, force: true })
+        await ensureFolder(path.dirname(staging))
         if (await exists(source.root)) {
           await cp(source.root, staging, {
             recursive: true,
             filter: (file) => !path.basename(file).startsWith('.') || file === source.root,
           })
         } else {
-          await mkdir(staging, { recursive: true })
+          await ensureFolder(staging)
         }
         await rename(staging, folder)
       } else {
-        await mkdir(folder, { recursive: true })
+        await ensureFolder(folder)
       }
       const entry = { slug: fileSlug, name: trimmed, createdAt: options.now ?? Date.now() }
       const at = source ? this.#entries.findIndex((item) => item.slug === source.slug) : -1
@@ -268,8 +305,7 @@ export class Project implements CollectionStore {
 
   /** Renames a file; its slug, folder and key stay. Another file's name is refused. */
   async renameFile(fileSlug: string, name: string): Promise<CanvasFile | undefined> {
-    await this.sync(0)
-    return this.#serialized(async () => {
+    return this.#change(async () => {
       const trimmed = name.trim().slice(0, 200)
       const file = this.files().find((item) => item.slug === fileSlug)
       if (!file || !trimmed) return undefined
@@ -288,12 +324,13 @@ export class Project implements CollectionStore {
 
   /** Deletes a file's folder: its artboards and comments. The last file cannot go. */
   async deleteFile(fileSlug: string): Promise<boolean> {
-    await this.sync(0)
-    return this.#serialized(async () => {
+    return this.#change(async () => {
       const files = this.files()
       if (!files.some((file) => file.slug === fileSlug)) return false
       if (files.length < 2) throw new Error('A canvas needs one file; this is the last.')
+      const { privateComments } = files.find((file) => file.slug === fileSlug) as CanvasFile
       await rm(this.#folder(fileSlug), { recursive: true, force: true })
+      await rm(privateComments, { force: true })
       this.#entries = this.#listed().filter((entry) => entry.slug !== fileSlug)
       this.#canvases.delete(fileSlug)
       if (this.#open === fileSlug) this.#open = this.#entries[0]?.slug
@@ -307,10 +344,17 @@ export class Project implements CollectionStore {
     await this.sync()
     if (!this.files().some((file) => file.slug === fileSlug)) return false
     if (this.#open === fileSlug) return true
-    this.#open = fileSlug
     // A folder with no file of its own yet keeps nothing on disk.
-    if (this.#entries.length) await this.#serialized(() => this.#saveIndex())
-    return true
+    if (!this.#entries.length) {
+      this.#open = fileSlug
+      return true
+    }
+    return this.#change(async () => {
+      if (!this.files().some((file) => file.slug === fileSlug)) return false
+      this.#open = fileSlug
+      await this.#saveIndex()
+      return true
+    })
   }
 
   /**
@@ -318,18 +362,13 @@ export class Project implements CollectionStore {
    * folders) into a new file "Main". Each step is a rename inside the canvas folder, so nothing
    * is copied or lost; a run cut short leaves the staging folder, which the next run finishes,
    * or a file folder the index does not list yet, which the scan adds. With nothing old left
-   * and no staging folder it does nothing, so it can run on every sync.
+   * and no staging folder it does nothing, so it can run on every change.
    */
   async #migrate(): Promise<void> {
+    if (!(await this.#unmigrated())) return
     const staging = path.join(this.root, STAGING)
-    const legacy = await legacyEntries(this.root)
-    const resuming = await exists(staging)
-    if (!legacy.length && !resuming) return
-    if (!resuming && (await exists(path.join(this.root, FILES_INDEX)))) {
-      // Files exist already: old files written later by an older version stay where they are.
-      return
-    }
-    await mkdir(staging, { recursive: true })
+    const legacy = legacyEntries(this.root)
+    await ensureFolder(staging)
     for (const name of legacy) {
       const target = path.join(staging, name)
       if (await exists(target)) continue
@@ -339,7 +378,7 @@ export class Project implements CollectionStore {
     const folders = await this.#folders()
     let fileSlug: string = MAIN_FILE.slug
     for (let count = 2; folders.includes(fileSlug); count++) fileSlug = `${MAIN_FILE.slug}-${count}`
-    await mkdir(path.join(this.root, FILES_FOLDER), { recursive: true })
+    await ensureFolder(path.join(this.root, FILES_FOLDER))
     await rename(staging, this.#folder(fileSlug))
     this.#entries = [
       { slug: fileSlug, name: MAIN_FILE.name, createdAt: Date.now() },
@@ -349,7 +388,13 @@ export class Project implements CollectionStore {
     await this.#saveIndex()
   }
 
-  async #scan(): Promise<void> {
+  /** Files exist already: old files written later by an older version stay where they are. */
+  async #unmigrated(): Promise<boolean> {
+    if (await exists(path.join(this.root, STAGING))) return true
+    return !(await exists(path.join(this.root, FILES_INDEX))) && legacyEntries(this.root).length > 0
+  }
+
+  async #scan(): Promise<{ entries: FileEntry[]; open?: string }> {
     const index = await this.#readIndex()
     const folders = new Set(await this.#folders())
     const listed = index.files.filter((entry) => folders.has(entry.slug))
@@ -358,8 +403,12 @@ export class Project implements CollectionStore {
       .filter((folder) => !known.has(folder))
       .sort()
       .map((folder) => ({ slug: folder, name: titleOf(folder), createdAt: 0 }))
-    this.#entries = [...listed, ...extra]
-    if (index.open) this.#open = index.open
+    return { entries: [...listed, ...extra], ...(index.open ? { open: index.open } : {}) }
+  }
+
+  #take(entries: FileEntry[], open: string | undefined): void {
+    this.#entries = entries
+    if (open) this.#open = open
     for (const entry of this.#entries) {
       const canvas = this.#canvases.get(entry.slug)
       if (canvas) canvas.fileName = entry.name
@@ -402,14 +451,11 @@ export class Project implements CollectionStore {
   #canvas(entry: FileEntry): CanvasFile {
     let canvas = this.#canvases.get(entry.slug)
     if (!canvas) {
-      canvas = new CanvasFile(
-        this.directory,
-        path.join(this.#folderName, FILES_FOLDER, entry.slug),
-        {
-          ...entry,
-          trash: this.trash,
-        },
-      )
+      canvas = new CanvasFile(this.directory, path.join(this.root, FILES_FOLDER, entry.slug), {
+        ...entry,
+        trash: this.trash,
+        place: this.#place,
+      })
       this.#canvases.set(entry.slug, canvas)
     }
     canvas.fileName = entry.name
@@ -444,23 +490,19 @@ export class Project implements CollectionStore {
     await file.sync(0)
     return { slug: file.slug, name: file.fileName, count: file.list().length }
   }
-
-  /** One change of the file list at a time. */
-  #serialized<T>(task: () => Promise<T>): Promise<T> {
-    const next = this.#queue.then(task, task)
-    this.#queue = next.catch(() => undefined)
-    return next
-  }
 }
 
 /** The projects of several folders, one {@link Project} per folder for the whole process. */
 export class Workspace {
   readonly #byDirectory = new Map<string, Project>()
-  /** The canvas folder, relative to a project folder. */
-  readonly folder: string
+  /** The canvas folder chosen for every project, relative to it; none by default. */
+  readonly folder: string | undefined
+  readonly #options: CanvasPlaceOptions
 
-  constructor(options: { folder?: string } = {}) {
-    this.folder = options.folder ?? DEFAULT_FOLDER
+  /** `options`: where the canvases are, as for {@link Project}. */
+  constructor(options: CanvasPlaceOptions = {}) {
+    this.folder = options.folder
+    this.#options = options
   }
 
   /** The project of `directory`, made on first use (nothing is read until it syncs). */
@@ -468,7 +510,7 @@ export class Workspace {
     const resolved = path.resolve(directory)
     let project = this.#byDirectory.get(resolved)
     if (!project) {
-      project = new Project(resolved, this.folder)
+      project = new Project(resolved, this.#options)
       this.#byDirectory.set(resolved, project)
     }
     return project
@@ -501,9 +543,9 @@ export class Workspace {
 /** The project of one folder, read once (migrating an old single canvas into "Main"). */
 export async function openProject(
   directory: string,
-  options: { folder?: string } = {},
+  options: CanvasPlaceOptions = {},
 ): Promise<Project> {
-  const project = new Project(directory, options.folder)
+  const project = new Project(directory, options)
   await project.sync(0)
   return project
 }

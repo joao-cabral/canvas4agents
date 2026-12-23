@@ -1,8 +1,11 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
-const core = (path: string) =>
-  fileURLToPath(new URL(`./packages/canvas4agents/src/${path}`, import.meta.url))
+const core = (file: string) =>
+  fileURLToPath(new URL(`./packages/canvas4agents/src/${file}`, import.meta.url))
 
 export default defineConfig({
   resolve: {
@@ -31,6 +34,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Never this person's own folder.
+    env: { CANVAS4AGENTS_HOME: mkdtempSync(path.join(tmpdir(), 'c4a-home-')) },
     include: ['packages/*/src/**/*.test.ts', 'packages/*/src/**/*.test.tsx'],
   },
 })

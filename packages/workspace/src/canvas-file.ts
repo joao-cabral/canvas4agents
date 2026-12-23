@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   type ArrangeMove,
@@ -19,6 +19,8 @@ import {
   toLiveComments,
   validColumn,
 } from 'canvas4agents/agent'
+import { ensureFolder } from './canvas-home.js'
+import { CanvasPlace, FILES_FOLDER, privateCommentsFile } from './place.js'
 import { Trash, type TrashItem } from './trash.js'
 
 // One canvas file: its artboards as HTML files in a folder, a manifest with names, groups, order
@@ -169,8 +171,6 @@ export function fileKey(directory: string, file: string): string {
 export class CanvasFile {
   readonly key: string
   readonly directory: string
-  /** The folder of the artboard files, absolute. */
-  readonly root: string
   /** The project folder's name. */
   readonly name: string
   /** The file's slug (its folder name under `<folder>/files/`). */
@@ -181,7 +181,11 @@ export class CanvasFile {
   readonly #files = new Map<string, FileInfo>()
   /** Version each file had after an agent wrote it: any other version was a person's edit. */
   readonly #agentVersions = new Map<string, string>()
-  #queue: Promise<unknown> = Promise.resolve()
+  readonly #place: CanvasPlace
+  /** Its folder in the canvas folder: `''` when it stands alone. */
+  readonly #inside: string
+  /** Counts the changes made here: what was read before one is not kept after it. */
+  #changes = 0
   #syncing: Promise<void> | undefined
   #syncedAt = 0
   /** What `keep` removes, for `restore`. */
@@ -190,19 +194,31 @@ export class CanvasFile {
   /**
    * `folder` is the artboards' folder relative to `directory`. Without `file` the canvas stands
    * alone and its key is the folder's (tests, scripts). `trash` defaults to `<folder>/.trash`.
+   * `place` is the canvas folder of its project, which may move: `folder` is not used then.
    */
   constructor(
     directory: string,
     folder: string,
-    file?: { slug: string; name: string; trash?: Trash },
+    file?: { slug: string; name: string; trash?: Trash; place?: CanvasPlace },
   ) {
     this.directory = directory
-    this.root = path.resolve(directory, folder)
+    this.#place = file?.place ?? new CanvasPlace(path.resolve(directory, folder), { folder: '' })
+    this.#inside = file?.place ? path.join(FILES_FOLDER, file.slug) : ''
     this.key = file ? fileKey(directory, file.slug) : canvasKey(directory)
     this.name = path.basename(directory) || directory
     this.slug = file?.slug ?? 'main'
     this.fileName = file?.name ?? 'Main'
-    this.trash = file?.trash ?? new Trash(path.join(this.root, '.trash'))
+    this.trash = file?.trash ?? new Trash(() => path.join(this.root, '.trash'))
+  }
+
+  /** The folder of the artboard files, absolute. It changes when the canvas moves. */
+  get root(): string {
+    return path.join(this.#place.root, this.#inside)
+  }
+
+  /** Where {@link root} was before the canvas moved, the latest first. */
+  get formerRoots(): string[] {
+    return this.#place.formerRoots.map((root) => path.join(root, this.#inside))
   }
 
   list(): readonly Artboard[] {
@@ -216,18 +232,20 @@ export class CanvasFile {
   /** The artboards with the version of their files, as an editor polls them. */
   async state(): Promise<ArtboardState[]> {
     await this.sync()
-    const states: ArtboardState[] = []
-    for (const artboard of this.#artboards) {
-      const info = await this.#info(artboard.id)
-      if (!info) continue
-      states.push({
-        ...artboard,
-        version: info.version,
-        updatedAt: Math.round(info.mtimeMs),
-        editedBy: this.#agentVersions.get(artboard.id) === info.version ? 'agent' : 'human',
-      })
-    }
-    return states
+    return this.#steady(async () => {
+      const states: ArtboardState[] = []
+      for (const artboard of this.#artboards) {
+        const info = await this.#info(artboard.id)
+        if (!info) continue
+        states.push({
+          ...artboard,
+          version: info.version,
+          updatedAt: Math.round(info.mtimeMs),
+          editedBy: this.#agentVersions.get(artboard.id) === info.version ? 'agent' : 'human',
+        })
+      }
+      return states
+    })
   }
 
   /**
@@ -239,14 +257,20 @@ export class CanvasFile {
   async sync(minAge = 500): Promise<void> {
     if (this.#syncing) return this.#syncing
     if (Date.now() - this.#syncedAt < minAge) return
-    this.#syncing = this.#scan().finally(() => {
+    this.#syncing = this.#read().finally(() => {
       this.#syncedAt = Date.now()
       this.#syncing = undefined
     })
     return this.#syncing
   }
 
-  async #scan(): Promise<void> {
+  async #read(): Promise<void> {
+    const changes = this.#changes
+    const artboards = await this.#steady(() => this.#scan())
+    if (changes === this.#changes) this.#artboards = artboards
+  }
+
+  async #scan(): Promise<Artboard[]> {
     let manifest: Artboard[] = []
     try {
       manifest = parseManifest(JSON.parse(await readFile(path.join(this.root, MANIFEST), 'utf8')))
@@ -277,8 +301,40 @@ export class CanvasFile {
       extra.push({ id, name, ...(group ? { group } : {}), createdAt })
     }
     extra.sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || a.id.localeCompare(b.id))
-    this.#artboards = [...listed, ...extra]
     for (const id of this.#files.keys()) if (!found.has(id)) this.#files.delete(id)
+    return [...listed, ...extra]
+  }
+
+  /** Reads again when the canvas moved to another folder meanwhile. */
+  async #steady<T>(read: () => Promise<T>): Promise<T> {
+    for (;;) {
+      const { root } = this
+      const value = await read()
+      this.#place.refresh()
+      if (this.root === root) return value
+    }
+  }
+
+  /**
+   * One change at a time, in any process: `task` gets the artboards as they are on disk now, and
+   * gives the list to save, if any, to `save`.
+   */
+  #change<T>(
+    task: (list: Artboard[], save: (list: Artboard[]) => Promise<void>) => Promise<T>,
+  ): Promise<T> {
+    return this.#place.change(async () => {
+      const list = await this.#scan()
+      this.#changes++
+      this.#artboards = list
+      try {
+        return await task(list, async (next) => {
+          this.#artboards = next
+          await this.#saveManifest(next)
+        })
+      } finally {
+        this.#changes++
+      }
+    })
   }
 
   /** When an artboard file last changed (ms), 0 without artboards. */
@@ -302,12 +358,8 @@ export class CanvasFile {
   async read(id: string): Promise<StoredDocument | undefined> {
     const artboard = this.get(id)
     if (!artboard) return undefined
-    let html: string
-    try {
-      html = await readFile(this.#file(id), 'utf8')
-    } catch {
-      return undefined
-    }
+    const html = await this.#steady(() => readFile(this.#file(id), 'utf8').catch(() => undefined))
+    if (html === undefined) return undefined
     const version = contentVersion(html)
     return {
       id,
@@ -331,9 +383,8 @@ export class CanvasFile {
     now = Date.now(),
     options: { after?: string; place?: ArrangePlace; editedBy?: EditedBy } = {},
   ): Promise<Artboard[]> {
-    return this.#serialized(async () => {
-      await this.sync(0)
-      const taken = new Set(this.#artboards.map((artboard) => artboard.id.toLowerCase()))
+    return this.#change(async (before, save) => {
+      const taken = new Set(before.map((artboard) => artboard.id.toLowerCase()))
       const created: Artboard[] = []
       const after = options.after ? this.get(options.after) : undefined
       for (const [index, input] of inputs.entries()) {
@@ -352,24 +403,22 @@ export class CanvasFile {
           createdAt: now,
         })
       }
-      const at = after ? this.#artboards.indexOf(after) : -1
+      const at = after ? before.indexOf(after) : -1
       let list =
         at < 0
-          ? [...this.#artboards, ...created]
-          : [...this.#artboards.slice(0, at + 1), ...created, ...this.#artboards.slice(at + 1)]
+          ? [...before, ...created]
+          : [...before.slice(0, at + 1), ...created, ...before.slice(at + 1)]
       if (options.place) {
         list = arrange(list, [
           { op: 'move', artboards: created.map((artboard) => artboard.id), ...options.place },
         ])
       }
-      await mkdir(this.root, { recursive: true })
       for (const [index, artboard] of created.entries()) {
         const html = inputs[index]?.html ?? ''
         await atomicWrite(this.#file(artboard.id), html)
         if (options.editedBy !== 'human') this.#agentVersions.set(artboard.id, contentVersion(html))
       }
-      this.#artboards = list
-      await this.#saveManifest()
+      await save(list)
       const placed = new Map(list.map((artboard) => [artboard.id, artboard]))
       return created.map((artboard) => placed.get(artboard.id) ?? artboard)
     })
@@ -389,15 +438,14 @@ export class CanvasFile {
     moves: readonly ArrangeMove[],
     options: { baseVersion?: string } = {},
   ): Promise<{ ok: boolean; version: string; artboards: readonly Artboard[] }> {
-    return this.#serialized(async () => {
-      await this.sync(0)
-      const current = layoutVersion(this.#artboards)
+    return this.#change(async (before, save) => {
+      const current = layoutVersion(before)
       if (options.baseVersion !== undefined && options.baseVersion !== current) {
-        return { ok: false, version: current, artboards: this.#artboards }
+        return { ok: false, version: current, artboards: before }
       }
-      this.#artboards = arrange(this.#artboards, moves)
-      await this.#saveManifest()
-      return { ok: true, version: layoutVersion(this.#artboards), artboards: this.#artboards }
+      const artboards = arrange(before, moves)
+      await save(artboards)
+      return { ok: true, version: layoutVersion(artboards), artboards }
     })
   }
 
@@ -411,7 +459,7 @@ export class CanvasFile {
     html: string,
     options: { baseVersion?: string; accept?: readonly string[]; editedBy: EditedBy },
   ): Promise<PutResult> {
-    return this.#serialized(async () => {
+    return this.#change(async () => {
       const current = await this.read(id)
       if (!current) return { ok: false }
       const version = contentVersion(html)
@@ -433,50 +481,45 @@ export class CanvasFile {
 
   /** Renames an artboard in the manifest; its id and file stay. */
   async rename(id: string, name: string): Promise<Artboard | undefined> {
-    return this.#serialized(async () => {
+    return this.#change(async (before, save) => {
       const trimmed = name.trim()
-      const index = this.#artboards.findIndex((artboard) => artboard.id === id)
-      const current = this.#artboards[index]
+      const index = before.findIndex((artboard) => artboard.id === id)
+      const current = before[index]
       if (!current || !trimmed) return undefined
       const renamed = { ...current, name: trimmed }
-      this.#artboards = this.#artboards.map((artboard, at) => (at === index ? renamed : artboard))
-      await this.#saveManifest()
+      await save(before.map((artboard, at) => (at === index ? renamed : artboard)))
       return renamed
     })
   }
 
   /** Changes an artboard's caption in the manifest; an empty one removes it. */
   async setCaption(id: string, caption: string): Promise<Artboard | undefined> {
-    return this.#serialized(async () => {
-      await this.sync(0)
-      const current = this.get(id)
+    return this.#change(async (before, save) => {
+      const current = before.find((artboard) => artboard.id === id)
       if (!current) return undefined
       const { caption: _old, ...rest } = current
       const text = cleanCaption(caption)
-      return this.#replace(text ? { ...rest, caption: text } : rest)
+      const changed = text ? { ...rest, caption: text } : rest
+      await save(before.map((artboard) => (artboard === current ? changed : artboard)))
+      return changed
     })
-  }
-
-  async #replace(changed: Artboard): Promise<Artboard> {
-    this.#artboards = this.#artboards.map((artboard) =>
-      artboard.id === changed.id ? changed : artboard,
-    )
-    await this.#saveManifest()
-    return changed
   }
 
   /** Deletes an artboard's file and its manifest entry. */
   async remove(id: string): Promise<boolean> {
-    return this.#serialized(async () => {
-      if (!this.get(id)) return false
-      await rm(this.#file(id), { force: true })
-      if (id.includes('/')) await rmdir(path.dirname(this.#file(id))).catch(() => {})
-      this.#artboards = this.#artboards.filter((artboard) => artboard.id !== id)
-      this.#files.delete(id)
-      this.#agentVersions.delete(id)
-      await this.#saveManifest()
+    return this.#change(async (before, save) => {
+      if (!before.some((artboard) => artboard.id === id)) return false
+      await this.#delete(id)
+      await save(before.filter((artboard) => artboard.id !== id))
       return true
     })
+  }
+
+  async #delete(id: string): Promise<void> {
+    await rm(this.#file(id), { force: true })
+    if (id.includes('/')) await rmdir(path.dirname(this.#file(id))).catch(() => {})
+    this.#files.delete(id)
+    this.#agentVersions.delete(id)
   }
 
   /**
@@ -486,37 +529,44 @@ export class CanvasFile {
    * longer a proposal for it.
    */
   async keep(id: string, options: { replaceCurrent?: boolean } = {}): Promise<KeepResult> {
-    await this.sync(0)
-    const kept = this.get(id)
-    if (!kept?.group) return { ok: false, error: 'not_a_proposal' }
-    const list = this.list()
-    const siblings = list.filter(
-      (artboard) =>
-        artboard.group === kept.group && artboard.id !== kept.id && artboard.id !== kept.basedOn,
-    )
-    if (!siblings.length) return { ok: false, error: 'no_other_proposal' }
-    const current = kept.basedOn ? this.get(kept.basedOn) : undefined
-    const replaced = options.replaceCurrent ? current : undefined
-    const items: TrashItem[] = []
-    for (const artboard of [...siblings, ...(replaced ? [replaced] : [])]) {
-      const document = await this.read(artboard.id)
-      if (!document) continue
-      items.push({ artboard, html: document.html, index: list.indexOf(artboard) })
-    }
-    // Kept in the trash first: a crash in between loses nothing.
-    const trash = await this.trash.put(this.slug, items, {
-      ...(kept.basedOn ? { kept: { id: kept.id, basedOn: kept.basedOn } } : {}),
+    return this.#change(async (list, save) => {
+      const kept = list.find((artboard) => artboard.id === id)
+      if (!kept?.group) return { ok: false, error: 'not_a_proposal' }
+      const siblings = list.filter(
+        (artboard) =>
+          artboard.group === kept.group && artboard.id !== kept.id && artboard.id !== kept.basedOn,
+      )
+      if (!siblings.length) return { ok: false, error: 'no_other_proposal' }
+      const replaced =
+        options.replaceCurrent && kept.basedOn
+          ? list.find((artboard) => artboard.id === kept.basedOn)
+          : undefined
+      const items: TrashItem[] = []
+      for (const artboard of [...siblings, ...(replaced ? [replaced] : [])]) {
+        const document = await this.read(artboard.id)
+        if (!document) continue
+        items.push({ artboard, html: document.html, index: list.indexOf(artboard) })
+      }
+      // Kept in the trash first: a crash in between loses nothing.
+      const trash = await this.trash.put(this.slug, items, {
+        ...(kept.basedOn ? { kept: { id: kept.id, basedOn: kept.basedOn } } : {}),
+      })
+      const gone = items.map(({ artboard }) => artboard)
+      for (const artboard of gone) await this.#delete(artboard.id)
+      const { basedOn: _basedOn, ...settled } = kept
+      await save(
+        list
+          .filter((artboard) => !gone.includes(artboard))
+          .map((artboard) => (artboard === kept ? settled : artboard)),
+      )
+      return {
+        ok: true,
+        kept: settled,
+        removed: gone.filter((artboard) => artboard !== replaced),
+        ...(replaced ? { replaced } : {}),
+        trash,
+      }
     })
-    for (const { artboard } of items) await this.remove(artboard.id)
-    const { basedOn: _basedOn, ...settled } = kept
-    if (kept.basedOn) await this.#serialized(() => this.#replace(settled))
-    return {
-      ok: true,
-      kept: settled,
-      removed: items.map(({ artboard }) => artboard).filter((artboard) => artboard !== replaced),
-      ...(replaced ? { replaced } : {}),
-      trash,
-    }
   }
 
   /**
@@ -524,19 +574,17 @@ export class CanvasFile {
    * nothing under that id for this file.
    */
   async restore(trash: string): Promise<string[] | undefined> {
-    const entry = await this.trash.take(trash, this.slug)
-    if (!entry) return undefined
-    const restored = await this.restoreArtboards(entry.items)
-    const { kept } = entry
-    if (kept) {
-      await this.#serialized(async () => {
-        const artboard = this.get(kept.id)
-        if (artboard && !artboard.basedOn) {
-          await this.#replace({ ...artboard, basedOn: kept.basedOn })
-        }
-      })
-    }
-    return restored
+    return this.#change(async (before, save) => {
+      const entry = await this.trash.take(trash, this.slug)
+      if (!entry) return undefined
+      const { kept } = entry
+      const list = before.map((artboard) =>
+        kept && artboard.id === kept.id && !artboard.basedOn
+          ? { ...artboard, basedOn: kept.basedOn }
+          : artboard,
+      )
+      return this.#restore(entry.items, list, save)
+    })
   }
 
   /**
@@ -544,31 +592,52 @@ export class CanvasFile {
    * old index. Ids taken in the meantime are skipped; returns the ids restored.
    */
   async restoreArtboards(items: readonly TrashItem[]): Promise<string[]> {
-    return this.#serialized(async () => {
-      await this.sync(0)
-      const restored: string[] = []
-      const list = [...this.#artboards]
-      for (const item of [...items].sort((a, b) => a.index - b.index)) {
-        const id = item.artboard.id
-        if (list.some((artboard) => artboard.id.toLowerCase() === id.toLowerCase())) continue
-        await atomicWrite(this.#file(id), item.html)
-        list.splice(Math.min(item.index, list.length), 0, item.artboard)
-        restored.push(id)
-      }
-      this.#artboards = list
-      await this.#saveManifest()
-      return restored
-    })
+    return this.#change((before, save) => this.#restore(items, before, save))
   }
 
-  /** The comments the editor saved, as it saved them (`CanvasComment[]` for canvas4agents/react). */
-  async comments(): Promise<unknown[]> {
-    try {
-      const value: unknown = JSON.parse(await readFile(path.join(this.root, COMMENTS), 'utf8'))
-      return Array.isArray(value) ? value : []
-    } catch {
-      return []
+  async #restore(
+    items: readonly TrashItem[],
+    before: readonly Artboard[],
+    save: (list: Artboard[]) => Promise<void>,
+  ): Promise<string[]> {
+    const restored: string[] = []
+    const list = [...before]
+    for (const item of [...items].sort((a, b) => a.index - b.index)) {
+      const id = item.artboard.id
+      if (list.some((artboard) => artboard.id.toLowerCase() === id.toLowerCase())) continue
+      await atomicWrite(this.#file(id), item.html)
+      list.splice(Math.min(item.index, list.length), 0, item.artboard)
+      restored.push(id)
     }
+    await save(list)
+    return restored
+  }
+
+  /**
+   * The comments the editor saved, as it saved them (`CanvasComment[]` for canvas4agents/react),
+   * with those of review links, which are kept outside the project ({@link privateComments}).
+   */
+  async comments(): Promise<unknown[]> {
+    const read = async (file: string) => parseComments(await readText(file).catch(() => undefined))
+    return this.#steady(async () =>
+      joinComments(
+        await read(this.#commentsFile).catch(() => []),
+        await read(this.privateComments).catch(() => []),
+      ),
+    )
+  }
+
+  /**
+   * Where the comments that came from review links are kept, readable by this person only: other
+   * people wrote them, and a project's folder is often published. Named after the canvas's own
+   * folder, as the links are.
+   */
+  get privateComments(): string {
+    return privateCommentsFile(this.root)
+  }
+
+  get #commentsFile(): string {
+    return path.join(this.root, COMMENTS)
   }
 
   /**
@@ -576,30 +645,30 @@ export class CanvasFile {
    * page's save), so a page can read them again only then. `''` without comments.
    */
   async commentsVersion(): Promise<string> {
-    try {
-      const text = await readFile(path.join(this.root, COMMENTS), 'utf8')
-      return createHash('sha1').update(text).digest('hex').slice(0, 12)
-    } catch {
-      return ''
-    }
+    return (await this.commentsSummary()).version
   }
 
   /** {@link commentsVersion} and how many saved comments are open (not resolved), in one read. */
   async commentsSummary(): Promise<{ version: string; open: number }> {
-    let text: string
-    try {
-      text = await readFile(path.join(this.root, COMMENTS), 'utf8')
-    } catch {
-      return { version: '', open: 0 }
-    }
-    let saved: unknown[] = []
-    try {
-      const value: unknown = JSON.parse(text)
-      if (Array.isArray(value)) saved = value
-    } catch {}
+    const texts = await this.#steady(() =>
+      Promise.all(
+        [this.#commentsFile, this.privateComments].map((file) =>
+          readText(file).catch(() => undefined),
+        ),
+      ),
+    )
+    if (texts.every((text) => text === undefined)) return { version: '', open: 0 }
+    const [own = [], fromLinks = []] = texts.map((text) => {
+      try {
+        return parseComments(text)
+      } catch {
+        return []
+      }
+    })
     return {
-      version: createHash('sha1').update(text).digest('hex').slice(0, 12),
-      open: toLiveComments(saved).filter((comment) => !comment.resolved).length,
+      version: createHash('sha1').update(texts.join('\0')).digest('hex').slice(0, 12),
+      open: toLiveComments(joinComments(own, fromLinks)).filter((comment) => !comment.resolved)
+        .length,
     }
   }
 
@@ -613,12 +682,13 @@ export class CanvasFile {
    * the file has no such comment.
    */
   async replyComment(commentId: string, body: string): Promise<boolean> {
-    return this.#serialized(async () => {
-      const next = replySavedComment(await this.comments(), commentId, body)
-      if (!next) return false
-      await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(next, null, 2)}\n`)
-      return true
+    let found = false
+    await this.updateComments((saved) => {
+      const next = replySavedComment(saved, commentId, body)
+      found = Boolean(next)
+      return next ?? saved
     })
+    return found
   }
 
   async saveComments(comments: readonly unknown[]): Promise<void> {
@@ -626,27 +696,21 @@ export class CanvasFile {
   }
 
   /**
-   * Changes the saved comments from what they are now, with no other change of this process in
-   * between. A file that cannot be read rejects: it is not an empty list.
+   * Changes the saved comments from what they are now, with no other change in between. A file
+   * that cannot be read rejects: it is not an empty list.
    */
   async updateComments(change: (saved: unknown[]) => readonly unknown[]): Promise<void> {
-    await this.#serialized(async () => {
-      let saved: unknown[] = []
-      let before: string | undefined
-      try {
-        before = await readFile(path.join(this.root, COMMENTS), 'utf8')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      }
-      if (before !== undefined) {
-        const value: unknown = JSON.parse(before)
-        if (Array.isArray(value)) saved = value
-      }
-      const comments = change(saved)
-      if (comments.length === 0 && saved.length === 0) return
-      if (`${JSON.stringify(comments, null, 2)}\n` === before) return
-      await mkdir(this.root, { recursive: true })
-      await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(comments, null, 2)}\n`)
+    await this.#place.change(async () => {
+      const ownBefore = await readText(this.#commentsFile)
+      const linksBefore = await readText(this.privateComments)
+      const next = change(joinComments(parseComments(ownBefore), parseComments(linksBefore)))
+      // The private one first: a comment that moves there is never in neither.
+      await writeComments(this.privateComments, linksBefore, next.filter(fromReviewLink), 0o600)
+      await writeComments(
+        this.#commentsFile,
+        ownBefore,
+        next.filter((comment) => !fromReviewLink(comment)),
+      )
     })
   }
 
@@ -686,17 +750,9 @@ export class CanvasFile {
     return info
   }
 
-  async #saveManifest(): Promise<void> {
-    await mkdir(this.root, { recursive: true })
-    const body = { version: 1, artboards: this.#artboards }
+  async #saveManifest(artboards: readonly Artboard[]): Promise<void> {
+    const body = { version: 1, artboards }
     await atomicWrite(path.join(this.root, MANIFEST), `${JSON.stringify(body, null, 2)}\n`)
-  }
-
-  /** One change at a time per file, so two writes cannot interleave. */
-  #serialized<T>(task: () => Promise<T>): Promise<T> {
-    const next = this.#queue.then(task, task)
-    this.#queue = next.catch(() => undefined)
-    return next
   }
 }
 
@@ -712,20 +768,72 @@ export type KeepResult =
     }
   | { ok: false; error: 'not_a_proposal' | 'no_other_proposal' }
 
+/** Whether a saved comment came from a review link, its link still on or not. */
+function fromReviewLink(comment: unknown): boolean {
+  const entry = comment as { review?: unknown; fromReviewLink?: unknown } | null
+  return Boolean(entry?.review) || entry?.fromReviewLink === true
+}
+
+/** A file's text; `undefined` when there is none. */
+async function readText(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+function parseComments(text: string | undefined): unknown[] {
+  const value: unknown = text === undefined ? [] : JSON.parse(text)
+  return Array.isArray(value) ? value : []
+}
+
+/** Both lists; one still in the project from before is given once, as the private file has it. */
+function joinComments(own: readonly unknown[], fromLinks: readonly unknown[]): unknown[] {
+  const idOf = (comment: unknown) => (comment as { id?: unknown } | null)?.id
+  const known = new Set(fromLinks.map(idOf))
+  return [
+    ...own.filter((comment) => !fromReviewLink(comment) || !known.has(idOf(comment))),
+    ...fromLinks,
+  ]
+}
+
+async function writeComments(
+  file: string,
+  before: string | undefined,
+  comments: readonly unknown[],
+  mode?: number,
+): Promise<void> {
+  const text = `${JSON.stringify(comments, null, 2)}\n`
+  if (text === before || (before === undefined && !comments.length)) return
+  await atomicWrite(file, text, mode)
+}
+
 /** The name an artboard shows: its group and name. */
 export function label(artboard: Pick<Artboard, 'name' | 'group'>): string {
   return artboard.group ? `${artboard.group} · ${artboard.name}` : artboard.name
 }
 
-/** Writes to a temporary file renamed over the target, so a reader never sees half a file. */
-export async function atomicWrite(file: string, text: string | Uint8Array): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true })
+/**
+ * Writes to a temporary file renamed over the target, so a reader never sees half a file. `mode`
+ * is the file's permissions.
+ */
+export async function atomicWrite(
+  file: string,
+  text: string | Uint8Array,
+  mode?: number,
+): Promise<void> {
+  await ensureFolder(path.dirname(file))
   const temporary = path.join(
     path.dirname(file),
     `.${path.basename(file)}.${randomBytes(6).toString('hex')}.tmp`,
   )
   try {
-    await writeFile(temporary, text, typeof text === 'string' ? 'utf8' : undefined)
+    await writeFile(temporary, text, {
+      ...(typeof text === 'string' ? { encoding: 'utf8' as const } : {}),
+      ...(mode === undefined ? {} : { mode }),
+    })
     await rename(temporary, file)
   } catch (error) {
     await rm(temporary, { force: true })

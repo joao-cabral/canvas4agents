@@ -12,6 +12,7 @@ import type {
   StudioExport,
   StudioFile,
   StudioKeepResult,
+  StudioPlace,
   StudioProject,
   StudioSaveAsResult,
   StudioSaveResult,
@@ -41,6 +42,7 @@ const projectOf = (wire: WireProject): StudioProject => ({
   key: wire.key,
   name: wire.name,
   directory: wire.directory ?? '',
+  ...(wire.place ? { place: wire.place } : {}),
   file: wire.file,
   files: wire.files ?? [],
   artboards: wire.artboards ?? [],
@@ -174,6 +176,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
     stopSharing: (file) => send<void>('DELETE', `${canvas(file)}/share`),
     signInToShare: () => send<StudioSignIn>('POST', '/api/review/sign-in', {}),
     signOutOfShare: () => send<void>('POST', '/api/review/sign-out', {}),
+
+    moveCanvas: (project, to) => send<StudioPlace>('POST', `${canvas(project)}/place`, { to }),
 
     components: (project) =>
       send<Awaited<ReturnType<StudioApi['components']>>>('GET', `${canvas(project)}/components`),

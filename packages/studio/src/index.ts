@@ -20,6 +20,7 @@ export {
   type StudioInMessage,
   type StudioKeepResult,
   type StudioOutMessage,
+  type StudioPlace,
   type StudioPostResult,
   type StudioProject,
   type StudioSaveAsResult,

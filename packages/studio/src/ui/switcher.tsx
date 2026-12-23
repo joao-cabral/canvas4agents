@@ -14,6 +14,7 @@ import {
   usePopover,
 } from 'canvas4agents/react'
 import { type FormEvent, type ReactNode, useRef, useState } from 'react'
+import { PlacePanel, type PlaceProps, placeLabel } from './place.js'
 
 function icon(paths: ReactNode) {
   // biome-ignore lint/correctness/noComponentHookFactories: each icon is made once at module load.
@@ -77,6 +78,8 @@ export type SwitcherProps = {
   onDuplicate?: (id: string) => void
   onRename?: (id: string, name: string) => void
   onDelete?: (id: string) => void
+  /** Where the canvas is saved, after the files. */
+  place?: PlaceProps | undefined
   /** Classes of the trigger (`c4a-tool` in a pill). */
   triggerClassName?: string
   noun?: 'artboard' | 'file' | 'project'
@@ -117,6 +120,7 @@ export function Switcher({
   onDuplicate,
   onRename,
   onDelete,
+  place,
   triggerClassName = 'c4a-tool',
   noun = 'artboard',
 }: SwitcherProps) {
@@ -126,6 +130,7 @@ export function Switcher({
   const [moreFor, setMoreFor] = useState<SwitcherItem>()
   const [dialog, setDialog] = useState<Dialog>()
   const [draft, setDraft] = useState('')
+  const [placeOpen, setPlaceOpen] = useState(false)
   const current = items.find((item) => item.id === currentId)
   const moreOpen = useRef(false)
   moreOpen.current = more.open
@@ -226,7 +231,34 @@ export function Switcher({
             </MenuItem>
           </>
         ) : null}
+        {place ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              icon={<FolderIcon />}
+              onSelect={() => {
+                closeAll()
+                setPlaceOpen(true)
+              }}
+            >
+              {placeLabel(place.place)}
+            </MenuItem>
+          </>
+        ) : null}
       </Popover>
+      {place ? (
+        <Popover
+          align="start"
+          anchor={menu.anchor}
+          className="c4a-studio-share-menu"
+          label="Where the canvas is saved"
+          onOpenChange={setPlaceOpen}
+          open={placeOpen}
+          role="dialog"
+        >
+          <PlacePanel {...place} onClose={() => setPlaceOpen(false)} />
+        </Popover>
+      ) : null}
       <Popover
         align="start"
         anchor={more.anchor}

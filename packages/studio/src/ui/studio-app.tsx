@@ -1604,6 +1604,18 @@ function StudioCanvas({
         name: entry.name,
       })),
       currentId: file.slug,
+      ...(project.place
+        ? {
+            place: {
+              api,
+              project: project.key,
+              place: project.place,
+              settle: files.settle,
+              refresh,
+              onStatus: setStatus,
+            },
+          }
+        : {}),
       onChoose: (slug) => {
         if (slug !== file.slug) onSwitchFile(slug)
       },

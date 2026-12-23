@@ -1,6 +1,6 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { type CanvasFile, Workspace } from '@canvas4agents/workspace'
@@ -267,6 +267,44 @@ describe('link', () => {
   })
 })
 
+describe('a canvas that moves', () => {
+  it('keeps its link and its comments, also when the move was made without the Studio', async () => {
+    await signIn()
+    await review.share(file, ['home'])
+    service.add('Orange, please')
+    await review.sync(file)
+    await mkdir(path.join(dir, 'site'), { recursive: true })
+    // Another process moves it twice: nobody told the links.
+    const other = new Workspace().open(path.join(dir, 'site'))
+    for (const to of ['project', 'computer', 'project'] as const) await other.move(to)
+    await workspace.open(path.join(dir, 'site')).sync(0)
+    expect(file.root).toBe(path.join(dir, 'site/.canvas4agents/files/main'))
+    expect((await review.status(file)).link?.url).toBe(`${O}/r/s1`)
+    expect(await first()).toMatchObject({ body: 'Orange, please' })
+    // The status started a sync: the next one is another.
+    await review.sync(file)
+    service.add('And bigger')
+    await review.sync(file)
+    expect(await comments()).toHaveLength(2)
+    expect(Object.keys(JSON.parse(await readFile(store(), 'utf8')).links)).toEqual([file.root])
+    await review.stop(file)
+    expect(service.link).toBeNull()
+    expect((await review.status(file)).link).toBeUndefined()
+  })
+
+  it('sends a reply once when two servers sync the same link', async () => {
+    await signIn()
+    await review.share(file, ['home'])
+    const remote = service.add('Orange, please')
+    await review.sync(file)
+    await change((comment) => ({ ...comment, replies: [reply('r1', 'Done')] }))
+    const second = createReviewLinks({ url: O, file: store(), fetch: service.fetch, interval: 1e9 })
+    const same = await new Workspace().open(path.join(dir, 'site')).createFile('Main')
+    await Promise.all([review.sync(file), second.sync(same)])
+    expect(remote.replies.map((item) => item.body)).toEqual(['Done'])
+  })
+})
+
 describe('comments', () => {
   beforeEach(async () => {
     await signIn()
@@ -278,6 +316,33 @@ describe('comments', () => {
     await review.sync(file)
     expect(await first()).toMatchObject({ authorName: 'Maria', body: 'Orange, please' })
     expect((await file.liveComments())[0]).toMatchObject({ fromReviewLink: true })
+  })
+
+  it('keeps what others wrote out of the project, also after the link stops', async () => {
+    const inProject = () => readFile(path.join(file.root, 'comments.json'), 'utf8').catch(() => '')
+    await file.saveComments([{ id: 'mine', artboardId: 'home', body: 'Mine', createdAt: '' }])
+    service.add('Orange, please')
+    await review.sync(file)
+    expect(await comments()).toHaveLength(2)
+    expect(await inProject()).toContain('Mine')
+    expect(await inProject()).not.toMatch(/Orange|Maria/)
+    expect((await stat(file.privateComments)).mode & 0o777).toBe(0o600)
+    await review.stop(file)
+    expect(await comments()).toHaveLength(2)
+    expect(await inProject()).not.toMatch(/Orange|Maria/)
+  })
+
+  it('moves out of the project what an earlier version saved there', async () => {
+    service.add('Orange, please')
+    await review.sync(file)
+    const text = await readFile(file.privateComments, 'utf8')
+    await rm(file.privateComments)
+    await writeFile(path.join(file.root, 'comments.json'), text)
+    expect(await comments()).toHaveLength(1)
+    await review.sync(file)
+    expect(await comments()).toHaveLength(1)
+    expect(await readFile(path.join(file.root, 'comments.json'), 'utf8')).toBe('[]\n')
+    expect(await readFile(file.privateComments, 'utf8')).toBe(text)
   })
 
   it('sends a reply and a resolve once, and never the replies of the agent', async () => {

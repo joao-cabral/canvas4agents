@@ -6,6 +6,8 @@ import { artboardWidth, viewHeight } from '../frame/viewport.js'
 import type { CanvasCopy } from '../i18n/index.js'
 import {
   ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   MonitorIcon,
   PauseIcon,
   PhoneIcon,
@@ -48,6 +50,12 @@ export type PrototypeViewProps = {
   initialViewport?: CanvasViewport
   copy: CanvasCopy
   onClose: () => void
+  /**
+   * Where this artboard is among the ones to go through, for the previous and next buttons (and the
+   * left and right arrow keys). The host shows the other artboard by changing `name`, `html` and
+   * `width`; the view stays.
+   */
+  pages?: { index: number; count: number; onStep: (by: 1 | -1) => void }
   /** What it opens on. Default `page`. */
   initialView?: 'page' | PreviewSizes
   /** Same bridge options as the canvas (CSP, base CSS…). */
@@ -75,6 +83,7 @@ export function PrototypeView({
   initialView = 'page',
   copy,
   onClose,
+  pages,
   bridge,
 }: PrototypeViewProps) {
   const [viewport, setViewport] = useState(initialViewport)
@@ -83,6 +92,41 @@ export function PrototypeView({
   const desktopWidth = artboardWidth(width, 'desktop')
   const ruler = useGlidingWidth(artboardWidth(width, initialViewport))
   const breakpoints = useMemo(() => pageBreakpoints(html), [html])
+  // Another artboard: the ruler stays where it was, or follows its full width.
+  const lastDesktop = useRef(desktopWidth)
+  const { set: setRuler, width: rulerWidth } = ruler
+  useEffect(() => {
+    const last = lastDesktop.current
+    if (last === desktopWidth) return
+    lastDesktop.current = desktopWidth
+    const { min, max } = rulerRange(desktopWidth)
+    setRuler(rulerWidth === last ? desktopWidth : Math.min(max, Math.max(min, rulerWidth)))
+  }, [desktopWidth, rulerWidth, setRuler])
+  const dialog = useRef<HTMLDivElement>(null)
+  // The keys are the preview's while it is open, not those of the canvas under it.
+  useEffect(() => {
+    const before = document.activeElement
+    dialog.current?.focus({ preventScroll: true })
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+  const step = pages && pages.count > 1 ? pages.onStep : undefined
+  const stepRef = useRef(step)
+  stepRef.current = step
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (!(event.target instanceof Node) || !dialog.current?.contains(event.target)) return
+      // The time bar of the animations uses the arrows itself.
+      if (event.target instanceof HTMLInputElement || !stepRef.current) return
+      event.preventDefault()
+      stepRef.current(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -160,12 +204,43 @@ export function PrototypeView({
   }
 
   return (
-    <div aria-label={name} className="c4a-root c4a-prototype" role="dialog">
+    <div
+      aria-label={name}
+      className="c4a-root c4a-prototype"
+      ref={dialog}
+      role="dialog"
+      tabIndex={-1}
+    >
       <div className="c4a-prototype-header">
         <button className="c4a-button" onClick={onClose} type="button">
           <ArrowLeftIcon size={14} />
           {copy.prototypeClose}
         </button>
+        {pages && step ? (
+          <div className="c4a-prototype-pages">
+            <button
+              aria-label={copy.prototypePrevious}
+              className="c4a-icon-button"
+              onClick={() => step(-1)}
+              title={copy.prototypePrevious}
+              type="button"
+            >
+              <ChevronLeftIcon size={14} />
+            </button>
+            <span className="c4a-muted">
+              {pages.index + 1} / {pages.count}
+            </span>
+            <button
+              aria-label={copy.prototypeNext}
+              className="c4a-icon-button"
+              onClick={() => step(1)}
+              title={copy.prototypeNext}
+              type="button"
+            >
+              <ChevronRightIcon size={14} />
+            </button>
+          </div>
+        ) : null}
         <p className="c4a-prototype-title c4a-truncate">{name}</p>
         {view === 'page' ? (
           <p className="c4a-muted c4a-truncate c4a-hide-narrow">{copy.prototypeHint}</p>

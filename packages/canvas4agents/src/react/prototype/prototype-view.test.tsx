@@ -103,6 +103,43 @@ describe('PrototypeView at other widths', () => {
     expect(slider()?.getAttribute('aria-valuenow')).toBe('390')
   })
 
+  test('the arrows go through the artboards, except on the ruler, where they change the width', () => {
+    const steps: number[] = []
+    const at = (width: number, index: number) =>
+      act(() =>
+        root.render(
+          <PrototypeView
+            copy={createCanvasCopy('en')}
+            html={HTML}
+            initialView="ruler"
+            name="Home"
+            onClose={() => {}}
+            pages={{ index, count: 3, onStep: (by) => steps.push(by) }}
+            width={width}
+          />,
+        ),
+      )
+    const press = (target: Element | null, key: string) =>
+      act(() => {
+        target?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        )
+      })
+    at(1440, 0)
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(document.activeElement).toBe(dialog)
+    expect(container.textContent).toContain('1 / 3')
+    press(dialog, 'ArrowRight')
+    press(dialog, 'ArrowLeft')
+    press(slider(), 'Home')
+    press(slider(), 'End')
+    press(slider(), 'ArrowRight')
+    expect(steps).toEqual([1, -1])
+    // At the full width, the ruler follows the next artboard's.
+    at(1280, 1)
+    expect(slider()?.getAttribute('aria-valuenow')).toBe('1280')
+  })
+
   test('it can open on the ruler', () => {
     render('ruler')
     expect(slider()?.getAttribute('aria-valuenow')).toBe('1280')

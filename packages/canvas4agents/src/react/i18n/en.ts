@@ -145,6 +145,8 @@ export const canvasEn = {
   collapse: 'Collapse',
   prototypeClose: 'Back to canvas',
   prototypeHint: 'Links to sections work. Esc goes back to the canvas.',
+  prototypePrevious: 'Previous artboard (←)',
+  prototypeNext: 'Next artboard (→)',
   responsive: {
     open: 'Ruler: see it at other widths (R)',
     label: 'Page widths',

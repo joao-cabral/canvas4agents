@@ -1856,7 +1856,8 @@ function StudioCanvas({
       : undefined
 
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
-  const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
+  const previewIndex = files.artboards.findIndex((artboard) => artboard.id === preview)
+  const previewArtboard = files.artboards[previewIndex]
   const page = view.mode === 'page' ? view.page : undefined
   // Empty once the state lists none: not while the artboards of a full file load.
   const empty = !files.artboards.length && !project.artboards.length
@@ -2106,7 +2107,19 @@ function StudioCanvas({
               initialView={previewView}
               initialViewport={editor.viewport}
               name={previewArtboard.name}
-              onClose={() => setPreview(undefined)}
+              onClose={() => {
+                setPreview(undefined)
+                // Back on the canvas, at the artboard the preview ended on.
+                if (previewArtboard.id !== playable) view.choose(previewArtboard.id)
+              }}
+              pages={{
+                index: previewIndex,
+                count: files.artboards.length,
+                onStep: (by) => {
+                  const count = files.artboards.length
+                  setPreview(files.artboards[(previewIndex + by + count) % count]?.id)
+                },
+              }}
               {...(previewArtboard.width ? { width: previewArtboard.width } : {})}
             />
           ) : null}

@@ -12,9 +12,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   not from container queries or linked style sheets.
   - Text, Button, Image and Section left the Studio's bottom toolbar: insert them from Components,
     with everything else.
+  - Preview goes to the previous and next artboard, with buttons or the arrow keys, in any of its
+    views; closing it leaves the canvas on the last one seen.
   - Preview works without a selection: it opens the first artboard.
   - Preview scrolls pages whose `body` or `html` has `overflow: hidden`, which were cut at the window.
-  - `canvas4agents/react`: `PrototypeView`'s `initialView`, `ArtboardCanvas`'s `onResponsive`.
+  - `canvas4agents/react`: `PrototypeView`'s `initialView` and `pages`, `ArtboardCanvas`'s `onResponsive`.
 
 ## 0.3.0-alpha.28
 

@@ -1962,12 +1962,26 @@ button.c4a-artboard-caption:hover {
   border-bottom: 1px solid var(--c4a-border);
   background: var(--c4a-surface);
 }
+.c4a-prototype:focus {
+  outline: none;
+}
+.c4a-prototype-pages {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .c4a-prototype-title {
-  flex: 1;
+  flex: 1 1 auto;
   margin: 0;
   font-weight: 500;
 }
 .c4a-prototype-header > .c4a-muted {
+  /* The hint gives way before the artboard's name. */
+  flex: 0 1000 auto;
   margin: 0;
   font-size: 12px;
 }

@@ -145,6 +145,8 @@ export const canvasEs: CanvasDictionary = {
   collapse: 'Contraer',
   prototypeClose: 'Volver al lienzo',
   prototypeHint: 'Los enlaces a secciones funcionan. Esc vuelve al lienzo.',
+  prototypePrevious: 'Mesa de trabajo anterior (←)',
+  prototypeNext: 'Mesa de trabajo siguiente (→)',
   responsive: {
     open: 'Regla: ver en otros anchos (R)',
     label: 'Anchos de la página',

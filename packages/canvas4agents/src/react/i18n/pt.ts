@@ -144,6 +144,8 @@ export const canvasPt: CanvasDictionary = {
   collapse: 'Recolher',
   prototypeClose: 'Voltar ao canvas',
   prototypeHint: 'Os links para seções funcionam. Esc volta ao canvas.',
+  prototypePrevious: 'Prancheta anterior (←)',
+  prototypeNext: 'Próxima prancheta (→)',
   responsive: {
     open: 'Régua: ver em outras larguras (R)',
     label: 'Larguras da página',

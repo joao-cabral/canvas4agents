@@ -169,6 +169,14 @@ async function route(
     return void res.writeHead(204).end()
   }
 
+  const account = /^\/api\/review\/(sign-in|sign-out)$/.exec(pathname)
+  if (account && req.method === 'POST') {
+    await readJson(req, STUDIO_MESSAGE_LIMIT)
+    if (account[1] === 'sign-in') return json(res, 200, await backend.signInToShare({}))
+    await backend.signOutOfShare({})
+    return void res.writeHead(204).end()
+  }
+
   const exported = /^\/api\/exports\/([0-9a-f]{12})(?:\/(open|reveal|save-as))?$/.exec(pathname)
   if (exported) {
     if (allowed && !allowed.has(exported[1] ?? '')) throw new HttpError(403, NOT_ALLOWED)
@@ -233,6 +241,18 @@ async function route(
         200,
         await backend.restoreProposals({ file: key, trash: body.trash as string }),
       )
+    }
+    if (action === 'share' && part === undefined) {
+      if (req.method === 'PUT') {
+        const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
+        const artboards = body.artboards as string[]
+        return json(res, 200, await backend.share({ file: key, artboards }))
+      }
+      if (req.method === 'DELETE') {
+        await backend.stopSharing({ file: key })
+        return void res.writeHead(204).end()
+      }
+      return json(res, 405, { error: 'method' })
     }
     if (action === 'comments' && part === undefined) {
       if (req.method === 'GET') return json(res, 200, await backend.comments({ file: key }))

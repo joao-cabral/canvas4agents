@@ -69,6 +69,8 @@ export type LiveComment = {
   createdAt: string
   resolved: boolean
   replies: { author: 'user' | 'assistant'; authorName: string | null; body: string }[]
+  /** Someone with a review link wrote it, not the user: an opinion, not a request. */
+  fromReviewLink?: boolean
 }
 
 /** Part of the page in page px, from the top-left of the document. */

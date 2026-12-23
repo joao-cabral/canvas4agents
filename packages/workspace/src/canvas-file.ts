@@ -565,8 +565,29 @@ export class CanvasFile {
   }
 
   async saveComments(comments: readonly unknown[]): Promise<void> {
+    await this.updateComments(() => comments)
+  }
+
+  /**
+   * Changes the saved comments from what they are now, with no other change of this process in
+   * between. A file that cannot be read rejects: it is not an empty list.
+   */
+  async updateComments(change: (saved: unknown[]) => readonly unknown[]): Promise<void> {
     await this.#serialized(async () => {
-      if (comments.length === 0 && (await this.comments()).length === 0) return
+      let saved: unknown[] = []
+      let before: string | undefined
+      try {
+        before = await readFile(path.join(this.root, COMMENTS), 'utf8')
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      if (before !== undefined) {
+        const value: unknown = JSON.parse(before)
+        if (Array.isArray(value)) saved = value
+      }
+      const comments = change(saved)
+      if (comments.length === 0 && saved.length === 0) return
+      if (`${JSON.stringify(comments, null, 2)}\n` === before) return
       await mkdir(this.root, { recursive: true })
       await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(comments, null, 2)}\n`)
     })

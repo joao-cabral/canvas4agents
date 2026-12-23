@@ -10,6 +10,8 @@ type SavedComment = {
   authorName?: unknown
   createdAt?: unknown
   resolvedAt?: unknown
+  review?: unknown
+  fromReviewLink?: unknown
   replies?: { author?: unknown; authorName?: unknown; body?: unknown }[]
 }
 
@@ -41,6 +43,7 @@ export function toLiveComments(
         authorName: typeof comment.authorName === 'string' ? comment.authorName : null,
         createdAt: String(comment.createdAt ?? ''),
         resolved: Boolean(comment.resolvedAt),
+        ...(comment.review || comment.fromReviewLink ? { fromReviewLink: true } : {}),
         replies: (Array.isArray(comment.replies) ? comment.replies : []).map((reply) => ({
           author: reply?.author === 'assistant' ? ('assistant' as const) : ('user' as const),
           authorName: typeof reply?.authorName === 'string' ? reply.authorName : null,

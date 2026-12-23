@@ -5,6 +5,7 @@
 import {
   ArrowLeftIcon,
   type CanvasViewport,
+  LinkIcon,
   MenuItem,
   MenuSeparator,
   MonitorIcon,
@@ -211,6 +212,7 @@ export function MoreMenu({
   menu,
   items,
   exportItems,
+  shareItems,
   status,
   folder,
 }: {
@@ -218,14 +220,17 @@ export function MoreMenu({
   items: ReactNode
   /** The Export menu's items, shown in place of `items` from the Export… row. */
   exportItems?: ReactNode
+  /** The Share panel, shown in place of `items` from the Share… row. */
+  shareItems?: ReactNode
   status: AgentBadgeStatus
   folder: string
 }) {
-  const [inExport, setInExport] = useState(false)
+  const [inside, setInside] = useState<'Export' | 'Share'>()
+  const shown = inside === 'Export' ? exportItems : inside === 'Share' ? shareItems : undefined
   const setMenuOpen = menu.setOpen
   const setOpen = (open: boolean) => {
     setMenuOpen(open)
-    if (!open) setInExport(false)
+    if (!open) setInside(undefined)
   }
   return (
     <>
@@ -251,19 +256,24 @@ export function MoreMenu({
         open={menu.open}
         role="menu"
       >
-        {inExport && exportItems ? (
+        {shown ? (
           <>
-            <MenuItem icon={<ChevronLeftIcon />} onSelect={() => setInExport(false)}>
-              Export
+            <MenuItem icon={<ChevronLeftIcon />} onSelect={() => setInside(undefined)}>
+              {inside}
             </MenuItem>
             <MenuSeparator />
-            {exportItems}
+            {shown}
           </>
         ) : (
           <>
             {items}
+            {shareItems ? (
+              <MenuItem icon={<LinkIcon />} onSelect={() => setInside('Share')} shortcut="›">
+                Share…
+              </MenuItem>
+            ) : null}
             {exportItems ? (
-              <MenuItem icon={<UploadIcon />} onSelect={() => setInExport(true)} shortcut="›">
+              <MenuItem icon={<UploadIcon />} onSelect={() => setInside('Export')} shortcut="›">
                 Export…
               </MenuItem>
             ) : null}
@@ -339,6 +349,7 @@ export function ActionsPill({
   status,
   folder,
   exportMenu,
+  shareMenu,
   sidePanel,
   history,
   more,
@@ -351,6 +362,8 @@ export function ActionsPill({
   folder: string
   /** The Export menu's trigger (`ExportMenu`); not shown with `more`. */
   exportMenu: ReactNode
+  /** The Share menu's trigger (`ShareMenu`), when the server shares; not shown with `more`. */
+  shareMenu?: ReactNode
   /** Null when the canvas is read-only. */
   history: HistoryControls | null
   /**
@@ -358,7 +371,12 @@ export function ActionsPill({
    * Export menu's popover, so ⇧⌘E opens it) with `items`.
    */
   more?:
-    | { menu: ReturnType<typeof usePopover>; items: ReactNode; exportItems?: ReactNode }
+    | {
+        menu: ReturnType<typeof usePopover>
+        items: ReactNode
+        exportItems?: ReactNode
+        shareItems?: ReactNode
+      }
     | undefined
   /** Its left edge in the Studio's px, as it moves (the switchers' pill stops short of it). */
   onLeftChange?: (left: number) => void
@@ -419,6 +437,7 @@ export function ActionsPill({
       {more ? (
         <MoreMenu
           exportItems={more.exportItems}
+          shareItems={more.shareItems}
           folder={folder}
           items={more.items}
           menu={more.menu}
@@ -434,6 +453,7 @@ export function ActionsPill({
               {SEPARATOR}
             </>
           )}
+          {shareMenu}
           {exportMenu}
         </>
       )}

@@ -772,6 +772,7 @@ export function ArtboardCanvas({
           settingsOpen ? editor.activeArtboardId : undefined,
           awake,
           editor.sketchArtboard,
+          editor.seekingArtboardId,
         ].filter((id): id is string => Boolean(id)),
       ),
     [
@@ -783,6 +784,7 @@ export function ArtboardCanvas({
       editor.activeArtboardId,
       awake,
       editor.sketchArtboard,
+      editor.seekingArtboardId,
     ],
   )
   /**

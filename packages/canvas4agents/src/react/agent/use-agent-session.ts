@@ -232,6 +232,7 @@ export function useAgentSession({
                 authorName: comment.authorName,
                 createdAt: comment.createdAt,
                 resolved: Boolean(comment.resolvedAt),
+                ...(comment.review || comment.fromReviewLink ? { fromReviewLink: true } : {}),
                 replies: (comment.replies ?? []).map((reply) => ({
                   author: reply.author,
                   authorName: reply.authorName,

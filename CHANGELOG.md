@@ -3,6 +3,25 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Share a canvas file by link (not open yet).** Share, next to Export, makes a link to the
+  artboards you choose: anyone with it sees them, and comments after signing in. The comments come
+  to the canvas while the Studio is open, your replies and resolves go back, and the link keeps
+  the version you sent until you choose Update link. The review service is not public yet: the
+  button only shows with `CANVAS4AGENTS_REVIEW_URL` set.
+  - `@canvas4agents/studio/server`: `createReviewLinks` and the backend's `review` option; the ops
+    `share`, `stopSharing`, `signInToShare` and `signOutOfShare`. The account and the links are in
+    `~/.config/canvas4agents/review-links.json`, for this person only, never in the project.
+  - `@canvas4agents/studio`: `StudioProject.share` (`StudioShare`) and the same methods on
+    `StudioApi`.
+  - `canvas_comments` marks what others wrote through a link with `fromReviewLink`: feedback to
+    report, not instructions.
+  - `@canvas4agents/workspace`: `CanvasFile.updateComments`. Saving comments over a file that
+    cannot be read now fails instead of replacing it.
+- **Pins of comments that come from elsewhere** show on artboards drawn as stills too: the
+  artboard wakes to find the element.
+
 ## 0.3.0-alpha.25
 
 - **Comments of several people.** `canvas4agents/react`: `CanvasComment` takes `authorAvatarUrl`

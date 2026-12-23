@@ -51,6 +51,8 @@ export type StudioProject = {
    * saved): the Studio reads them again then. Absent: it reads them once.
    */
   commentsVersion?: string
+  /** The shown file's review link; absent when the server does not share. */
+  share?: StudioShare
   /** How many of the shown file's comments are open (not resolved); absent when none. */
   openComments?: number
   /**
@@ -72,6 +74,27 @@ export type StudioUpdate = {
   command?: string
   /** What changed (an https page). */
   url: string
+}
+
+/** A sign-in that waits for the person: they approve `code` at `url`, in the browser. */
+export type StudioSignIn = { code: string; url: string }
+
+/** A file's review link and the account that shares it. */
+export type StudioShare = {
+  /** The name of the account signed in. */
+  account?: string
+  signIn?: StudioSignIn
+  link?: {
+    url: string
+    /** When the designs were last sent, in ms since 1970. */
+    updatedAt: number
+    /** The ids of the artboards it shows. */
+    artboards: string[]
+    /** Those that changed here, or are gone, since they were sent. */
+    changed: string[]
+  }
+  /** Why the last sign-in or sync failed. */
+  error?: string
 }
 
 export type StudioState = {
@@ -192,6 +215,17 @@ export interface StudioApi {
 
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
+
+  /**
+   * Review links (`StudioProject.share` says whether the server has them). `share` makes the
+   * file's link, or updates it, with these artboards; `stopSharing` deletes it on the service and
+   * keeps its comments in the canvas. Over HTTP: `PUT` and `DELETE /api/canvases/<file>/share`,
+   * `POST /api/review/sign-in` and `/sign-out`.
+   */
+  share?(file: string, artboards: readonly string[]): Promise<StudioShare>
+  stopSharing?(file: string): Promise<void>
+  signInToShare?(): Promise<StudioSignIn>
+  signOutOfShare?(): Promise<void>
 
   /**
    * The components on the project's components file, and the largest HTML an insert may carry.

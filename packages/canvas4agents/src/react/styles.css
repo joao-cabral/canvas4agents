@@ -235,10 +235,14 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* Not even a field that takes the focus outside the view may scroll it: only the camera moves. */
-  overflow: clip;
   touch-action: none;
   background: var(--c4a-canvas);
+}
+/* Not even a field that takes the focus outside the view may scroll it: only the camera moves. */
+@supports (overflow: clip) {
+  .c4a-viewport {
+    overflow: clip;
+  }
 }
 .c4a-world {
   position: absolute;

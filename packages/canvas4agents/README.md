@@ -216,7 +216,9 @@ events instead (`serveActivity` in `@canvas4agents/workspace`, read with
 When an agent makes variations together (`canvas_create` with a `group`), give your artboards
 their `group` and let people keep one: `useKeepProposal({ editor, artboards, onKeep })` asks
 first (`KeepProposalDialog`), `KeepProposalButton` goes in `renderArtboardActions`, and `onKeep`
-returns an undo. `keepProposal` and `restoreProposals` do it on a list in memory;
+returns an undo. An artboard with `basedOn` (the id of the design it is a proposal for) marks that
+one as current, and the dialog then offers to delete it too (`onKeep`'s `replaceCurrent`); its
+`caption` shows under its name, and `ArtboardCanvas`'s `onCaption` lets people edit it. `keepProposal` and `restoreProposals` do it on a list in memory;
 `CanvasFile.keep(id)` and `restore(trash)` in `@canvas4agents/workspace` on disk.
 
 The tools themselves are portable: `createCanvasTools({ project, live })` in `canvas4agents/agent`

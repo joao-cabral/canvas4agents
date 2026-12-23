@@ -38,6 +38,8 @@ const toolArtboard = (artboard: Artboard): ToolArtboard => ({
   ...(artboard.group ? { group: artboard.group } : {}),
   ...(artboard.row ? { row: artboard.row } : {}),
   ...(artboard.column ? { column: artboard.column } : {}),
+  ...(artboard.caption ? { caption: artboard.caption } : {}),
+  ...(artboard.basedOn ? { basedOn: artboard.basedOn } : {}),
 })
 
 export function toolProject(project: Project, options: ToolProjectOptions = {}): ToolProject {
@@ -69,6 +71,7 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         save: async (id, html) => {
           await file.write(id, html, { editedBy: 'agent' })
         },
+        setCaption: async (id, caption) => Boolean(await file.setCaption(id, caption)),
         comments: () => file.liveComments(),
         replyComment: (commentId, body) => file.replyComment(commentId, body),
       }

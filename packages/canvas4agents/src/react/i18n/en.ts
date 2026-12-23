@@ -33,6 +33,8 @@ export const canvasEn = {
   artboardViewport: 'Switch between desktop and mobile',
   artboardHint: 'Click to choose this artboard. Double-click to zoom to it.',
   artboardDragHint: 'Drag to move',
+  currentArtboard: 'Current',
+  captionHint: 'Double-click to edit the caption',
   openSettings: 'Open settings',
   wake: 'Show {{artboard}} (click to edit)',
   elementBar: 'Element actions',
@@ -358,6 +360,9 @@ export const canvasEn = {
     title: 'Keep {{artboard}} of {{group}}?',
     textOne: 'The other proposal ({{others}}) is deleted. You can undo right after.',
     textMany: 'The other proposals ({{others}}) are deleted. You can undo right after.',
+    textReplace:
+      '{{others}} and the current design ({{current}}) are deleted. You can undo right after.',
+    replaceCurrent: 'Also delete the current design ({{current}})',
     cancel: 'Cancel',
   },
   presence: {

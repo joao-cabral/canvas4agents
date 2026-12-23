@@ -165,6 +165,8 @@ export {
   useActivityStream,
 } from './presence/use-activity-stream.js'
 export {
+  currentOfProposal,
+  type KeepOptions,
   KeepProposalButton,
   KeepProposalDialog,
   type KeepProposalOptions,

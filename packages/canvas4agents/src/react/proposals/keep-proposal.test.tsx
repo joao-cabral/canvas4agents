@@ -52,14 +52,20 @@ describe('keepProposal', () => {
   })
 })
 
-function Harness({ onState }: { onState: (state: KeepProposalState, ids: string[]) => void }) {
-  const [artboards, setArtboards] = useState(ARTBOARDS)
+function Harness({
+  onState,
+  initial = ARTBOARDS,
+}: {
+  onState: (state: KeepProposalState, ids: string[]) => void
+  initial?: CanvasArtboard[]
+}) {
+  const [artboards, setArtboards] = useState(initial)
   const editor = useCanvasEditor({ artboards, copy })
   const keep = useKeepProposal({
     editor,
     artboards,
-    onKeep: (id) => {
-      const done = keepProposal(artboards, id)
+    onKeep: (id, _others, options) => {
+      const done = keepProposal(artboards, id, options)
       if (!done) return undefined
       setArtboards(done.artboards)
       return () => setArtboards((current) => restoreProposals(current, done.result))
@@ -73,6 +79,11 @@ function Harness({ onState }: { onState: (state: KeepProposalState, ids: string[
     <div style={{ position: 'relative' }}>
       <ArtboardCanvas
         editor={editor}
+        onCaption={(id, caption) =>
+          setArtboards((current) =>
+            current.map((artboard) => (artboard.id === id ? { ...artboard, caption } : artboard)),
+          )
+        }
         renderArtboardActions={(id) => (
           <KeepProposalButton artboardId={id} editor={editor} state={keep} />
         )}
@@ -137,5 +148,79 @@ describe('useKeepProposal', () => {
     await act(async () => state?.last?.undo())
     expect(ids).toEqual(ARTBOARDS.map((a) => a.id))
     expect(state?.last).toBeUndefined()
+  })
+
+  const ROUND: CanvasArtboard[] = [
+    { id: 'now', name: 'Orders', html: '<h1>0</h1>', group: 'Orders' },
+    { id: 'a', name: 'A', html: 'a', group: 'Orders', basedOn: 'now', caption: 'Shorter rows.' },
+    { id: 'b', name: 'B', html: 'b', group: 'Orders', basedOn: 'now' },
+  ]
+
+  test('marks the current design, and deletes it only when the box is checked', async () => {
+    let state: KeepProposalState | undefined
+    let ids: string[] = []
+    await act(async () => {
+      root.render(
+        <Harness
+          initial={ROUND}
+          onState={(next, list) => {
+            state = next
+            ids = list
+          }}
+        />,
+      )
+    })
+    const tags = [...container.querySelectorAll('.c4a-artboard-tag')]
+    expect(
+      tags.map((tag) => tag.closest('[data-artboard-id]')?.getAttribute('data-artboard-id')),
+    ).toEqual(['now'])
+
+    const keep = async (check: boolean) => {
+      await act(async () => state?.ask('a'))
+      const box = container.querySelector<HTMLInputElement>('[role="dialog"] input')
+      expect(box?.checked).toBe(false)
+      if (check) await act(async () => box?.click())
+      const dialog = container.querySelector('[role="dialog"]')
+      const text = dialog?.textContent
+      const button = [...(dialog?.querySelectorAll('button') ?? [])].at(-1)
+      await act(async () => button?.click())
+      return text
+    }
+    expect(await keep(false)).toContain('The other proposal (B) is deleted')
+    expect(ids).toEqual(['now', 'a'])
+    expect(container.querySelector('.c4a-artboard-tag')).toBeNull()
+    await act(async () => state?.last?.undo())
+    expect(ids).toEqual(['now', 'a', 'b'])
+    expect(container.querySelectorAll('.c4a-artboard-tag')).toHaveLength(1)
+
+    expect(await keep(true)).toContain('B and the current design (Orders) are deleted')
+    expect(ids).toEqual(['a'])
+    await act(async () => state?.last?.undo())
+    expect(ids).toEqual(['now', 'a', 'b'])
+  })
+
+  test('a caption is edited in place; Escape leaves it', async () => {
+    await act(async () => root.render(<Harness initial={ROUND} onState={() => {}} />))
+    const caption = () => container.querySelector<HTMLElement>('.c4a-artboard-caption')
+    const edit = async (text: string, key: string) => {
+      await act(async () => {
+        caption()?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      })
+      const field = container.querySelector('textarea') as HTMLTextAreaElement
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      await act(async () => {
+        set?.call(field, text)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+    }
+    await edit('Never', 'Escape')
+    expect(caption()?.textContent).toBe('Shorter rows.')
+    await edit('Rows  closer', 'Enter')
+    expect(caption()?.textContent).toBe('Rows closer')
+    await edit('', 'Enter')
+    expect(caption()).toBeNull()
   })
 })

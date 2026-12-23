@@ -142,6 +142,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       send<StudioArtboard>('POST', `${canvas(file)}/artboards`, input),
     renameArtboard: (file, id, name) =>
       send<StudioArtboard>('PATCH', artboardPath(file, id), { name }),
+    captionArtboard: (file, id, caption) =>
+      send<StudioArtboard>('PATCH', artboardPath(file, id), { caption }),
     async deleteArtboard(file, id) {
       const res = await request(artboardPath(file, id), {
         method: 'DELETE',
@@ -150,7 +152,11 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       if (!res.ok && res.status !== 404) throw new Error(`delete ${id}: ${res.status}`)
     },
 
-    keepProposal: (file, id) => send<StudioKeepResult>('POST', `${canvas(file)}/keep`, { id }),
+    keepProposal: (file, id, options) =>
+      send<StudioKeepResult>('POST', `${canvas(file)}/keep`, {
+        id,
+        ...(options?.replaceCurrent ? { replaceCurrent: true } : {}),
+      }),
     arrange: (file, moves, baseVersion) =>
       send<StudioArrangeResult>('POST', `${canvas(file)}/arrange`, { moves, baseVersion }),
     restoreProposals: (file, trash) =>

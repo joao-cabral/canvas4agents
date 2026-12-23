@@ -55,6 +55,65 @@ describe('keep and restore', () => {
     expect(await file.restore(result.trash)).toBeUndefined()
   })
 
+  // The current design sits next to its proposals, maybe in their group (a second round starts
+  // from a kept proposal): a keep must never delete it unless the person asked.
+  it('keeps the current design unless asked, and undoes both', async () => {
+    const directory = await folder()
+    const project = await openProject(directory)
+    const [main] = project.files()
+    if (!main) throw new Error('no file')
+    const [home] = await main.create([{ name: 'Home', html: 'home' }], 'Hero')
+    const basedOn = home?.id ?? ''
+    const [a, b] = await main.create(
+      [
+        { name: 'A', html: 'a', basedOn, caption: '  Fewer\n words. ' },
+        { name: 'B', html: 'b', basedOn },
+      ],
+      'Hero',
+    )
+    expect(a?.caption).toBe('Fewer words.')
+    const before = main.list()
+
+    const first = await main.keep(a?.id ?? '')
+    if (!first.ok) throw new Error(first.error)
+    expect(first.replaced).toBeUndefined()
+    expect(main.list().map((artboard) => artboard.id)).toEqual([basedOn, a?.id])
+    // The choice is made: nothing shows as current any more.
+    expect(main.get(a?.id ?? '')?.basedOn).toBeUndefined()
+
+    const again = new Project(directory)
+    await again.sync(0)
+    const file = again.file('main')
+    if (!file) throw new Error('no file')
+    await file.restore(first.trash)
+    expect(file.list()).toEqual(before)
+
+    const second = await file.keep(b?.id ?? '', { replaceCurrent: true })
+    if (!second.ok) throw new Error(second.error)
+    expect(second.replaced?.id).toBe(basedOn)
+    expect(second.removed.map((artboard) => artboard.id)).toEqual([a?.id])
+    expect(file.list().map((artboard) => artboard.id)).toEqual([b?.id])
+    await file.restore(second.trash)
+    expect(file.list()).toEqual(before)
+    expect((await file.read(basedOn))?.html).toBe('home')
+  })
+
+  it('changes and removes a caption, on disk', async () => {
+    const directory = await folder()
+    const project = await openProject(directory)
+    const [main] = project.files()
+    if (!main) throw new Error('no file')
+    const [a] = await main.create([{ name: 'A', html: 'a' }])
+    const id = a?.id ?? ''
+    expect((await main.setCaption(id, 'x'.repeat(400)))?.caption).toHaveLength(280)
+    const again = new Project(directory)
+    await again.sync(0)
+    await again.file('main')?.sync(0)
+    expect(again.file('main')?.get(id)?.caption).toHaveLength(280)
+    expect(await main.setCaption(id, ' ')).not.toHaveProperty('caption')
+    expect(await main.setCaption('nope', 'x')).toBeUndefined()
+  })
+
   it('answers why when there is nothing to keep', async () => {
     const project = await openProject(await folder())
     const [main] = project.files()
@@ -83,9 +142,9 @@ describe('keep and restore', () => {
 
   it('keeps the latest removals only', async () => {
     const trash = new Trash(path.join(await folder(), '.trash'), { limit: 2 })
-    const first = await trash.put('main', [], 1000)
-    await trash.put('main', [], 2000)
-    const last = await trash.put('main', [], 3000)
+    const first = await trash.put('main', [], { now: 1000 })
+    await trash.put('main', [], { now: 2000 })
+    const last = await trash.put('main', [], { now: 3000 })
     const kept = await trash.list()
     expect(kept).toHaveLength(2)
     expect(kept).not.toContain(first)

@@ -5,6 +5,21 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
+- **Compare proposals with the current design.** The agent says which artboard its proposals start
+  from: that one shows a **Current** tag, with the proposals beside it, and each proposal has a
+  caption under its name that says what changes. Double-click a caption to edit it. **Keep this**
+  leaves the current design in place and offers to delete it too; Undo brings everything back.
+  - `canvas_create` takes `basedOn` (an artboard id) and a `caption` per artboard, `canvas_apply` a
+    new `caption`, and `canvas_list` returns both.
+  - `canvas4agents/react`: `CanvasArtboard.caption` and `.basedOn`, `ArtboardCanvas`'s `onCaption`,
+    `currentOfProposal`; `keepProposal`, `useKeepProposal`'s `onKeep` and `KeepProposalDialog`'s
+    `onConfirm` take `{ replaceCurrent }`. `canvas4agents/agent`: `ToolFile.setCaption`,
+    `cleanCaption`.
+  - `@canvas4agents/workspace`: `CanvasFile.setCaption`, `keep(id, { replaceCurrent })`.
+    **Changed:** `Trash.put` takes `{ now }` instead of `now`.
+  - `@canvas4agents/studio`: `StudioApi.captionArtboard`, `keepProposal`'s `replaceCurrent`.
+  - Not yet in review links and exported files, which show the designs only.
+
 - **No scrollbars inside artboards after a page zoom.** `@canvas4agents/studio`: in a host that
   zooms the whole page (OpenCode Desktop), an artboard already open could get the page zoom
   without the shell's correction, so its page was laid out for a smaller screen, cut and with

@@ -54,6 +54,46 @@ describe('memoryStudioApi', () => {
     expect(await api.saveArtboard(file, 'gone', 'x', '', [])).toEqual({ status: 'gone' })
   })
 
+  test('replaces the current design only when asked, and restores it', async () => {
+    const api = seed()
+    const made = (await api.state('demo', 'main')).projects[0]
+    const file = made?.file.key ?? ''
+    const basedOn = 'home'
+    const only = memoryStudioApi({
+      projects: [
+        {
+          name: 'P',
+          files: [
+            {
+              name: 'Main',
+              artboards: [
+                { id: basedOn, name: 'Home', html: 'home' },
+                { id: 'a', name: 'A', html: 'a', group: 'Hero', basedOn, caption: 'Shorter.' },
+                { id: 'b', name: 'B', html: 'b', group: 'Hero', basedOn },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const key = (await only.state()).projects[0]?.file.key ?? ''
+    const list = async () => (await only.state()).projects[0]?.artboards ?? []
+    const before = await list()
+    expect(before[1]?.caption).toBe('Shorter.')
+    const kept = await only.keepProposal(key, 'b')
+    expect((await list()).map((artboard) => artboard.id)).toEqual(['home', 'b'])
+    await only.restoreProposals(key, kept.trash)
+    expect(await list()).toEqual(before)
+    const replaced = await only.keepProposal(key, 'b', { replaceCurrent: true })
+    expect(replaced.replaced).toEqual({ id: 'home', name: 'Home' })
+    expect((await list()).map((artboard) => artboard.id)).toEqual(['b'])
+    await only.restoreProposals(key, replaced.trash)
+    expect(await list()).toEqual(before)
+
+    expect((await api.captionArtboard?.(file, 'home', ' New '))?.caption).toBe('New')
+    expect(await api.captionArtboard?.(file, 'home', '')).not.toHaveProperty('caption')
+  })
+
   test('keeps one proposal and restores the others in place', async () => {
     const api = seed()
     const proposals = (await api.state('demo', 'proposals')).projects[0]

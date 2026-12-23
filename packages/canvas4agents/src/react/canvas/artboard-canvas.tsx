@@ -91,6 +91,8 @@ const FIT_ROW_HEIGHT = 800
 const PADDING = 32
 /** Room above the artboards for their header (screen px). */
 const HEADER_SPACE = 36
+/** More room above them when an artboard has a caption: its two lines. */
+const CAPTION_SPACE = 40
 /** Room above the headers, below the view bar at the top right. */
 const TOP_INSET = 56
 /** Room at the bottom for the toolbar when bringing an element into view. */
@@ -159,8 +161,8 @@ function spanHold(item: { left: number; top: number; width: number }): CameraHol
 }
 
 /** How the camera fits the canvas (`camera-fit.ts`), below `top` px of bars. */
-function fitOptions(top: number): FitOptions {
-  return { padding: PADDING, top: top + HEADER_SPACE, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
+function fitOptions(top: number, headerSpace: number): FitOptions {
+  return { padding: PADDING, top: top + headerSpace, minZoom: ZOOM_MIN, maxZoom: ZOOM_MAX }
 }
 
 /**
@@ -253,6 +255,11 @@ export type ArtboardCanvasProps = {
    * the new layout once its artboards' `row` and `column` change. Absent: no drag.
    */
   onArrange?: (moves: ArrangeMove[], artboardId: string) => void
+  /**
+   * A person changed an artboard's caption (`''` removes it): the host saves it and gives the
+   * artboard back with it. Absent: captions only show.
+   */
+  onCaption?: (artboardId: string, caption: string) => void
   /** The canvas background: `dots` draws a dot grid that follows the camera. Default `none`. */
   background?: 'none' | 'dots'
   className?: string
@@ -288,6 +295,7 @@ export function ArtboardCanvas({
   onOpenProperties,
   page,
   onArrange,
+  onCaption,
   background = 'none',
   className,
 }: ArtboardCanvasProps) {
@@ -333,6 +341,13 @@ export function ArtboardCanvas({
   const shownArtboards = useMemo(
     () => (pageArtboard ? [pageArtboard] : artboards),
     [pageArtboard, artboards],
+  )
+  const headerSpace =
+    HEADER_SPACE + (shownArtboards.some((artboard) => artboard.caption) ? CAPTION_SPACE : 0)
+  // The designs that proposals on this canvas start from.
+  const currentIds = useMemo(
+    () => new Set(artboards.flatMap((artboard) => artboard.basedOn ?? [])),
+    [artboards],
   )
   const layout = useMemo(() => {
     void documents.revision
@@ -392,8 +407,8 @@ export function ArtboardCanvas({
     [worldWidth, worldHeight, fitHeight],
   )
   const camera = useMemo(
-    () => resolveCamera(hold, box, fitWorld, fitOptions(topInset)),
-    [hold, box, fitWorld, topInset],
+    () => resolveCamera(hold, box, fitWorld, fitOptions(topInset, headerSpace)),
+    [hold, box, fitWorld, topInset, headerSpace],
   )
   const cameraRef = useRef(camera)
   cameraRef.current = camera
@@ -417,7 +432,7 @@ export function ArtboardCanvas({
         const zoom = clampZoom(current.zoom * factor)
         // Without a pointer (menu, keys): the middle of the canvas, at the artboards' top line, so
         // their headers stay in view.
-        const point = at ?? { x: box.width / 2, y: topInset + HEADER_SPACE }
+        const point = at ?? { x: box.width / 2, y: topInset + headerSpace }
         const ratio = zoom / current.zoom
         return {
           zoom,
@@ -425,7 +440,7 @@ export function ArtboardCanvas({
           y: point.y - (point.y - current.y) * ratio,
         }
       }),
-    [updateCamera, box.width, topInset],
+    [updateCamera, box.width, topInset, headerSpace],
   )
   const focusArtboard = useCallback(
     (artboardId: string) => {
@@ -990,7 +1005,7 @@ export function ArtboardCanvas({
       : artboardPromptTarget(
           { left, top, right: left + frame.width * zoom, bottom: top + frame.height * zoom },
           bounds,
-          HEADER_SPACE,
+          headerSpace,
         )
     return { target, bounds }
   }
@@ -1193,6 +1208,10 @@ export function ArtboardCanvas({
                     top={item.top}
                     live={live}
                     name={artboard.name}
+                    {...(currentIds.has(artboard.id) ? { tag: t.currentArtboard } : {})}
+                    {...(artboard.caption ? { caption: artboard.caption } : {})}
+                    {...(onCaption && !panMode ? { onCaption } : {})}
+                    captionHint={t.captionHint}
                     nameHint={dragHint ? t.artboardDragHint : t.artboardHint}
                     onEvent={editor.onFrameEvent}
                     onFocusArtboard={focusArtboard}

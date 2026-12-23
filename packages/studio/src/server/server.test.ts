@@ -190,6 +190,18 @@ describe('Studio server', () => {
     }
     expect(created).toMatchObject({ name: 'A copy', group: 'Hero' })
     expect(created.version).toBeTruthy()
+    const patch = async (body: unknown) =>
+      (
+        await call(`/api/canvases/${file}/artboards/${encodeURIComponent(created.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        })
+      ).json()
+    expect(await patch({ caption: 'Shorter.' })).toMatchObject({
+      name: 'A copy',
+      caption: 'Shorter.',
+    })
+    expect(await patch({ caption: '' })).not.toHaveProperty('caption')
     expect((await shown()).project.artboards.map((artboard) => artboard.id).slice(0, 3)).toEqual([
       'home',
       'hero-a',

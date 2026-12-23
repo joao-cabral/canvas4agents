@@ -100,3 +100,7 @@ overwrites the other"), not adjectives. No "revolutionary", no "AI-powered" as a
   sign-in with Google or GitHub, asked for only when the person sends, and the draft is kept.
 - 2026-12-22: A review link shows a fixed copy until its owner updates it, so people comment on the
   same version. The owner can resolve or delete any comment.
+- 2026-12-22: A proposal's caption goes under its name, above the artboard: below it, a long page
+  would hide it. Two lines at most, the whole text on hover.
+- 2026-12-22: The current design shows a gray tag, since blue means selected. Keep this leaves it in
+  place unless the person checks the box, so nobody loses it by accident.

@@ -32,6 +32,8 @@ export const canvasPt: CanvasDictionary = {
   artboardViewport: 'Alternar entre computador e celular',
   artboardHint: 'Clique para escolher esta prancheta. Duplo clique para dar zoom nela.',
   artboardDragHint: 'Arraste para mover',
+  currentArtboard: 'Atual',
+  captionHint: 'Duplo clique para editar a legenda',
   openSettings: 'Abrir ajustes',
   wake: 'Mostrar {{artboard}} (clique para editar)',
   elementBar: 'Ações do elemento',
@@ -357,6 +359,9 @@ export const canvasPt: CanvasDictionary = {
     title: 'Manter {{artboard}} de {{group}}?',
     textOne: 'A outra proposta ({{others}}) é apagada. Dá para desfazer logo depois.',
     textMany: 'As outras propostas ({{others}}) são apagadas. Dá para desfazer logo depois.',
+    textReplace:
+      '{{others}} e a tela atual ({{current}}) são apagadas. Dá para desfazer logo depois.',
+    replaceCurrent: 'Apagar também a tela atual ({{current}})',
     cancel: 'Cancelar',
   },
   presence: {

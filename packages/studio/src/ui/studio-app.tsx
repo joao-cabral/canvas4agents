@@ -1012,9 +1012,9 @@ function StudioCanvas({
   const keep = useKeepProposal({
     editor,
     artboards: project.artboards,
-    onKeep: async (id) => {
+    onKeep: async (id, _others, options) => {
       try {
-        const result = await api.keepProposal(file.key, id)
+        const result = await api.keepProposal(file.key, id, options)
         refresh()
         const place = { ...placeOf(result.kept.id), name: result.kept.name }
         const item: ContextItem = {
@@ -1022,18 +1022,21 @@ function StudioCanvas({
           ...placeItem(place),
           group: result.kept.group,
           removed: result.removed.map((artboard) => artboard.name),
+          ...(result.replaced ? { replaced: result.replaced.name } : {}),
         }
         const told = host ? await post(noteMessage(item, place)) : true
         const count = result.removed.length
         setStatus({
-          text: `Kept ${result.kept.name}; deleted ${count} other${count === 1 ? '' : 's'}${told ? '' : ' (the chat did not get it)'}`,
+          text: `Kept ${result.kept.name}; deleted ${count} other${count === 1 ? '' : 's'}${result.replaced ? ` and ${result.replaced.name}` : ''}${told ? '' : ' (the chat did not get it)'}`,
           action: {
             label: 'Undo',
             run: () =>
               attempt(async () => {
                 const { restored } = await api.restoreProposals(file.key, result.trash)
                 refresh()
-                setStatus(`Restored ${restored.length} proposal${restored.length === 1 ? '' : 's'}`)
+                setStatus(
+                  `Restored ${restored.length} ${result.replaced ? 'artboard' : 'proposal'}${restored.length === 1 ? '' : 's'}`,
+                )
               }, 'Could not undo'),
           },
         })
@@ -1043,6 +1046,16 @@ function StudioCanvas({
       return undefined
     },
   })
+
+  const captionArtboard = useCallback(
+    (id: string, caption: string) => {
+      api
+        .captionArtboard?.(file.key, id, caption)
+        .then(() => refresh())
+        .catch((cause) => setStatus(`Could not save the caption: ${message(cause)}`))
+    },
+    [api, file.key, refresh, setStatus],
+  )
 
   /** Deletes an artboard: its "⋯" menu asks first. */
   const remove = (id: string) => {
@@ -1855,6 +1868,7 @@ function StudioCanvas({
             }
             renderArtboardActions={artboardActions}
             {...(files.arrange && editor.editable ? { onArrange: arrangeArtboards } : {})}
+            {...(api.captionArtboard && editor.editable ? { onCaption: captionArtboard } : {})}
             {...(chatPrompt ? { prompt: chatPrompt } : {})}
             settingsOpen={panel === 'settings'}
             toolbarExtras={

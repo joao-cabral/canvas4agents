@@ -146,6 +146,9 @@ Clients without skills get it as the MCP prompt `canvas4agents-design`.
 Ask for options and the agent creates two or more proposals side by side. **Keep this** keeps one
 and deletes the others. You can undo right after.
 
+When the proposals change a design that is already on the canvas, it stays beside them, marked
+**Current**, and a caption under each proposal says what changes.
+
 ![The agent creates two hero proposals side by side. The user clicks Keep this on Proposal B and confirms, and Proposal A is deleted.](https://raw.githubusercontent.com/joao-cabral/canvas4agents/main/docs/media/proposals-keep-this.gif)
 
 ### Point at an element and ask

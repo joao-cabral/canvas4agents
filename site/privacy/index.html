@@ -47,20 +47,19 @@
     <main id="main">
       <article class="container prose">
         <h1>Privacy policy</h1>
-        <p class="prose-date">Last updated: December 22, 2026</p>
+        <p class="prose-date">Last updated: December 23, 2026</p>
 
         <p>
           This policy covers the site canvas4agents.dev, the open-source canvas4agents packages, the
           Cloud waitlist and the hosted review links at app.canvas4agents.dev.
         </p>
-        <p>
-          <strong>Review links are not open yet.</strong> The parts about them describe how they
-          work once they open. Until then, the only data you can leave with us is a waitlist sign-up
-          or an e-mail you send us.
-        </p>
         <p>In short:</p>
         <ul>
           <li>The Studio runs on your machine. We do not receive your designs unless you share them.</li>
+          <li>
+            Anyone who has a review link can see its designs and its comments, with the name and
+            photo of who wrote them.
+          </li>
           <li>We have no ads and no analytics, and we do not sell personal data.</li>
           <li>To see, correct or delete your data, write to <a href="mailto:joao@ocabral.dev">joao@ocabral.dev</a>.</li>
         </ul>
@@ -86,6 +85,11 @@
             <strong>Update check.</strong> The MCP server and the OpenCode plugin ask the npm
             registry, at most once a day, whether there is a newer version. npm sees your IP
             address. Setting <code>NO_UPDATE_NOTIFIER=1</code> turns it off.
+          </li>
+          <li>
+            <strong>Review links.</strong> Nothing goes to our service until you choose to sign in
+            from Share in the Studio. After that, see <a href="#review-links">accounts and review
+            links</a>. Setting <code>CANVAS4AGENTS_REVIEW_URL=off</code> removes Share.
           </li>
           <li>
             <strong>What a design loads.</strong> If an artboard uses fonts, images or scripts from
@@ -117,7 +121,7 @@
           newsletter. Cloudflare, which receives the form for us, also sees your IP address.
         </p>
 
-        <h2 id="review-links">Accounts and review links (not open yet)</h2>
+        <h2 id="review-links">Accounts and review links</h2>
         <h3>Signing in</h3>
         <p>
           You sign in with Google or GitHub. We never see your password. We ask only for your basic
@@ -134,6 +138,11 @@
           on your account. We keep only one. Your name, e-mail and photo are updated each time you sign in.
         </p>
         <p>
+          When you connect the Studio, it gets a sign-in of its own, which you approve in the
+          browser. The Studio keeps its key, your name and the addresses of your links in a file in
+          your user folder, outside your projects.
+        </p>
+        <p>
           Cookies keep you signed in and protect the sign-in itself. The service needs them to work,
           and none are for ads or tracking. If you write a comment before signing in, your browser
           keeps it in that tab until it is sent, you discard it or you close the tab.
@@ -141,39 +150,75 @@
 
         <h3>Sharing and commenting</h3>
         <p>
-          When you share a link, a copy of the designs you chose is uploaded, with their names and a
-          title. <strong>Anyone who has the link can see the designs, your name, and every comment
+          When you share a link, a copy of the designs you chose is uploaded: their full HTML, their
+          names and the name of the canvas file. We also store the dates you made and last updated it. <strong>Anyone who has the link can see the designs, your name, and every comment
           with its author's name and photo.</strong> No account is needed to look. Your e-mail is
           never shown to other people.
         </p>
         <p>
           A comment is stored with its text, its dates, and the place it points to, including a short
           piece of the design's text. You can edit and delete your comments while the link is shared.
-          The owner of the link can delete any comment on it.
+          The owner of the link can mark any comment on it as resolved, or delete it.
+        </p>
+        <p>
+          <strong>The person who shared the link gets a copy of the comments on their
+          computer.</strong> While they are signed in and their Studio is open on that canvas, it
+          downloads the comments and replies, with the names and photo addresses of their authors, and
+          saves them in the project's folder. It also sends us the replies they write there and
+          the comments they mark as resolved. Their AI agent can read the copy: the comments and
+          their authors' names then go to the AI provider they use, under that provider's terms. If
+          they publish the project's folder, the copy can go with it.
         </p>
         <p>
           When you stop sharing, the link stops working, and its title, its designs and all its
           comments are deleted from the database at once. Backups keep them for a while longer: see
-          <a href="#how-long">how long we keep it</a>.
+          <a href="#how-long">how long we keep it</a>. The copy of the comments on the computer of the
+          person who shared it stays there. We cannot see or delete that copy: ask that person.
         </p>
         <p>
           Opening a link also makes your browser contact other companies, which see your IP address.
-          The photos next to comments load from Google or GitHub. The designs can load fonts, images
-          or scripts from any site their author used.
+          The photos next to comments load from Google or GitHub, in the Studio too. The designs can
+          load fonts, images or scripts from any site their author used.
         </p>
 
         <h3>Security and logs</h3>
         <p>
-          We use IP addresses to limit repeated sign-in requests. We do not keep a log of who opens
-          a link. When something fails, we log the error so we can fix it, without the link's
+          We use IP addresses to stop anyone from sending too many requests. Cloudflare counts the
+          requests of each address to our service, by the minute, whether or not you are signed in.
+          For sign-in requests, the address and its count are also in our database for a short time.
+          We do not keep a log of who opens a link. When something fails, we log the error so we can fix it, without the link's
           address.
         </p>
 
         <h2 id="google">Data from Google</h2>
+        <p>If you sign in with Google, this is what we receive and what we do with it:</p>
+        <ul>
+          <li>
+            <strong>Your Google account id, your e-mail and whether it is verified:</strong> to know
+            it is you when you sign in. If you write to us, we use the e-mail to find your account.
+            Other people never see them.
+          </li>
+          <li>
+            <strong>Your name and the address of your photo:</strong> to show who shared a link (the
+            name only) and who wrote a comment.
+          </li>
+        </ul>
+        <p>We ask for nothing else from your Google Account. This data reaches:</p>
+        <ul>
+          <li><strong>Cloudflare,</strong> which stores it for us;</li>
+          <li>
+            <strong>anyone who has a link you shared or commented on,</strong> who sees your name and,
+            on comments, your photo;
+          </li>
+          <li>
+            <strong>the person who shared a link you commented on,</strong> whose computer keeps a
+            copy of your comments with your name and photo address. Their AI agent can read the
+            comments and your name there.
+          </li>
+        </ul>
         <p>
-          We use the data we receive from Google only to sign you in and to show your name and photo
-          next to what you share and write. It is not sold, not used for ads, and not used to train
-          AI models.
+          We do not sell this data, use it for ads, or use it to train AI models. We share it with no
+          one else, unless the law requires it.
         </p>
         <p>
           canvas4agents' use and transfer of information received from Google APIs adheres to the
@@ -200,7 +245,10 @@
 
         <h2 id="who-processes">Who handles it, and where</h2>
         <ul>
-          <li><strong>Cloudflare</strong> runs the waitlist and the review links, and stores their data.</li>
+          <li>
+            <strong>Cloudflare</strong> runs the waitlist and the review links, stores their data, and
+            forwards the e-mails you send us.
+          </li>
           <li><strong>GitHub</strong> hosts this site and, if you choose it, signs you in.</li>
           <li><strong>Google</strong> handles our e-mail and, if you choose it, signs you in.</li>
         </ul>
@@ -215,13 +263,19 @@
           <li><strong>Waitlist:</strong> until you ask us to delete it. There is no automatic deletion.</li>
           <li><strong>Account:</strong> until you ask us to delete it.</li>
           <li>
-            <strong>Links, with their designs and comments:</strong> until you stop sharing. A new
-            version of the designs replaces the old one, and comments can be deleted before that.
+            <strong>Links, with their designs and comments:</strong> until you stop sharing. They do
+            not expire. A new version of the designs replaces the old one, and comments can be deleted
+            before that. The copy on the computer of the person who shared the link is not ours: it
+            stays until they delete it.
           </li>
           <li>
             <strong>Sign-ins:</strong> a sign-in expires after 30 days without use. Signing out
             deletes its record, with the IP address and browser. A daily cleanup deletes expired
-            records, and the counters that limit repeated requests.
+            records.
+          </li>
+          <li>
+            <strong>Counts of sign-in requests, with the IP address:</strong> the daily cleanup deletes
+            them once they are a day old.
           </li>
           <li>
             <strong>Backups:</strong> Cloudflare keeps a history of the database for recovery, for up
@@ -239,7 +293,8 @@
           Write to <a href="mailto:joao@ocabral.dev">joao@ocabral.dev</a>, from the address the data
           is under if you can. We may ask you to confirm it is yours. There is no delete button for
           accounts yet, so we do it by hand when you ask. Deleting an account also deletes the links
-          you made, with every comment on them, and the comments you wrote, with their replies.
+          you made, with every comment on them, and the comments you wrote, with their replies. It does not
+          delete copies on the computers of people who shared a link you commented on.
         </p>
         <p>
           If our answer does not solve it, you can complain to the data protection authority: in

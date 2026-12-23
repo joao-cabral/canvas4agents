@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util'
 import {
   CaptureQueue,
   captureThroughChat,
+  createReviewLinks,
   createStudioBackend,
   STUDIO_MCP_APP_HTML,
   startStudioServer,
@@ -23,6 +24,7 @@ import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { editorOpener, openBrowser } from './open-browser.js'
 import { projectFolder } from './project-folder.js'
+import { reviewServiceUrl } from './review-service.js'
 import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
 import { installSkillCommand } from './skill.js'
 import { createUpdateCheck, updateSteps, updateText } from './update-check.js'
@@ -78,6 +80,12 @@ Options:
 install-skill copies the design skill into Claude Code's (~/.claude/skills) or Codex's
 (~/.agents/skills) skills folder, the project's with --project (.claude/skills, .agents/skills),
 or any --dir; --force replaces a copy. With none of them it prints where it would go.
+
+Environment:
+  CANVAS4AGENTS_REVIEW_URL=off
+                          No Share button (review links) in the Studio. Nothing is sent to the
+                          review service until you sign in from Share. Always off with --http.
+                          An address instead of off uses another review service.
 `
 
 const log = (message: string) => process.stderr.write(`[canvas4agents] ${message}\n`)
@@ -175,6 +183,10 @@ async function main() {
     return updateText(found)
   }
 
+  // Share, in the Studio. Nothing goes to the service before the person signs in there.
+  const reviewUrl = reviewServiceUrl({ http: values.http !== undefined })
+  const review = reviewUrl ? createReviewLinks({ url: reviewUrl }) : undefined
+
   let project: ToolProject | undefined
   let app: CanvasAppOptions | undefined
   let live: LiveHub | undefined
@@ -234,6 +246,7 @@ async function main() {
           workspace,
           activity: live?.activity ?? (appActivity as ActivityHub),
           captures,
+          ...(review ? { review } : {}),
           ...(update ? { update } : {}),
           // Open, Reveal and the save dialog of "Save as…" run on this machine: only when the
           // client is on it too (stdio). Over HTTP, "Save as…" saves in the project.
@@ -258,6 +271,7 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
+        ...(review ? { review } : {}),
         ...(update ? { update } : {}),
         // The server runs on the person's machine: the Export menu's Open and Reveal work here,
         // and its "Save as…" shows this machine's save dialog when the page has no picker.

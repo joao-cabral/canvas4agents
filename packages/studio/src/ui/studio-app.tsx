@@ -132,6 +132,7 @@ import {
 } from './host-notes.js'
 import { onPageZoomStep, zoomCanvasBy } from './page-zoom-input.js'
 import type { PageZoomStep } from './page-zoom-levels.js'
+import { ShareMenu, SharePanel, type ShareProps } from './share.js'
 import { GridIcon, SquareIcon } from './switcher.js'
 import { UpdateNotice } from './update-notice.js'
 import { usePageView } from './use-page-view.js'
@@ -626,6 +627,7 @@ function StudioCanvas({
     ((input: Parameters<typeof insertPanel.keyHandler>[0]) => boolean) | null
   >(null)
   const exportMenu = usePopover()
+  const shareMenu = usePopover()
   const setExportOpen = exportMenu.setOpen
   // The Export menu's recent exports: the project's export folder (read when the menu opens) and
   // what this page saved (a host's download may say where, outside the folder).
@@ -1783,6 +1785,22 @@ function StudioCanvas({
     />
   )
 
+  // Sharing: only with a server that does it.
+  const sharing: ShareProps | undefined =
+    project.share && api.share
+      ? {
+          api,
+          host,
+          file: file.key,
+          share: project.share,
+          artboards: project.artboards,
+          active,
+          settle: files.settle,
+          refresh,
+          onStatus: setStatus,
+        }
+      : undefined
+
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
   const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
   const page = view.mode === 'page' ? view.page : undefined
@@ -1902,6 +1920,7 @@ function StudioCanvas({
                 layout.onePill ? (
                   <MoreMenu
                     exportItems={moreExport}
+                    shareItems={sharing ? <SharePanel {...sharing} /> : undefined}
                     folder={project.directory}
                     items={moreItems}
                     menu={exportMenu}
@@ -1933,6 +1952,7 @@ function StudioCanvas({
                   trigger="pill"
                 />
               }
+              shareMenu={sharing ? <ShareMenu {...sharing} menu={shareMenu} /> : undefined}
               folder={project.directory}
               history={
                 editor.editable
@@ -1950,7 +1970,12 @@ function StudioCanvas({
               main={main}
               more={
                 layout.more.length && !layout.onePill
-                  ? { menu: exportMenu, items: moreItems, exportItems: moreExport }
+                  ? {
+                      menu: exportMenu,
+                      items: moreItems,
+                      exportItems: moreExport,
+                      ...(sharing ? { shareItems: <SharePanel {...sharing} /> } : {}),
+                    }
                   : undefined
               }
               onLeftChange={setRightPillsLeft}

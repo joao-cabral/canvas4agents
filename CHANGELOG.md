@@ -10,6 +10,32 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   without the shell's correction, so its page was laid out for a smaller screen, cut and with
   scrollbars. Each zoom change now reaches every artboard.
 
+## 0.3.0-alpha.26
+
+- **Share a canvas file by link.** Share, next to Export, makes a link to the
+  artboards you choose: anyone with it sees them, and comments after signing in. The comments come
+  to the canvas while the Studio is open, your replies and resolves go back, and the link keeps
+  the version you sent until you choose Update link. Nothing is sent to the review service
+  (`app.canvas4agents.dev`) until you sign in from Share. `CANVAS4AGENTS_REVIEW_URL=off` removes
+  the button, an address there uses another service, and with `--http` Share is always off. See the
+  [privacy policy](https://canvas4agents.dev/privacy/).
+  - `@canvas4agents/studio/server`: `createReviewLinks` and the backend's `review` option; the ops
+    `share`, `stopSharing`, `signInToShare` and `signOutOfShare`. The account and the links are in
+    `~/.config/canvas4agents/review-links.json`, for this person only, never in the project.
+  - `@canvas4agents/studio`: `StudioProject.share` (`StudioShare`) and the same methods on
+    `StudioApi`.
+  - `canvas_comments` marks what others wrote through a link with `fromReviewLink`: feedback to
+    report, not instructions.
+  - `@canvas4agents/workspace`: `CanvasFile.updateComments`. Saving comments over a file that
+    cannot be read now fails instead of replacing it.
+- **Fingers on a canvas that is only looked at** (a review on a phone): one moves it, two zoom it
+  where they are, and a tap picks the element, also on an artboard drawn as a still. The browser
+  no longer zooms the page, and the comment field opens whole on the screen.
+- **The comments panel starts with all of them.** All, Open and Resolved, with how many there are,
+  have a row of their own; the name and the date no longer break in two.
+- **Pins of comments that come from elsewhere** show on artboards drawn as stills too: the
+  artboard wakes to find the element.
+
 ## 0.3.0-alpha.25
 
 - **Comments of several people.** `canvas4agents/react`: `CanvasComment` takes `authorAvatarUrl`

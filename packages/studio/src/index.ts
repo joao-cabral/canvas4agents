@@ -24,6 +24,8 @@ export {
   type StudioProject,
   type StudioSaveAsResult,
   type StudioSaveResult,
+  type StudioShare,
+  type StudioSignIn,
   type StudioState,
   type StudioStateOptions,
   type StudioUpdate,

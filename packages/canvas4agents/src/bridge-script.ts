@@ -2768,6 +2768,13 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         if (command.preview === true) return reply(id, { ok: true });
         return changed(id);
       // Scroll mode: the artboard reloaded (undo, an agent changed it) and returns to its scroll.
+      case 'tap': {
+        var tapped = document.elementFromPoint(command.x, command.y);
+        if (tapped) tapped.dispatchEvent(new MouseEvent('click', {
+          bubbles: true, cancelable: true, view: window, clientX: command.x, clientY: command.y,
+        }));
+        return reply(id, { ok: true });
+      }
       case 'scrollTo':
         if (typeof command.y === 'number' && isFinite(command.y)) window.scrollTo(0, Math.max(0, command.y));
         return reply(id, { ok: true });

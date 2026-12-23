@@ -15,6 +15,8 @@ import type {
   StudioProject,
   StudioSaveAsResult,
   StudioSaveResult,
+  StudioShare,
+  StudioSignIn,
   StudioState,
   StudioUpdate,
 } from '../api.js'
@@ -43,6 +45,7 @@ const projectOf = (wire: WireProject): StudioProject => ({
   files: wire.files ?? [],
   artboards: wire.artboards ?? [],
   ...(wire.findings ? { findings: wire.findings } : {}),
+  ...(wire.share ? { share: wire.share } : {}),
   ...(typeof wire.commentsVersion === 'string' ? { commentsVersion: wire.commentsVersion } : {}),
 })
 
@@ -160,6 +163,11 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       return Array.isArray(answer?.comments) ? answer.comments : []
     },
     saveComments: (file, comments) => send<void>('PUT', `${canvas(file)}/comments`, { comments }),
+
+    share: (file, artboards) => send<StudioShare>('PUT', `${canvas(file)}/share`, { artboards }),
+    stopSharing: (file) => send<void>('DELETE', `${canvas(file)}/share`),
+    signInToShare: () => send<StudioSignIn>('POST', '/api/review/sign-in', {}),
+    signOutOfShare: () => send<void>('POST', '/api/review/sign-out', {}),
 
     components: (project) =>
       send<Awaited<ReturnType<StudioApi['components']>>>('GET', `${canvas(project)}/components`),

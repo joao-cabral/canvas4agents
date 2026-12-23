@@ -284,6 +284,8 @@ export type ArtboardCommand =
   | { type: 'inspect'; path: string }
   /** Scroll mode: scrolls the document to `y` px (e.g. after a reload). */
   | { type: 'scrollTo'; y: number }
+  /** A finger's tap the host took (page px): what a click there would do. */
+  | { type: 'tap'; x: number; y: number }
   /** Scroll mode: scrolls to the element at `path` if it is out of view. */
   | { type: 'reveal'; path: string }
   /** Opens the in-place text editor. Answers when the edit ends (Enter, Escape, blur). */

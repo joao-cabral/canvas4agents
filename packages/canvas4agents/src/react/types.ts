@@ -102,6 +102,13 @@ export type CanvasComment = {
   authorAvatarUrl?: string | null
   /** For comments of several people: hides the actions this person cannot take. */
   access?: CanvasCommentAccess
+  /**
+   * It comes from an active review link, whose service keeps it; `resolved` is what the service
+   * last said, so a resolve made here is told from one made there.
+   */
+  review?: { resolved: boolean }
+  /** It came from a review link that is no longer shared. */
+  fromReviewLink?: boolean
   /** ISO date. */
   createdAt: string
   resolvedAt: string | null
@@ -119,6 +126,8 @@ export type CanvasCommentReply = {
   body: string
   createdAt: string
   sentToAssistant?: boolean
+  /** The id it had here before a review link took it. */
+  sentFrom?: string
 }
 
 /** What a new comment needs; the adapter fills the id, dates and author. */

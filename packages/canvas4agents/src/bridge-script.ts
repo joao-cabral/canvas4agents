@@ -861,6 +861,83 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       !SKIP_TAGS[element.tagName]);
   }
 
+  var CLEAR_COLOR = /^$|^transparent$|^rgba\(.*,\s*0\)$|\/\s*0\)$/;
+
+  function isSet(value) {
+    return Boolean(value) && !/(^|\s)none$/.test(value);
+  }
+
+  /* Something of the box itself shows: a corner of it is a shape on the page. */
+  function paints(element, style) {
+    return /^(IMG|VIDEO|CANVAS)$/.test(element.tagName) || isSet(style.backgroundImage) ||
+      isSet(style.boxShadow) || !CLEAR_COLOR.test(style.backgroundColor) ||
+      (parseFloat(style.borderTopWidth) > 0 && isSet(style.borderTopStyle) &&
+        !CLEAR_COLOR.test(style.borderTopColor));
+  }
+
+  var CORNERS = [['TopLeft', 'left', 'top', 1, 1], ['TopRight', 'right', 'top', -1, 1],
+    ['BottomRight', 'right', 'bottom', -1, -1], ['BottomLeft', 'left', 'bottom', 1, -1]];
+  var CORNER_LIMIT = 40;
+  var CORNER_SCAN = 3000;
+  /* Differences up to this many px do not show. */
+  var CORNER_TOLERANCE = 2;
+
+  function radiusOf(style, box, corner) {
+    var value = style['border' + corner + 'Radius'].split(' ')[0];
+    var size = parseFloat(value) || 0;
+    if (value.slice(-1) === '%') size = size / 100 * box.width;
+    return Math.min(size, box.width / 2, box.height / 2);
+  }
+
+  /**
+   * Boxes near a rounded corner of the box around them whose own radius is not that radius minus
+   * the distance between the two edges: the curves do not share a center. One (the worst corner)
+   * per element. Pills and circles are left alone (a shape of their own), and so is a child the
+   * parent clips.
+   */
+  function looseCorners() {
+    var found = [];
+    var all = document.body ? document.body.querySelectorAll('*') : [];
+    for (var i = 0; i < all.length && i < CORNER_SCAN && found.length < CORNER_LIMIT; i++) {
+      var child = all[i];
+      if (!isPageElement(child) || (child.closest('svg') && child.tagName !== 'svg')) continue;
+      var style = window.getComputedStyle(child);
+      if (style.display === 'inline' || style.visibility === 'hidden' || isSet(style.transform) ||
+        !paints(child, style)) continue;
+      var box = child.getBoundingClientRect();
+      if (box.width < 8 || box.height < 8) continue;
+      var parent = child.parentElement;
+      var around = null;
+      while (parent && parent !== document.body) {
+        around = window.getComputedStyle(parent);
+        if (paints(parent, around)) break;
+        parent = parent.parentElement;
+      }
+      if (!parent || parent === document.body || isSet(around.transform)) continue;
+      var outerBox = parent.getBoundingClientRect();
+      var worst = null;
+      for (var c = 0; c < CORNERS.length; c++) {
+        var corner = CORNERS[c];
+        var outer = radiusOf(around, outerBox, corner[0]);
+        var dx = (box[corner[1]] - outerBox[corner[1]]) * corner[3];
+        var dy = (box[corner[2]] - outerBox[corner[2]]) * corner[4];
+        var distance = (dx + dy) / 2;
+        if (outer < 4 || dx < -0.5 || dy < -0.5 || distance >= outer || Math.abs(dx - dy) > 2) continue;
+        if (around.overflowX && around.overflowX !== 'visible' && distance <= (parseFloat(around.borderTopWidth) || 0) + 0.5) continue;
+        var inner = radiusOf(style, box, corner[0]);
+        if (inner > 0 && inner >= Math.min(box.width, box.height) / 2 - 0.5) continue;
+        var off = Math.abs(inner - (outer - distance));
+        if (off > CORNER_TOLERANCE && (!worst || off > worst.off)) {
+          worst = { off: off, outer: outer, distance: Math.max(0, distance), inner: inner };
+        }
+      }
+      if (worst) {
+        found.push({ path: pathOf(child), outer: worst.outer, distance: worst.distance, inner: worst.inner });
+      }
+    }
+    return found;
+  }
+
   function shortText(element, max) {
     var text = (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim();
     return text.length > max ? text.slice(0, max) + '…' : text;
@@ -2823,6 +2900,8 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         return insertElement(id, command);
       case 'appendSketchStroke':
         return appendSketchStroke(id, command);
+      case 'corners':
+        return reply(id, { ok: true, corners: withMotion(null, looseCorners) });
       case 'measure': {
         var measured = byId(command.nodeId);
         if (!measured || !isPageElement(measured) || measured === document.body) {

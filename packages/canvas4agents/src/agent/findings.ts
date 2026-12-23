@@ -5,8 +5,8 @@
 export type DesignSeverity = 'error' | 'warning' | 'info'
 
 /**
- * What a design check (a linter the host plugs in, such as Impeccable's detector) found on an
- * artboard. canvas4agents ships no linter: the host's `designCheck` hook returns these.
+ * What a design check found on an artboard: the small built-in one, or a linter the host plugs in
+ * with the `designCheck` hook (such as Impeccable's detector).
  */
 export type DesignFinding = {
   /** Slug of the artboard's canvas file. */

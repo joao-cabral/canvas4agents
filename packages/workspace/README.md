@@ -43,6 +43,10 @@ files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, wi
 .trash/               what "Keep this" removed, for Undo (the latest 20)
 ```
 
+Comments of review links are kept outside the project, readable by this person only, in
+`~/.canvas4agents/review-comments/` (`CANVAS4AGENTS_HOME` changes the folder); `comments()` gives
+both, and `updateComments` saves each in its place.
+
 A canvas folder that holds one canvas directly (artboards next to `files.json`'s place) is moved
 into the file "Main" on the first read, by renames only; a run cut short resumes.
 

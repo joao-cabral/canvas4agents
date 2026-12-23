@@ -118,10 +118,10 @@ The check only reads the package's public versions from `registry.npmjs.org`. Tu
 - While the Studio is open, the comments come to your canvas and your replies and resolves go back.
   Your agent can read them; its own replies stay on your machine.
 - **Stop sharing** deletes the link, its designs and its comments from the service. Your copy of the
-  comments stays in your project.
+  comments stays on your machine.
 
-Comments are saved in the project's `comments.json`, with their authors' names and photo addresses:
-think of that before you publish the folder.
+Comments of a link are kept for you only, in `~/.canvas4agents/review-comments/`, never in the
+project. `CANVAS4AGENTS_HOME` changes the folder.
 
 Nothing is sent to the service until you sign in from Share. Set the environment variable
 `CANVAS4AGENTS_REVIEW_URL=off` to remove the button, or to an address to use another service, such as

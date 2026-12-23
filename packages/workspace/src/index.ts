@@ -24,6 +24,7 @@ export {
   slug,
   validWidth,
 } from './canvas-file.js'
+export { canvasHome } from './canvas-home.js'
 export { findDesignContext } from './design-context.js'
 export {
   type ExportEntry,

@@ -293,7 +293,9 @@ export class Project implements CollectionStore {
       const files = this.files()
       if (!files.some((file) => file.slug === fileSlug)) return false
       if (files.length < 2) throw new Error('A canvas needs one file; this is the last.')
+      const { privateComments } = files.find((file) => file.slug === fileSlug) as CanvasFile
       await rm(this.#folder(fileSlug), { recursive: true, force: true })
+      await rm(privateComments, { force: true })
       this.#entries = this.#listed().filter((entry) => entry.slug !== fileSlug)
       this.#canvases.delete(fileSlug)
       if (this.#open === fileSlug) this.#open = this.#entries[0]?.slug

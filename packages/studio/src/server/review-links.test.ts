@@ -280,6 +280,33 @@ describe('comments', () => {
     expect((await file.liveComments())[0]).toMatchObject({ fromReviewLink: true })
   })
 
+  it('keeps what others wrote out of the project, also after the link stops', async () => {
+    const inProject = () => readFile(path.join(file.root, 'comments.json'), 'utf8').catch(() => '')
+    await file.saveComments([{ id: 'mine', artboardId: 'home', body: 'Mine', createdAt: '' }])
+    service.add('Orange, please')
+    await review.sync(file)
+    expect(await comments()).toHaveLength(2)
+    expect(await inProject()).toContain('Mine')
+    expect(await inProject()).not.toMatch(/Orange|Maria/)
+    expect((await stat(file.privateComments)).mode & 0o777).toBe(0o600)
+    await review.stop(file)
+    expect(await comments()).toHaveLength(2)
+    expect(await inProject()).not.toMatch(/Orange|Maria/)
+  })
+
+  it('moves out of the project what an earlier version saved there', async () => {
+    service.add('Orange, please')
+    await review.sync(file)
+    const text = await readFile(file.privateComments, 'utf8')
+    await rm(file.privateComments)
+    await writeFile(path.join(file.root, 'comments.json'), text)
+    expect(await comments()).toHaveLength(1)
+    await review.sync(file)
+    expect(await comments()).toHaveLength(1)
+    expect(await readFile(path.join(file.root, 'comments.json'), 'utf8')).toBe('[]\n')
+    expect(await readFile(file.privateComments, 'utf8')).toBe(text)
+  })
+
   it('sends a reply and a resolve once, and never the replies of the agent', async () => {
     const remote = service.add('Orange, please')
     await review.sync(file)

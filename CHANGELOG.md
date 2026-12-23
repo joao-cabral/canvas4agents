@@ -3,6 +3,15 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Comments of review links stay out of your project.** What others write through a link is kept
+  in `~/.canvas4agents/review-comments/`, for you only, so it never goes to Git with the canvas.
+  The Studio and your agent see them as before. What an earlier version saved in the project moves
+  out the next time the comments are saved; what you already committed stays in Git's history.
+  - `@canvas4agents/workspace`: `CanvasFile.privateComments`, `canvasHome` (`CANVAS4AGENTS_HOME`)
+    and the `mode` of `atomicWrite`. `replyComment` rejects when the comments cannot be read.
+
 ## 0.3.0-alpha.26
 
 - **Share a canvas file by link.** Share, next to Export, makes a link to the

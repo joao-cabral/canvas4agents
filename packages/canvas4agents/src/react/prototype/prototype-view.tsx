@@ -14,6 +14,17 @@ import {
 } from '../icons.js'
 import type { CanvasViewport } from '../types.js'
 import { useArtboardChannel } from '../use-artboard-channel.js'
+import { pageBreakpoints } from './breakpoints.js'
+import {
+  CompareSizes,
+  comparedSizes,
+  RULER_BOTTOM,
+  RULER_HEIGHT,
+  RULER_SIDE,
+  rulerRange,
+  useGlidingWidth,
+  WidthRuler,
+} from './responsive.js'
 
 /**
  * A layer above that owns its own Escape (an open dialog, menu or listbox). The preview itself is
@@ -26,6 +37,9 @@ const OPEN_OVERLAY_SELECTOR = [
   '[role="listbox"][data-state="open"]',
 ].join(',')
 
+/** Ways to see the page at other widths: dragging its edge, or several screens at once. */
+export type PreviewSizes = 'ruler' | 'compare'
+
 export type PrototypeViewProps = {
   name: string
   html: string
@@ -34,6 +48,8 @@ export type PrototypeViewProps = {
   initialViewport?: CanvasViewport
   copy: CanvasCopy
   onClose: () => void
+  /** What it opens on. Default `page`. */
+  initialView?: 'page' | PreviewSizes
   /** Same bridge options as the canvas (CSP, base CSS…). */
   bridge?: ArtboardFrameBridge
 }
@@ -47,18 +63,26 @@ type MotionAction = NonNullable<Extract<ArtboardCommand, { type: 'motion' }>['ac
 /**
  * Preview mode: one artboard, interactive, filling its container (position it over the canvas),
  * scrolling inside itself, with links to sections working (the bridge in `prototype` mode does
- * the scrolling) and, when the page has animations, controls to play and move them. No selection or editing. Escape (here or inside the page) closes it.
+ * the scrolling) and, when the page has animations, controls to play and move them. Its responsive
+ * views show the page at other widths. No selection or editing, and nothing here changes the
+ * artboard. Escape (here or inside the page) closes it.
  */
 export function PrototypeView({
   name,
   html,
   width,
   initialViewport = 'desktop',
+  initialView = 'page',
   copy,
   onClose,
   bridge,
 }: PrototypeViewProps) {
   const [viewport, setViewport] = useState(initialViewport)
+  const [view, setView] = useState<'page' | PreviewSizes>(initialView)
+  const [dragging, setDragging] = useState(false)
+  const desktopWidth = artboardWidth(width, 'desktop')
+  const ruler = useGlidingWidth(artboardWidth(width, initialViewport))
+  const breakpoints = useMemo(() => pageBreakpoints(html), [html])
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -100,9 +124,10 @@ export function PrototypeView({
   )
   const playing = motion?.playing === true
   useEffect(() => {
+    if (view === 'compare') return
     const timer = setInterval(() => void moveMotion(), playing ? MOTION_PLAYING_MS : MOTION_IDLE_MS)
     return () => clearInterval(timer)
-  }, [moveMotion, playing])
+  }, [moveMotion, playing, view])
   const srcDoc = useMemo(
     () =>
       createArtboardSrcDoc(html, {
@@ -113,11 +138,26 @@ export function PrototypeView({
       }),
     [html, viewport, bridge],
   )
-  const pageWidth = artboardWidth(width, viewport)
-  // A page wider than the container shrinks whole, like on the canvas.
-  const scale = size.width ? Math.min(1, size.width / pageWidth) : 1
-  const mobile = viewport === 'mobile'
-  const height = mobile ? size.height - 32 : size.height
+  const measuring = view === 'ruler'
+  const range = rulerRange(desktopWidth)
+  const pageWidth = measuring ? ruler.width : artboardWidth(width, viewport)
+  // A page wider than the container shrinks whole, like on the canvas. With the ruler the scale is
+  // the widest page's, so dragging changes the width and never the zoom.
+  const room = measuring ? Math.max(1, size.width - RULER_SIDE * 2) : size.width
+  const scale = size.width ? Math.min(1, room / (measuring ? range.max : pageWidth)) : 1
+  const mobile = !measuring && viewport === 'mobile'
+  const height = measuring
+    ? Math.max(1, size.height - RULER_HEIGHT - RULER_BOTTOM)
+    : mobile
+      ? size.height - 32
+      : size.height
+  const screens = comparedSizes(desktopWidth)
+
+  const showRuler = (next?: number) => {
+    if (view === 'page') ruler.set(artboardWidth(width, viewport))
+    setView('ruler')
+    if (next !== undefined) ruler.glide(next)
+  }
 
   return (
     <div aria-label={name} className="c4a-root c4a-prototype" role="dialog">
@@ -127,23 +167,91 @@ export function PrototypeView({
           {copy.prototypeClose}
         </button>
         <p className="c4a-prototype-title c4a-truncate">{name}</p>
-        <p className="c4a-muted c4a-truncate c4a-hide-narrow">{copy.prototypeHint}</p>
-        <button
-          aria-label={copy.artboardViewport}
-          className="c4a-icon-button"
-          onClick={() => setViewport((current) => (current === 'mobile' ? 'desktop' : 'mobile'))}
-          title={copy.artboardViewport}
-          type="button"
-        >
-          {mobile ? <PhoneIcon /> : <MonitorIcon />}
-        </button>
+        {view === 'page' ? (
+          <p className="c4a-muted c4a-truncate c4a-hide-narrow">{copy.prototypeHint}</p>
+        ) : null}
+        {measuring ? (
+          <fieldset
+            aria-label={copy.responsive.width}
+            className="c4a-segmented c4a-prototype-sizes c4a-hide-narrow"
+          >
+            {screens.map((screen) => (
+              <button
+                aria-pressed={ruler.width === screen.width}
+                key={screen.width}
+                onClick={() => ruler.glide(screen.width)}
+                type="button"
+              >
+                {screen.width}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        {view === 'page' ? (
+          <button
+            aria-label={copy.artboardViewport}
+            className="c4a-icon-button"
+            onClick={() => setViewport((current) => (current === 'mobile' ? 'desktop' : 'mobile'))}
+            title={copy.artboardViewport}
+            type="button"
+          >
+            {mobile ? <PhoneIcon /> : <MonitorIcon />}
+          </button>
+        ) : null}
+        <fieldset aria-label={copy.responsive.label} className="c4a-segmented c4a-prototype-sizes">
+          <button aria-pressed={view === 'page'} onClick={() => setView('page')} type="button">
+            {copy.responsive.page}
+          </button>
+          <button aria-pressed={measuring} onClick={() => showRuler()} type="button">
+            {copy.responsive.ruler}
+          </button>
+          <button
+            aria-pressed={view === 'compare'}
+            onClick={() => setView('compare')}
+            type="button"
+          >
+            {copy.responsive.compare}
+          </button>
+        </fieldset>
       </div>
       <div className="c4a-prototype-stage" ref={box}>
-        {size.height ? (
+        {size.height && measuring ? (
+          <WidthRuler
+            breakpoints={breakpoints}
+            copy={copy.responsive}
+            max={range.max}
+            min={range.min}
+            onDragging={setDragging}
+            onGlide={ruler.glide}
+            onWidth={ruler.set}
+            pageHeight={height}
+            scale={scale}
+            width={ruler.width}
+          />
+        ) : null}
+        {size.height && view === 'compare' ? (
+          <CompareSizes
+            bridge={bridge}
+            copy={copy.responsive}
+            html={html}
+            name={name}
+            onClose={onClose}
+            onOpen={(next) => showRuler(next)}
+            sizes={screens}
+            stage={size}
+          />
+        ) : null}
+        {size.height && view !== 'compare' ? (
           <div
             className="c4a-prototype-page"
+            data-dragging={dragging || undefined}
+            data-framed={measuring || undefined}
             data-mobile={mobile || undefined}
-            style={{ width: pageWidth * scale, height }}
+            style={{
+              width: pageWidth * scale,
+              height,
+              ...(measuring ? { marginTop: RULER_HEIGHT } : {}),
+            }}
           >
             <iframe
               ref={frame}
@@ -159,7 +267,7 @@ export function PrototypeView({
           </div>
         ) : null}
       </div>
-      {motion?.count && motion.duration > 0 ? (
+      {view !== 'compare' && motion?.count && motion.duration > 0 ? (
         <fieldset aria-label={copy.motion.label} className="c4a-prototype-motion">
           <button
             aria-label={playing ? copy.motion.pause : copy.motion.play}

@@ -3504,6 +3504,25 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     document.addEventListener('submit', (event) => { event.preventDefault(); }, true);
   }
 
+  /**
+   * The preview of a page whose 'overflow: hidden' (on <html>, or on <body>, which hands it to the
+   * window) would cut it at the window: on the canvas the artboard grows and shows it all. The
+   * window scrolls down again, and <body> keeps clipping at its own box, so an app as tall as the
+   * screen still scrolls only inside itself. 'clip' keeps 'position: sticky' working.
+   */
+  function unlockScroll() {
+    var html = document.documentElement;
+    var body = document.body;
+    if (!body) return;
+    var locked = /^(hidden|clip)$/;
+    var own = window.getComputedStyle(html).overflowY;
+    var inner = window.getComputedStyle(body).overflowY;
+    if (!locked.test(own) && !(own === 'visible' && locked.test(inner))) return;
+    html.style.setProperty('overflow-x', 'hidden', 'important');
+    html.style.setProperty('overflow-y', 'auto', 'important');
+    if (locked.test(inner)) body.style.setProperty('overflow', 'clip', 'important');
+  }
+
   function start() {
     if (imageWatch) { imageWatch.disconnect(); imageWatch = null; }
     lightenImages(document.body);
@@ -3518,7 +3537,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         if (document.body) observer.observe(document.body);
       }
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
-    }
+    } else unlockScroll();
     post('ready', { height: canvasMode ? contentHeight() : 0 });
     measure();
   }

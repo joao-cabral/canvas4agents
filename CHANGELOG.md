@@ -3,6 +3,17 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **See a design at other widths.** A button next to Preview opens the artboard on a ruler: drag an
+  edge and the page follows, with its width in px and a mark where its layout changes. The edge
+  stops at each mark; keep dragging to go past it. **Side by side** shows four widths at once.
+  Nothing here changes the design. Marks come from the `@media` rules in the page's own `<style>`,
+  not from container queries or linked style sheets.
+  - Preview works without a selection: it opens the first artboard.
+  - Preview scrolls pages whose `body` or `html` has `overflow: hidden`, which were cut at the window.
+  - `canvas4agents/react`: `PrototypeView`'s `initialView`, `ArtboardCanvas`'s `onResponsive`.
+
 ## 0.3.0-alpha.28
 
 - **Your canvas is out of Git by default, and the same everywhere.** A new project's canvas is in

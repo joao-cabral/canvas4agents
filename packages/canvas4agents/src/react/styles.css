@@ -1993,6 +1993,7 @@ button.c4a-artboard-caption:hover {
   white-space: nowrap;
 }
 .c4a-prototype-stage {
+  position: relative;
   display: flex;
   flex: 1;
   justify-content: center;
@@ -2018,6 +2019,178 @@ button.c4a-artboard-caption:hover {
   border: 0;
   background: #ffffff;
   transform-origin: top left;
+}
+.c4a-prototype-page[data-framed] {
+  border-radius: 8px;
+  box-shadow: var(--c4a-frame-shadow);
+}
+.c4a-prototype-page[data-dragging] iframe {
+  pointer-events: none;
+}
+.c4a-prototype-sizes {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.c4a-prototype-sizes button {
+  flex: none;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.c4a-ruler {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.c4a-ruler-line {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  height: 1px;
+  background: var(--c4a-accent);
+  transform: translateX(-50%);
+}
+.c4a-ruler-line::before,
+.c4a-ruler-line::after {
+  position: absolute;
+  top: -4px;
+  width: 1px;
+  height: 9px;
+  background: var(--c4a-accent);
+  content: "";
+}
+.c4a-ruler-line::before {
+  left: 0;
+}
+.c4a-ruler-line::after {
+  right: 0;
+}
+.c4a-ruler-line > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--c4a-accent);
+  color: var(--c4a-accent-fg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.c4a-ruler-line small,
+.c4a-compare small {
+  margin-left: 2px;
+  font-size: 10px;
+  font-weight: 400;
+}
+.c4a-ruler-mark > span {
+  position: absolute;
+  top: 26px;
+  width: 1px;
+  height: 28px;
+  background: var(--c4a-fg-subtle);
+}
+.c4a-ruler-mark > button {
+  position: absolute;
+  top: 4px;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+.c4a-ruler-mark > button:hover {
+  background: var(--c4a-hover);
+  color: var(--c4a-fg);
+}
+.c4a-ruler-mark[data-passed] > span {
+  background: var(--c4a-accent);
+}
+.c4a-ruler-mark[data-passed] > button {
+  color: var(--c4a-fg);
+}
+.c4a-ruler-mark[data-at] > button {
+  background: var(--c4a-accent);
+  color: var(--c4a-accent-fg);
+}
+.c4a-ruler-handle {
+  position: absolute;
+  top: 60px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  margin-left: -24px;
+  outline: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.c4a-ruler-handle[data-side="right"] {
+  margin-left: 0;
+}
+.c4a-ruler-handle::after {
+  width: 4px;
+  height: 48px;
+  border-radius: 2px;
+  background: var(--c4a-fg-subtle);
+  content: "";
+}
+.c4a-ruler-handle:hover::after,
+.c4a-ruler-handle:active::after {
+  background: var(--c4a-accent);
+}
+.c4a-ruler-handle:focus-visible::after {
+  background: var(--c4a-accent);
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 2px;
+}
+.c4a-compare {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: auto;
+}
+.c4a-compare > div {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  width: max-content;
+  margin: 0 auto;
+}
+.c4a-compare figure {
+  flex: none;
+  margin: 0;
+}
+.c4a-compare figure > button {
+  height: 24px;
+  margin: 0 0 6px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.c4a-compare figure > button:hover {
+  background: var(--c4a-hover);
+  color: var(--c4a-fg);
 }
 /* Fingers move the canvas (use-touch-camera.ts): the page under them gets only the taps. */
 .c4a-viewport[data-touch] .c4a-artboard-iframe,

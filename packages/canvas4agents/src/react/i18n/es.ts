@@ -145,6 +145,17 @@ export const canvasEs: CanvasDictionary = {
   collapse: 'Contraer',
   prototypeClose: 'Volver al lienzo',
   prototypeHint: 'Los enlaces a secciones funcionan. Esc vuelve al lienzo.',
+  responsive: {
+    open: 'Ver en otros anchos',
+    label: 'Anchos de la página',
+    page: 'Página',
+    ruler: 'Regla',
+    compare: 'Lado a lado',
+    width: 'Ancho de la página',
+    dragHint: 'Arrastra para cambiar el ancho. Las flechas mueven 1 px, con Shift 50.',
+    breakpoint: 'El diseño cambia en {{width}} px',
+    openInRuler: 'Abrir {{width}} px con la regla',
+  },
   motion: {
     label: 'Animaciones',
     action: 'Animación',

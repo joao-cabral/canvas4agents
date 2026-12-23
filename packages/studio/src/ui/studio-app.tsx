@@ -37,6 +37,7 @@ import {
   PlayIcon,
   PlayMotionButton,
   PlusIcon,
+  type PreviewSizes,
   PrototypeView,
   RedoIcon,
   SidePanel,
@@ -50,6 +51,7 @@ import {
   useLocalComments,
   usePopover,
   viewHeight,
+  WidthIcon,
 } from 'canvas4agents/react'
 import {
   InsertButton,
@@ -516,6 +518,11 @@ function StudioCanvas({
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
+  const [previewView, setPreviewView] = useState<'page' | PreviewSizes>('page')
+  const openPreview = useCallback((id: string, view: 'page' | PreviewSizes = 'page') => {
+    setPreviewView(view)
+    setPreview(id)
+  }, [])
   // Exports are drawn one at a time; the menus stay open to the next ones meanwhile.
   const exportQueue = useRef<{ last: Promise<unknown>; count: number; note: string }>({
     last: Promise.resolve(),
@@ -1698,6 +1705,7 @@ function StudioCanvas({
   const [rightPillsLeft, setRightPillsLeft] = useState<number>()
   const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
+  const playable = active ?? files.artboards[0]?.id
   // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
   const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
   useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
@@ -1776,14 +1784,24 @@ function StudioCanvas({
         <MenuSeparator />
       ) : null}
       <MenuItem
-        disabled={!active}
+        disabled={!playable}
         icon={<PlayIcon />}
         onSelect={() => {
           exportMenu.setOpen(false)
-          if (active) setPreview(active)
+          if (playable) openPreview(playable)
         }}
       >
         {copy.play}
+      </MenuItem>
+      <MenuItem
+        disabled={!playable}
+        icon={<WidthIcon />}
+        onSelect={() => {
+          exportMenu.setOpen(false)
+          if (playable) openPreview(playable, 'ruler')
+        }}
+      >
+        {copy.responsive.open}
       </MenuItem>
       <MenuItem
         checked={panel === 'settings'}
@@ -1873,7 +1891,8 @@ function StudioCanvas({
                     editor.selectArtboard(id)
                     setPanel((current) => (current === 'settings' ? null : 'settings'))
                   },
-                  onPlay: setPreview,
+                  onPlay: (id: string) => openPreview(id),
+                  onResponsive: (id: string) => openPreview(id, 'ruler'),
                 })}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
@@ -2073,6 +2092,7 @@ function StudioCanvas({
             <PrototypeView
               copy={copy}
               html={editor.htmlOf(previewArtboard.id)}
+              initialView={previewView}
               initialViewport={editor.viewport}
               name={previewArtboard.name}
               onClose={() => setPreview(undefined)}

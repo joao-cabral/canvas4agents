@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.26
 
 - **Share a canvas file by link.** Share, next to Export, makes a link to the
   artboards you choose: anyone with it sees them, and comments after signing in. The comments come

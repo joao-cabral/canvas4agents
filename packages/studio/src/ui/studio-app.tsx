@@ -51,7 +51,6 @@ import {
   useLocalComments,
   usePopover,
   viewHeight,
-  WidthIcon,
 } from 'canvas4agents/react'
 import {
   InsertButton,
@@ -139,6 +138,9 @@ import { GridIcon, SquareIcon } from './switcher.js'
 import { UpdateNotice } from './update-notice.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
+
+/** The Studio inserts from the Components panel only; its toolbar is for tools. */
+const PANEL_INSERTABLES = LIBRARY_INSERTABLES.map((entry) => ({ ...entry, toolbar: false }))
 
 export type StudioAppProps = {
   api: StudioApi
@@ -613,7 +615,7 @@ function StudioCanvas({
   }, [insertPanel.open, api, project.key])
   const insertables = useMemo(
     () => [
-      ...LIBRARY_INSERTABLES,
+      ...PANEL_INSERTABLES,
       ...projectInsertables(components.list, {
         ...(components.limit ? { limit: components.limit } : {}),
         ...(components.styles ? { styles: components.styles } : {}),
@@ -677,6 +679,19 @@ function StudioCanvas({
     },
     [setExportOpen],
   )
+  // R opens the ruler on the artboard in use, or on the first one.
+  const rulerTarget = useRef<string | undefined>(undefined)
+  const rulerKey = useCallback(
+    (input: Parameters<typeof insertPanel.keyHandler>[0]) => {
+      if (input.phase !== 'down' || input.meta || input.ctrl || input.alt || input.shift) {
+        return false
+      }
+      if (input.key.toLowerCase() !== 'r' || !rulerTarget.current) return false
+      openPreview(rulerTarget.current, 'ruler')
+      return true
+    },
+    [openPreview],
+  )
   // Undo of the layout: a move made here is undone (by another arrange) while it is the latest
   // thing done; an edit of an artboard after it makes ⌘Z undo the edit, and the moves before it
   // are no longer undone.
@@ -705,7 +720,12 @@ function StudioCanvas({
     comments,
     currentUserName: USER,
     insertables,
-    keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
+    keyHandlers: [
+      exportKey,
+      rulerKey,
+      insertPanel.keyHandler,
+      (input) => pageKeys.current?.(input) ?? false,
+    ],
     ...(chat ? { onAskAssistant: askAssistant } : {}),
   }) // The artboard to open on: selected and focused once the canvas has laid it out (a few frames).
   const openedOn = useRef(false)
@@ -1706,6 +1726,7 @@ function StudioCanvas({
   const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
   const playable = active ?? files.artboards[0]?.id
+  rulerTarget.current = preview ? undefined : playable
   // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
   const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
   useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
@@ -1792,16 +1813,6 @@ function StudioCanvas({
         }}
       >
         {copy.play}
-      </MenuItem>
-      <MenuItem
-        disabled={!playable}
-        icon={<WidthIcon />}
-        onSelect={() => {
-          exportMenu.setOpen(false)
-          if (playable) openPreview(playable, 'ruler')
-        }}
-      >
-        {copy.responsive.open}
       </MenuItem>
       <MenuItem
         checked={panel === 'settings'}
@@ -1892,8 +1903,8 @@ function StudioCanvas({
                     setPanel((current) => (current === 'settings' ? null : 'settings'))
                   },
                   onPlay: (id: string) => openPreview(id),
-                  onResponsive: (id: string) => openPreview(id, 'ruler'),
                 })}
+            onResponsive={(id) => openPreview(id, 'ruler')}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }

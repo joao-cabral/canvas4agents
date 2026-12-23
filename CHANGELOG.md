@@ -5,11 +5,13 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
-- **See a design at other widths.** A button next to Preview opens the artboard on a ruler: drag an
+- **See a design at other widths.** The ruler, in the bottom toolbar (R), opens the artboard: drag an
   edge and the page follows, with its width in px and a mark where its layout changes. The edge
   stops at each mark; keep dragging to go past it. **Side by side** shows four widths at once.
   Nothing here changes the design. Marks come from the `@media` rules in the page's own `<style>`,
   not from container queries or linked style sheets.
+  - Text, Button, Image and Section left the Studio's bottom toolbar: insert them from Components,
+    with everything else.
   - Preview works without a selection: it opens the first artboard.
   - Preview scrolls pages whose `body` or `html` has `overflow: hidden`, which were cut at the window.
   - `canvas4agents/react`: `PrototypeView`'s `initialView`, `ArtboardCanvas`'s `onResponsive`.

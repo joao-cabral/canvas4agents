@@ -146,7 +146,7 @@ export const canvasEn = {
   prototypeClose: 'Back to canvas',
   prototypeHint: 'Links to sections work. Esc goes back to the canvas.',
   responsive: {
-    open: 'See it at other widths',
+    open: 'Ruler: see it at other widths (R)',
     label: 'Page widths',
     page: 'Page',
     ruler: 'Ruler',

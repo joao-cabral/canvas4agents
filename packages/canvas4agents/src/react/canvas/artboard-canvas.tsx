@@ -199,7 +199,7 @@ export type ArtboardCanvasProps = {
   stills?: boolean
   /** The Preview button (top right); absent = no button. */
   onPlay?: (artboardId: string) => void
-  /** Shows a button that opens the artboard at other widths (`PrototypeView`'s ruler). */
+  /** Shows a tool that opens the artboard at other widths (`PrototypeView`'s ruler). */
   onResponsive?: (artboardId: string) => void
   /** The Settings button (top right and on each artboard header); absent = no button. */
   onOpenSettings?: (artboardId: string) => void
@@ -1348,18 +1348,6 @@ export function ArtboardCanvas({
                 <PlayIcon />
               </button>
             ) : null}
-            {onResponsive ? (
-              <button
-                aria-label={t.responsive.open}
-                className="c4a-tool"
-                disabled={!playableId}
-                onClick={() => playableId && onResponsive(playableId)}
-                title={t.responsive.open}
-                type="button"
-              >
-                <WidthIcon />
-              </button>
-            ) : null}
             {onOpenSettings ? (
               <button
                 aria-label={t.settings}
@@ -1486,6 +1474,18 @@ export function ArtboardCanvas({
             {drawMode ? (
               <PenOptions copy={t.draw} onChange={editor.setPen} pen={editor.pen} />
             ) : null}
+            {onResponsive && !tinyDock ? (
+              <button
+                aria-label={t.responsive.open}
+                className="c4a-tool"
+                disabled={!playableId}
+                onClick={() => playableId && onResponsive(playableId)}
+                title={t.responsive.open}
+                type="button"
+              >
+                <WidthIcon />
+              </button>
+            ) : null}
             {toolMenu ? (
               <>
                 <span className="c4a-toolbar-separator" />
@@ -1536,6 +1536,18 @@ export function ArtboardCanvas({
                           }}
                         >
                           {t.drawTool}
+                        </MenuItem>
+                      ) : null}
+                      {onResponsive ? (
+                        <MenuItem
+                          disabled={!playableId}
+                          icon={<WidthIcon />}
+                          onSelect={() => {
+                            insertMenu.setOpen(false)
+                            if (playableId) onResponsive(playableId)
+                          }}
+                        >
+                          {t.responsive.open}
                         </MenuItem>
                       ) : null}
                       {menuInsertables.length ? <MenuSeparator /> : null}

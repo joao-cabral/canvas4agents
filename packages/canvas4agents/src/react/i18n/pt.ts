@@ -145,7 +145,7 @@ export const canvasPt: CanvasDictionary = {
   prototypeClose: 'Voltar ao canvas',
   prototypeHint: 'Os links para seções funcionam. Esc volta ao canvas.',
   responsive: {
-    open: 'Ver em outras larguras',
+    open: 'Régua: ver em outras larguras (R)',
     label: 'Larguras da página',
     page: 'Página',
     ruler: 'Régua',

@@ -8,7 +8,7 @@
 // without rows is one row, as before, and `column` anchors an artboard under another one even
 // when the row has fewer artboards.
 
-import { type PairItem, type Platform, pairMate, pairsOf } from './pairs.js'
+import { type Platform, type ScreenItem, screenOf, screensOf } from './screens.js'
 import { contentVersion } from './version.js'
 
 /** What the layout needs of an artboard. `column` is 1-based: the leftmost column is 1. */
@@ -16,9 +16,11 @@ export interface LayoutItem {
   readonly id: string
   readonly row?: string
   readonly column?: number
-  /** The iOS and Android versions of a screen (`pairsOf`) stay side by side and move together. */
+  /**
+   * The versions of a screen (`screensOf`) are one block: they share a column and move together.
+   */
   readonly platform?: Platform
-  readonly pair?: string
+  readonly screen?: string
 }
 
 /** One row of the layout, top to bottom. */
@@ -89,12 +91,8 @@ export function layoutRows<T extends LayoutItem>(items: readonly T[]): LayoutRow
     row.items.push(item)
   }
   return [...rows.values()].map((row, index) => {
-    let previous = 0
-    const cells = row.items.map((item) => {
-      const column = Math.max(validColumn(item.column) ? item.column : 1, previous + 1)
-      previous = column
-      return { item, column }
-    })
+    const columns = columnsOf(row)
+    const cells = row.items.map((item, at) => ({ item, column: columns[at] as number }))
     return { number: index + 1, ...(row.name === undefined ? {} : { name: row.name }), cells }
   })
 }
@@ -130,7 +128,7 @@ type Row<T> = { name?: string; items: T[] }
 /**
  * The list after `moves`, in order; the input is not changed. Throws an {@link ArrangeError}
  * when a move names an artboard or row the layout does not have, or cannot be made: then no move
- * counts. Rows left empty go away. The two artboards of a pair move together, side by side.
+ * counts. Rows left empty go away. The versions of a screen move together.
  */
 export function arrange<T extends LayoutItem>(
   items: readonly T[],
@@ -144,7 +142,7 @@ export function arrange<T extends LayoutItem>(
   for (const [index, move] of moves.entries()) {
     const at = moves.length > 1 ? `Move ${index + 1}: ` : ''
     try {
-      if (move.op === 'move') moveArtboards(rows, known, withPairs(items, move))
+      if (move.op === 'move') moveArtboards(rows, known, withScreens(items, move))
       else if (move.op === 'moveRow') moveRow(rows, move)
       else if (move.op === 'renameRow') renameRow(rows, move)
       else
@@ -156,7 +154,7 @@ export function arrange<T extends LayoutItem>(
       throw error
     }
   }
-  keepPairsTogether(rows)
+  keepScreensTogether(rows)
   return rows.flatMap((row) =>
     row.items.map((item) => {
       const { row: _row, ...rest } = item as T & { row?: string }
@@ -165,42 +163,48 @@ export function arrange<T extends LayoutItem>(
   )
 }
 
-/** A move with the other version of each artboard it names, and a place that splits no pair. */
-function withPairs<T extends LayoutItem>(
+/** A move with the other versions of each artboard it names, and a place that splits no screen. */
+function withScreens<T extends LayoutItem>(
   items: readonly T[],
   move: Extract<ArrangeMove, { op: 'move' }>,
 ): Extract<ArrangeMove, { op: 'move' }> {
-  if (!Array.isArray(move.artboards) || !pairsOf(items).length) return move
+  if (!Array.isArray(move.artboards) || !screensOf(items).length) return move
   const ref = move.below ?? move.before ?? move.after
+  const versions = (id: string) => screenOf(items, id)?.members.map((member) => member.id) ?? [id]
   const ids: string[] = []
   for (const id of move.artboards) {
-    const mate = pairMate(items, id)?.id
-    // Next to its own mate, the two change places.
-    if (mate === undefined || mate === ref || move.artboards.includes(mate)) ids.push(id)
-    else ids.push(...items.flatMap((item) => (item.id === id || item.id === mate ? [item.id] : [])))
+    const all = versions(id)
+    // Next to another version of its own screen, it changes places within it.
+    const alone = ref !== undefined && ref !== id && all.includes(ref)
+    for (const each of alone
+      ? [id]
+      : all.filter((other) => !move.artboards.includes(other) || other === id)) {
+      if (!ids.includes(each)) ids.push(each)
+    }
   }
-  const mate = ref === undefined ? undefined : pairMate(items, ref)?.id
-  if (mate === undefined || ids.includes(mate)) return { ...move, artboards: ids }
-  const order = items.flatMap((item) => (item.id === ref || item.id === mate ? [item.id] : []))
+  // An artboard named twice is still an error.
+  const repeated = move.artboards.filter((id, at) => move.artboards.indexOf(id) !== at)
+  const moved = { ...move, artboards: [...ids, ...repeated] }
+  if (ref === undefined) return moved
+  const all = versions(ref)
+  if (all.some((id) => ids.includes(id))) return moved
   return {
-    ...move,
-    artboards: ids,
-    ...(move.before !== undefined ? { before: order[0] as string } : {}),
-    ...(move.after !== undefined ? { after: order[1] as string } : {}),
+    ...moved,
+    ...(move.before !== undefined ? { before: all[0] as string } : {}),
+    ...(move.after !== undefined ? { after: all.at(-1) as string } : {}),
   }
 }
 
-/** Puts the second artboard of each pair right after the first. */
-function keepPairsTogether<T extends LayoutItem>(rows: Row<T>[]): void {
-  for (const { members } of pairsOf<T & PairItem>(rows.flatMap((row) => row.items))) {
-    const [first, second] = members
+/** Puts the versions of each screen right after its first one. */
+function keepScreensTogether<T extends LayoutItem>(rows: Row<T>[]): void {
+  for (const { members } of screensOf<T & ScreenItem>(rows.flatMap((row) => row.items))) {
+    const [first, ...others] = members as [T, ...T[]]
     for (const row of rows) {
-      const at = row.items.findIndex((item) => item.id === second.id)
-      if (at >= 0) row.items.splice(at, 1)
+      row.items = row.items.filter((item) => !others.some((other) => other.id === item.id))
     }
     const row = rows.find((entry) => entry.items.some((item) => item.id === first.id)) as Row<T>
     const at = row.items.findIndex((item) => item.id === first.id)
-    row.items.splice(at + 1, 0, anchored(second))
+    row.items.splice(at + 1, 0, ...others.map((other) => anchored(other)))
   }
   for (let index = rows.length - 1; index >= 0; index--) {
     if (!rows[index]?.items.length) rows.splice(index, 1)
@@ -298,14 +302,14 @@ function rebuild<T extends LayoutItem>(
   })
   const moves: ArrangeMove[] = rows.flatMap((row, index) =>
     row.cells.flatMap((cell, at): ArrangeMove[] => {
-      // A pair goes in one move, named in its old order.
-      const mate = pairMate(items, cell.item.id)?.id
-      if (mate !== undefined && row.cells[at - 1]?.item.id === mate) return []
-      const both = mate !== undefined && row.cells[at + 1]?.item.id === mate
+      // A screen goes in one move, its versions named in their old order.
+      const versions = screenOf(items, cell.item.id)?.members.map((member) => member.id) ?? []
+      const together = row.cells.filter((other) => versions.includes(other.item.id))
+      if (at > 0 && together.length && together[0] !== cell) return []
       return [
         {
           op: 'move',
-          artboards: both ? [cell.item.id, mate] : [cell.item.id],
+          artboards: together.length ? together.map((other) => other.item.id) : [cell.item.id],
           row: temporary[index] as string,
           column: cell.column,
         },
@@ -358,10 +362,15 @@ function newRowName(rows: readonly Row<unknown>[]): string {
   return `Row ${number}`
 }
 
-/** The column of each artboard of a row, as {@link layoutRows} gives it. */
+/** The column of each artboard of a row: one for all the versions of a screen. */
 function columnsOf<T extends LayoutItem>(row: Row<T>): number[] {
+  const screens = screensOf<T & ScreenItem>(row.items)
   let previous = 0
+  let last: unknown
   return row.items.map((item) => {
+    const screen = screens.find(({ members }) => members.some((member) => member.id === item.id))
+    if (screen && screen === last) return previous
+    last = screen
     previous = Math.max(validColumn(item.column) ? item.column : 1, previous + 1)
     return previous
   })

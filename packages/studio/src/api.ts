@@ -22,10 +22,12 @@ export type StudioArtboard = {
   basedOn?: string
   /** The platform it is drawn for. */
   platform?: Platform
-  /** The screen's name, shared by its iOS and Android versions. */
-  pair?: string
-  /** The version it had when the two last agreed. */
+  /** The screen's name, shared by its versions for other platforms. */
+  screen?: string
+  /** The version it had when they last agreed. */
   synced?: string
+  /** The changed versions it is up to date with, by id. */
+  matches?: Readonly<Record<string, string>>
   version: string
   createdAt: number
   /** When its file last changed (ms). */
@@ -224,11 +226,11 @@ export interface StudioApi {
    */
   captionArtboard?(file: string, id: string, caption: string): Promise<StudioArtboard>
   /**
-   * The iOS and Android versions of a screen agree as they are now (`id`: either). Optional:
-   * without it the Studio only shows which one is behind. Over HTTP: `PATCH
+   * The versions of a screen agree as they are now (`id`: any of them). Optional: without it the
+   * Studio only shows which are behind. Over HTTP: `PATCH
    * /api/canvases/<file>/artboards/<id>` (`{ synced: true }`).
    */
-  syncPair?(file: string, id: string): Promise<StudioArtboard>
+  syncScreen?(file: string, id: string): Promise<StudioArtboard>
   deleteArtboard(file: string, id: string): Promise<void>
 
   /**

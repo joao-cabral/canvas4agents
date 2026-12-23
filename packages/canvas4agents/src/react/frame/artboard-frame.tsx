@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import type { Platform } from '../../agent/screens.js'
 import type { ArtboardChannelEvent } from '../../channel.js'
 import type { ArtboardRect } from '../../protocol.js'
 import { type ResizeHandle, resizeCursor } from '../../resize.js'
@@ -19,6 +20,7 @@ import { GripIcon } from '../icons.js'
 import type { CanvasViewport } from '../types.js'
 import { type ArtboardSender, useArtboardChannel } from '../use-artboard-channel.js'
 import { ArtboardCaption } from './artboard-caption.js'
+import { DeviceBody, DeviceCamera, deviceTop, pageRadius } from './device.js'
 import { type LocalArea, useCanvasMotion, useKeepInside, useVisibleArea } from './keep-inside.js'
 import { viewHeight } from './viewport.js'
 
@@ -153,6 +155,11 @@ export type ArtboardFrameProps = {
   tag?: string
   /** The platform it is drawn for, an outlined tag after the name. */
   platform?: string
+  /** Draws the device of this platform around the page, with `deviceTitle` in its bar. */
+  device?: Platform
+  deviceTitle?: string
+  /** A dot before the name: it is behind another version of its screen (the text is its hint). */
+  behind?: string
   /** Shown under the name, two lines at most. */
   caption?: string
   /** Edits the caption (a double click on it). Absent: it only shows. */
@@ -208,6 +215,9 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   nameHint,
   tag,
   platform,
+  device,
+  deviceTitle,
+  behind,
   caption,
   onCaption,
   captionHint = 'Edit the caption',
@@ -273,7 +283,11 @@ export const ArtboardFrame = memo(function ArtboardFrame({
       {header ? (
         <div
           className="c4a-artboard-header"
-          style={{ width: width * zoom, transform: `scale(${inverse})` }}
+          style={{
+            width: width * zoom,
+            transform: `scale(${inverse})`,
+            ...(device ? { bottom: `calc(100% + ${deviceTop(device)}px)` } : {}),
+          }}
         >
           <button
             className="c4a-artboard-name"
@@ -295,6 +309,9 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             type="button"
           >
             {onNamePointerDown ? <GripIcon className="c4a-artboard-grip" size={12} /> : null}
+            {behind ? (
+              <span className="c4a-behind-dot" role="img" aria-label={behind} title={behind} />
+            ) : null}
             <span className="c4a-artboard-label">{name}</span>
             {platform ? (
               <span className="c4a-artboard-tag c4a-artboard-platform">{platform}</span>
@@ -311,7 +328,12 @@ export const ArtboardFrame = memo(function ArtboardFrame({
           ) : null}
         </div>
       ) : null}
-      <div className="c4a-artboard-page" ref={container} style={{ width, height }}>
+      {device ? <DeviceBody platform={device} title={deviceTitle ?? name} /> : null}
+      <div
+        className="c4a-artboard-page"
+        ref={container}
+        style={{ width, height, ...(device ? { borderRadius: pageRadius(device) } : {}) }}
+      >
         {/* Every reload (undo, redo, screen switch, a change from outside) mounts a new iframe with
             a fresh context: undoing back to the loaded HTML leaves the same `srcdoc` (no
             navigation), and `ready`, the selection and the channel all expect a new document per
@@ -348,6 +370,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             type="button"
           />
         ) : null}
+        {device ? <DeviceCamera platform={device} /> : null}
         {overlay}
         {hover && !sameRect(hover.rect, selection?.rect) ? (
           <div

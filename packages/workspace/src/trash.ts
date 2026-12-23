@@ -24,7 +24,7 @@ export type TrashEntry = {
   readonly kept?: {
     readonly id: string
     readonly basedOn: string
-    /** Its entry and place before it took the current design's place in a pair. */
+    /** Its entry and place before it took the current design's place in a screen. */
     readonly was?: { readonly artboard: Artboard; readonly index: number }
   }
 }

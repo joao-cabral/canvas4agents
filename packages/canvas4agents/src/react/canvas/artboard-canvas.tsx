@@ -10,13 +10,7 @@ import {
   useState,
 } from 'react'
 import type { ArrangeMove } from '../../agent/arrange.js'
-import {
-  type PairVersion,
-  PLATFORM_NAMES,
-  pairMate,
-  pairStatus,
-  pairsOf,
-} from '../../agent/pairs.js'
+import { isPhone, PLATFORM_NAMES, screenStatus, screensOf } from '../../agent/screens.js'
 import { contentVersion } from '../../agent/version.js'
 import type { ArtboardNode, ArtboardRect } from '../../protocol.js'
 import {
@@ -29,6 +23,7 @@ import { artboardPromptTarget } from '../comments/prompt-placement.js'
 import { DrawLayer, PenOptions } from '../draw/draw-tool.js'
 import type { CanvasEditor, CanvasKeyInput, CanvasSelection } from '../editor/use-canvas-editor.js'
 import { ArtboardFrame } from '../frame/artboard-frame.js'
+import { DEVICE_SIDE, deviceTop } from '../frame/device.js'
 import { useDismissOnCanvasFocus } from '../frame/dismiss-on-canvas-focus.js'
 import { CANVAS_VIEWPORT_ATTRIBUTE } from '../frame/keep-inside.js'
 import { artboardHeight, artboardWidth } from '../frame/viewport.js'
@@ -60,7 +55,7 @@ import {
 } from '../popover.js'
 import { type BubbleMenuItem, SelectionBubble } from '../selection/selection-bubble.js'
 import { useCanvasTooltips } from '../tooltip/use-canvas-tooltips.js'
-import type { CanvasComment, CanvasViewport } from '../types.js'
+import type { CanvasArtboard, CanvasComment, CanvasViewport } from '../types.js'
 import { ARRANGE_HINT_LIMIT, arrangeHintCount, saveArrangeHintCount } from './arrange-hint.js'
 import { attachCamera, type CanvasCamera, dotTile, emitCamera } from './camera.js'
 import {
@@ -75,9 +70,9 @@ import {
 import { type DockWidths, dockLevel } from './dock.js'
 import { type DropTarget, dropTarget } from './drop-target.js'
 import { gridPlaces } from './grid.js'
-import { PAIR_BAR, PairFrame } from './pair-frame.js'
 import { liveArtboards, nextZoomedOut } from './residency.js'
 import { panToReveal } from './reveal.js'
+import { fillCopy, SCREEN_BAR, ScreenFrame } from './screen-frame.js'
 import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
 import { useTouchCamera } from './use-touch-camera.js'
 
@@ -102,8 +97,8 @@ const PADDING = 32
 const HEADER_SPACE = 36
 /** More room above them when an artboard has a caption: its two lines. */
 const CAPTION_SPACE = 40
-/** The headers of a pair's artboards, under its bar. */
-const PAIR_HEADER = 32
+/** The headers of a screen's artboards, under its bar. */
+const SCREEN_HEADER = 32
 /** Room above the headers, below the view bar at the top right. */
 const TOP_INSET = 56
 /** Room at the bottom for the toolbar when bringing an element into view. */
@@ -131,6 +126,21 @@ const KNOWN_HEIGHTS = new Map<string, number>()
 
 function knownHeightKey(canvasId: string | undefined, artboardId: string, viewport: string) {
   return canvasId ? `${canvasId}:${artboardId}:${viewport}` : undefined
+}
+
+/** Whether the canvas draws the devices, as this browser last chose. */
+const DEVICES_KEY = 'c4a-devices'
+function readDevices(): boolean {
+  try {
+    return window.localStorage.getItem(DEVICES_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+function saveDevices(on: boolean) {
+  try {
+    window.localStorage.setItem(DEVICES_KEY, on ? 'on' : 'off')
+  } catch {}
 }
 
 type BoxSize = { width: number; height: number }
@@ -272,14 +282,14 @@ export type ArtboardCanvasProps = {
    */
   onCaption?: (artboardId: string, caption: string) => void
   /**
-   * The iOS and Android versions of a screen (artboards with the same `pair`): asks the agent to
-   * bring `target` up to date with `base`. Absent: no such entry.
+   * The versions of a screen (artboards with the same `screen`, one per platform): asks the agent
+   * to bring `targets` up to date with `base`. Absent: no such entries.
    */
-  onPairUpdate?: (target: string, base: string) => void
-  /** A person says the two versions of a pair agree as they are (`id`: either). */
-  onPairSynced?: (id: string) => void
-  /** Ids of the artboards the agent is bringing up to date with their other version. */
-  pairUpdating?: readonly string[]
+  onScreenUpdate?: (targets: string[], base: string) => void
+  /** A person says the versions of a screen agree as they are (`id`: any of them). */
+  onScreenSynced?: (id: string) => void
+  /** Ids of the artboards the agent is bringing up to date. */
+  screenUpdating?: readonly string[]
   /** The canvas background: `dots` draws a dot grid that follows the camera. Default `none`. */
   background?: 'none' | 'dots'
   className?: string
@@ -316,9 +326,9 @@ export function ArtboardCanvas({
   page,
   onArrange,
   onCaption,
-  onPairUpdate,
-  onPairSynced,
-  pairUpdating,
+  onScreenUpdate,
+  onScreenSynced,
+  screenUpdating,
   background = 'none',
   className,
 }: ArtboardCanvasProps) {
@@ -365,22 +375,36 @@ export function ArtboardCanvas({
     () => (pageArtboard ? [pageArtboard] : artboards),
     [pageArtboard, artboards],
   )
-  const pairs = useMemo(
+  const screens = useMemo(
     () =>
-      pairsOf(shownArtboards).map((pair) => {
-        const [a, b] = pair.members.map((artboard) => ({
-          id: artboard.id,
-          version: contentVersion(artboard.html),
-          ...(artboard.synced ? { synced: artboard.synced } : {}),
-        })) as [PairVersion, PairVersion]
-        return { ...pair, status: pairStatus(a, b) }
-      }),
+      screensOf(shownArtboards).map((screen) => ({
+        ...screen,
+        status: screenStatus(
+          screen.members.map((artboard) => ({
+            ...artboard,
+            version: contentVersion(artboard.html),
+          })),
+        ),
+      })),
     [shownArtboards],
   )
+  // The mobile screen size makes every artboard a phone's width: a window would not be one.
+  const [devicesOn, setDevicesOn] = useState(readDevices)
+  const deviceOf = (artboard: CanvasArtboard) =>
+    devicesOn && artboard.platform && (viewport === 'desktop' || isPhone(artboard.platform))
+      ? artboard.platform
+      : undefined
   const headerSpace =
     HEADER_SPACE +
     (shownArtboards.some((artboard) => artboard.caption) ? CAPTION_SPACE : 0) +
-    (pairs.length ? PAIR_BAR : 0)
+    (screens.length ? SCREEN_BAR : 0) +
+    Math.max(
+      0,
+      ...shownArtboards.map((artboard) => {
+        const device = deviceOf(artboard)
+        return device ? deviceTop(device) : 0
+      }),
+    )
   // The designs that proposals on this canvas start from.
   const currentIds = useMemo(
     () => new Set(artboards.flatMap((artboard) => artboard.basedOn ?? [])),
@@ -417,7 +441,7 @@ export function ArtboardCanvas({
         ...(item.artboard.row ? { row: item.artboard.row } : {}),
         ...(item.artboard.column ? { column: item.artboard.column } : {}),
         ...(item.artboard.platform ? { platform: item.artboard.platform } : {}),
-        ...(item.artboard.pair ? { pair: item.artboard.pair } : {}),
+        ...(item.artboard.screen ? { screen: item.artboard.screen } : {}),
         width: item.width,
         height: item.height,
       })),
@@ -758,7 +782,7 @@ export function ArtboardCanvas({
             ...(item.artboard.row ? { row: item.artboard.row } : {}),
             ...(item.artboard.column ? { column: item.artboard.column } : {}),
             ...(item.artboard.platform ? { platform: item.artboard.platform } : {}),
-            ...(item.artboard.pair ? { pair: item.artboard.pair } : {}),
+            ...(item.artboard.screen ? { screen: item.artboard.screen } : {}),
             width: item.width,
             height: item.height,
           })),
@@ -1202,43 +1226,51 @@ export function ArtboardCanvas({
                 width: worldWidth,
               }}
             >
-              {pairs.map((pair) => {
-                const items = pair.members.flatMap(
-                  (member) => layout.find((item) => item.artboard.id === member.id) ?? [],
-                )
-                const [first, second] = pair.members
-                if (items.length !== 2 || !first.platform || !second.platform) return null
-                const left = Math.min(...items.map((item) => item.left))
-                const top = Math.min(...items.map((item) => item.top))
+              {screens.map((screen) => {
+                const ids = new Set(screen.members.map((member) => member.id))
+                const boxes = layout.flatMap((item) => {
+                  if (!ids.has(item.artboard.id)) return []
+                  const device = deviceOf(item.artboard)
+                  const side = device && isPhone(device) ? DEVICE_SIDE : 0
+                  return [
+                    {
+                      left: item.left - side,
+                      top: item.top - (device ? deviceTop(device) : 0),
+                      right: item.left + item.width + side,
+                      bottom: item.top + item.height + side,
+                    },
+                  ]
+                })
+                const left = Math.min(...boxes.map((box) => box.left))
+                const top = Math.min(...boxes.map((box) => box.top))
                 return (
-                  <PairFrame
+                  <ScreenFrame
                     box={{
                       left,
                       top,
-                      width: Math.max(...items.map((item) => item.left + item.width)) - left,
-                      height: Math.max(...items.map((item) => item.top + item.height)) - top,
+                      width: Math.max(...boxes.map((box) => box.right)) - left,
+                      height: Math.max(...boxes.map((box) => box.bottom)) - top,
                     }}
-                    copy={t.pairs}
+                    copy={t.screens}
                     headerSpace={
-                      PAIR_HEADER +
-                      (pair.members.some((member) => member.caption) ? CAPTION_SPACE : 0)
+                      SCREEN_HEADER +
+                      (screen.members.some((member) => member.caption) ? CAPTION_SPACE : 0)
                     }
-                    key={`pair:${pair.name}`}
-                    members={[
-                      { id: first.id, platform: first.platform },
-                      { id: second.id, platform: second.platform },
-                    ]}
-                    moving={pair.members.some((member) => member.id === moving?.id)}
-                    name={pair.name}
+                    key={`screen:${screen.name}`}
+                    members={screen.members.flatMap(({ id, platform }) =>
+                      platform ? [{ id, platform }] : [],
+                    )}
+                    moving={moving !== undefined && ids.has(moving.id)}
+                    name={screen.name}
                     onNamePointerDown={dragsNames ? startArrange : undefined}
                     onSelect={(artboardId) => {
                       editor.selectArtboard(artboardId)
                       root.current?.focus()
                     }}
-                    onSynced={editable ? onPairSynced : undefined}
-                    onUpdate={editable ? onPairUpdate : undefined}
-                    status={pair.status}
-                    updating={pair.members.find((member) => pairUpdating?.includes(member.id))?.id}
+                    onSynced={editable ? onScreenSynced : undefined}
+                    onUpdate={editable ? onScreenUpdate : undefined}
+                    status={screen.status}
+                    updating={screenUpdating}
                     zoom={camera.zoom}
                   />
                 )
@@ -1246,9 +1278,15 @@ export function ArtboardCanvas({
               {layout.map((item) => {
                 const { artboard } = item
                 const platform = artboard.platform && PLATFORM_NAMES[artboard.platform]
-                const paired = pairs.some((pair) =>
-                  pair.members.some((member) => member.id === artboard.id),
-                )
+                const screen = screens.find(({ members }) => members.includes(artboard))
+                const device = deviceOf(artboard)
+                const ahead = screen?.status.behind.includes(artboard.id)
+                  ? screen.status.changed
+                      .filter((id) => id !== artboard.id)
+                      .map((id) => screen.members.find((member) => member.id === id)?.platform)
+                      .map((changed) => (changed ? PLATFORM_NAMES[changed] : ''))
+                      .join(', ')
+                  : ''
                 const live = liveIds.has(artboard.id)
                 // Only a still of the current content (same screen, HTML and height).
                 const still = freshStills.has(artboard.id) ? stills[artboard.id] : undefined
@@ -1293,8 +1331,10 @@ export function ArtboardCanvas({
                     left={item.left}
                     top={item.top}
                     live={live}
-                    name={paired && platform ? platform : artboard.name}
-                    {...(platform && !paired ? { platform } : {})}
+                    name={screen && platform ? platform : artboard.name}
+                    {...(platform && !screen ? { platform } : {})}
+                    {...(device ? { device, deviceTitle: screen?.name ?? artboard.name } : {})}
+                    {...(ahead ? { behind: fillCopy(t.screens.behindHint, { base: ahead }) } : {})}
                     {...(currentIds.has(artboard.id) ? { tag: t.currentArtboard } : {})}
                     {...(artboard.caption ? { caption: artboard.caption } : {})}
                     {...(onCaption && !panMode ? { onCaption } : {})}
@@ -1307,7 +1347,7 @@ export function ArtboardCanvas({
                     moving={
                       moving !== undefined &&
                       (moving.id === artboard.id ||
-                        pairMate(artboards, moving.id)?.id === artboard.id)
+                        screen?.members.some((member) => member.id === moving.id) === true)
                     }
                     onPin={(commentId) => {
                       if (commentId !== 'draft') editor.openCommentThread(commentId)
@@ -1483,6 +1523,17 @@ export function ArtboardCanvas({
               >
                 {t.zoomFit}
               </MenuItem>
+              {artboards.some((artboard) => artboard.platform) ? (
+                <MenuItem
+                  checked={devicesOn}
+                  onSelect={() => {
+                    setDevicesOn(!devicesOn)
+                    saveDevices(!devicesOn)
+                  }}
+                >
+                  {t.showDevices}
+                </MenuItem>
+              ) : null}
               {ZOOM_PRESETS.map((preset) => (
                 <MenuItem
                   key={preset}

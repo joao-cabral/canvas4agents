@@ -1,4 +1,4 @@
-import type { Platform } from '../agent/pairs.js'
+import type { Platform } from '../agent/screens.js'
 import type {
   ArtboardDropPosition,
   ArtboardNode,
@@ -34,12 +34,14 @@ export type CanvasArtboard = {
   caption?: string
   /** Id of the artboard it is a proposal for: that one is marked as the current design. */
   basedOn?: string
-  /** The platform it is drawn for: a tag by its name. */
+  /** The platform it is drawn for: the canvas draws its device around it. */
   platform?: Platform
-  /** The screen's name, shared by its iOS and Android versions: the canvas frames the two. */
-  pair?: string
-  /** The version (`contentVersion`) it had when the two last agreed; another one: it changed. */
+  /** The screen's name, shared by its versions for other platforms: the canvas frames them. */
+  screen?: string
+  /** The version (`contentVersion`) it had when they last agreed; another one: it changed. */
   synced?: string
+  /** The changed versions it is up to date with, by id. */
+  matches?: Readonly<Record<string, string>>
 }
 
 export type ArtboardStyleOptions = {

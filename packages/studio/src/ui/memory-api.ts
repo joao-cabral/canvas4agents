@@ -12,8 +12,8 @@ import {
   type DesignFinding,
   layoutVersion,
   type Platform,
-  pairMate,
   readComponents,
+  screenOf,
 } from 'canvas4agents/agent'
 import {
   type CanvasComment,
@@ -47,8 +47,8 @@ export type MemoryArtboardInput = {
   caption?: string
   basedOn?: string
   platform?: Platform
-  /** The screen's name, shared by its iOS and Android versions, which start up to date. */
-  pair?: string
+  /** The screen's name, shared by its versions for other platforms, which start up to date. */
+  screen?: string
   /** Design-check findings to show on it (`file` and `artboard` are filled in). */
   findings?: readonly Omit<DesignFinding, 'file' | 'artboard'>[]
 }
@@ -166,7 +166,9 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
           ...(artboard.caption ? { caption: artboard.caption } : {}),
           ...(artboard.basedOn ? { basedOn: artboard.basedOn } : {}),
           ...(artboard.platform ? { platform: artboard.platform } : {}),
-          ...(artboard.pair ? { pair: artboard.pair, synced: contentVersion(artboard.html) } : {}),
+          ...(artboard.screen
+            ? { screen: artboard.screen, synced: contentVersion(artboard.html) }
+            : {}),
           ...(artboard.findings?.length ? { findings: artboard.findings } : {}),
         })),
       )
@@ -351,12 +353,15 @@ export function memoryStudioApi(options: MemoryStudioOptions): StudioApi {
       return artboardView(artboard)
     },
 
-    async syncPair(key, id) {
+    async syncScreen(key, id) {
       const file = fileOf(key)
       const artboard = artboardOf(file, id)
-      const mate = pairMate(file.artboards, id)
-      if (!mate) throw new Error(`"${artboard.name}" has no other version.`)
-      for (const member of [artboard, mate]) member.synced = contentVersion(member.html)
+      const members = screenOf(file.artboards, id)?.members
+      if (!members) throw new Error(`"${artboard.name}" has no other version.`)
+      for (const member of members) {
+        member.synced = contentVersion(member.html)
+        delete member.matches
+      }
       return artboardView(artboard)
     },
 

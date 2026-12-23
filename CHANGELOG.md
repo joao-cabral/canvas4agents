@@ -5,22 +5,27 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
 
 ## Unreleased
 
-- **iOS and Android versions of a screen.** The two sit in one frame with the screen's name and
-  move together. When one changes, the frame says which one is behind: ask the agent to update it,
-  or say they are fine as they are. Any change counts, by hand or by the agent. **Keep this** on a
-  proposal for one platform never deletes the other; when it replaces the current design, it joins
-  the frame in its place, and Undo takes it out again.
-  - `canvas_create` takes a `platform` per artboard, `pair` (a screen's name: both versions in one
-    call) and `pairWith` (adds the missing version); proposals for a paired design go under the
-    pair. `canvas_apply` takes `synced: true` and says when the other version is left behind;
-    `canvas_list` says which one is. The agent is also asked for phone screens that fit from
-    360 px up.
-  - `canvas4agents/agent`: `pairsOf`, `pairMate`, `pairStatus`, `takePairPlace`,
-    `ToolFile.syncPair`; `arrange` never splits a pair. `canvas4agents/react`: `platform`, `pair`
-    and `synced` on `CanvasArtboard`; `ArtboardCanvas`'s `onPairUpdate`, `onPairSynced` and
-    `pairUpdating`.
-  - `@canvas4agents/workspace`: `CanvasFile.syncPair`, `create`'s `pair` and `pairWith`.
-    `@canvas4agents/studio`: `StudioApi.syncPair`.
+- **A screen for several platforms.** The iOS, Android, Web, macOS, Windows and Linux versions of a
+  screen sit in one frame with its name, and move together. When one changes, the frame says how
+  many are behind and a dot marks each: ask the agent to update all of them or one, or say they
+  are fine as they are. Any change counts, by hand or by the agent. **Keep this** on a proposal for
+  one platform never deletes the others; when it replaces the current design, it takes its place in
+  the frame, and Undo takes it out again.
+- **Devices around the artboards.** An artboard drawn for a platform shows in its device: a phone
+  with its camera and keys, a window with each system's title bar, a browser. Only the canvas draws
+  it: the HTML, captures and exports stay as they are. **Show devices** in the zoom menu turns them
+  off.
+  - `canvas_create` takes a `platform` per artboard, `screen` (a name: two versions or more in one
+    call) and `versionOf` (adds versions to a screen on the canvas, with `currentPlatform` when it
+    has none); proposals for one version go under the screen. `canvas_apply` takes `synced: true`
+    and lists the versions still behind; `canvas_list` says which are. The agent is also asked for
+    phone screens that fit from 360 px up.
+  - `canvas4agents/agent`: `screensOf`, `screenOf`, `screenStatus`, `syncScreen`,
+    `takeScreenPlace`, `ToolFile.syncScreen`; in the layout a screen is one column, and `arrange`
+    never splits it. `canvas4agents/react`: `platform`, `screen`, `synced` and `matches` on
+    `CanvasArtboard`; `ArtboardCanvas`'s `onScreenUpdate`, `onScreenSynced` and `screenUpdating`.
+  - `@canvas4agents/workspace`: `CanvasFile.syncScreen`, `create`'s `screen` and `versionOf`.
+    `@canvas4agents/studio`: `StudioApi.syncScreen`.
 
 ## 0.3.0-alpha.28
 

@@ -104,6 +104,10 @@ overwrites the other"), not adjectives. No "revolutionary", no "AI-powered" as a
   would hide it. Two lines at most, the whole text on hover.
 - 2026-12-22: The current design shows a gray tag, since blue means selected. Keep this leaves it in
   place unless the person checks the box, so nobody loses it by accident.
-- 2026-12-23: The iOS and Android versions of a screen share one frame, one name and one notice, and
-  always move together. Any change marks the other one as behind: a notice too many costs less than
-  a screen left out of date unseen. Proposals stay outside the frame.
+- 2026-12-23: The versions of a screen for several platforms share one frame, one name and one
+  notice, and always move together: phones first, then the windows. Any change marks the others as
+  behind: a notice too many costs less than a screen left out of date unseen. Proposals stay
+  outside the frame.
+- 2026-12-23: Each version shows in its device, drawn in full (body, camera, title bar), so the
+  platform reads without its name. The device is never part of the design: people can hide it, and
+  exports leave it out.

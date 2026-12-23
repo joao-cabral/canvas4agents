@@ -17,12 +17,16 @@ import {
   PLATFORM_NAMES,
   type Platform,
   type PutResult,
-  pairMate,
   replySavedComment,
+  type ScreenSync,
+  type ScreenVersion,
   type StoredDocument,
-  takePairPlace,
+  screenOf,
+  syncScreen,
+  takeScreenPlace,
   toLiveComments,
   validColumn,
+  withSync,
 } from 'canvas4agents/agent'
 import { ensureFolder } from './canvas-home.js'
 import { CanvasPlace, FILES_FOLDER, privateCommentsFile } from './place.js'
@@ -59,10 +63,12 @@ export interface Artboard {
   readonly basedOn?: string
   /** The platform it is drawn for. */
   readonly platform?: Platform
-  /** The screen's name, shared by its iOS and Android versions (`pairsOf`). */
-  readonly pair?: string
-  /** The version it had when the two last agreed; another one: it changed since. */
+  /** The screen's name, shared by its versions for other platforms (`screensOf`). */
+  readonly screen?: string
+  /** The version it had when they last agreed; another one: it changed since. */
   readonly synced?: string
+  /** The changed versions of the screen it is up to date with, by artboard id. */
+  readonly matches?: Readonly<Record<string, string>>
   readonly createdAt: number
 }
 
@@ -141,7 +147,7 @@ export function parseManifest(raw: unknown): Artboard[] {
       string,
       unknown
     >
-    const { platform, pair, synced } = entry as Record<string, unknown>
+    const { platform, screen, synced, matches } = entry as Record<string, unknown>
     if (!isArtboardId(id) || seen.has(id.toLowerCase())) continue
     seen.add(id.toLowerCase())
     artboards.push({
@@ -154,14 +160,24 @@ export function parseManifest(raw: unknown): Artboard[] {
       ...(cleanCaption(caption) ? { caption: cleanCaption(caption) } : {}),
       ...(isArtboardId(basedOn) && basedOn !== id ? { basedOn } : {}),
       ...(isPlatform(platform) ? { platform } : {}),
-      ...(isPlatform(platform) && typeof pair === 'string' && pair.trim()
-        ? { pair: pair.trim() }
+      ...(isPlatform(platform) && typeof screen === 'string' && screen.trim()
+        ? { screen: screen.trim() }
         : {}),
       ...(typeof synced === 'string' && synced ? { synced } : {}),
+      ...(versionMap(matches) ? { matches: versionMap(matches) } : {}),
       createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : 0,
     })
   }
   return artboards
+}
+
+/** Versions by artboard id, as a manifest keeps them; none when empty. */
+function versionMap(value: unknown): Record<string, string> | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const entries = Object.entries(value).filter(
+    ([id, version]) => isArtboardId(id) && typeof version === 'string',
+  )
+  return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 /** Artboard widths the canvas can show. */
@@ -396,9 +412,9 @@ export class CanvasFile {
    * or a person in an editor. A `place` the layout does not have throws an `ArrangeError` before
    * anything is written.
    *
-   * `pair` names a screen made in its two versions (one iOS and one Android input); `pairWith` is
-   * the artboard the one input is the other version of. A proposal for a design (`basedOn`) is for
-   * the design's platform.
+   * `screen` names a screen made in several versions, one input per platform; `versionOf` is an
+   * artboard the inputs are other versions of (`currentPlatform`: its own, when it has none yet).
+   * A proposal for a design (`basedOn`) is for the design's platform.
    */
   async create(
     inputs: readonly ArtboardInput[],
@@ -408,19 +424,21 @@ export class CanvasFile {
       after?: string
       place?: ArrangePlace
       editedBy?: EditedBy
-      pair?: string
-      pairWith?: string
+      screen?: string
+      versionOf?: string
+      currentPlatform?: Platform
     } = {},
   ): Promise<Artboard[]> {
     return this.#change(async (listed, save) => {
-      const joined = options.pairWith
-        ? await this.#joinPair(listed, options.pairWith, inputs)
+      const joined = options.versionOf
+        ? await this.#joinScreen(listed, options.versionOf, inputs, options.currentPlatform)
         : undefined
       const before = joined?.list ?? listed
-      const pair = joined?.pair ?? (options.pair ? freePairName(listed, options.pair) : undefined)
+      const screen =
+        joined?.screen ?? (options.screen ? freeScreenName(listed, options.screen) : undefined)
       const taken = new Set(before.map((artboard) => artboard.id.toLowerCase()))
       const created: Artboard[] = []
-      const next = options.after ?? options.pairWith
+      const next = options.after ?? options.versionOf
       const after = next ? before.find((artboard) => artboard.id === next) : undefined
       for (const [index, input] of inputs.entries()) {
         const base = slug(group ? `${group} ${input.name}` : input.name, `artboard-${index + 1}`)
@@ -438,7 +456,13 @@ export class CanvasFile {
           ...(cleanCaption(input.caption) ? { caption: cleanCaption(input.caption) } : {}),
           ...(isArtboardId(input.basedOn) ? { basedOn: input.basedOn } : {}),
           ...(platform ? { platform } : {}),
-          ...(pair && platform ? { pair, synced: contentVersion(input.html) } : {}),
+          ...(screen && platform
+            ? {
+                screen,
+                synced: contentVersion(input.html),
+                ...(joined?.matches ? { matches: joined.matches } : {}),
+              }
+            : {}),
           createdAt: now,
         })
       }
@@ -451,8 +475,8 @@ export class CanvasFile {
         list = arrange(list, [
           { op: 'move', artboards: created.map((artboard) => artboard.id), ...options.place },
         ])
-      } else if (pair || after?.pair) {
-        // Nothing goes between the two versions of a screen.
+      } else if (screen || after?.screen) {
+        // Nothing goes between the versions of a screen.
         list = arrange(list, [])
       }
       for (const [index, artboard] of created.entries()) {
@@ -466,57 +490,73 @@ export class CanvasFile {
     })
   }
 
-  /** The list with `id` ready to get its other version, `inputs[0]`, and the pair's name. */
-  async #joinPair(
+  /** The list with `id` ready to get other versions, the screen's name and what they start from. */
+  async #joinScreen(
     list: readonly Artboard[],
     id: string,
     inputs: readonly ArtboardInput[],
-  ): Promise<{ list: Artboard[]; pair: string }> {
+    currentPlatform?: Platform,
+  ): Promise<{ list: Artboard[]; screen: string; matches?: Record<string, string> }> {
     const target = list.find((artboard) => artboard.id === id)
-    const platform = inputs[0]?.platform
-    if (!target) throw new Error(`No artboard "${id}" in this file to pair with.`)
-    if (inputs.length !== 1 || !platform) {
-      throw new Error('Pair one artboard at a time, with its `platform`.')
-    }
-    const mate = pairMate(list, id)
-    if (mate) {
+    if (!target) throw new Error(`No artboard "${id}" in this file to make a version of.`)
+    const platform = target.platform ?? currentPlatform
+    if (!platform) {
       throw new Error(
-        `"${target.name}" already has its other version: "${mate.id}". Change that one instead.`,
+        `"${target.name}" has no platform yet: pass \`currentPlatform\`, the one it is drawn for.`,
       )
     }
-    if (target.platform === platform) {
-      throw new Error(`"${target.name}" is the ${PLATFORM_NAMES[platform]} version already.`)
+    const members = screenOf(list, id)?.members ?? [{ ...target, platform }]
+    for (const input of inputs) {
+      const same = members.find((member) => member.platform === input.platform)
+      if (!input.platform) throw new Error(`"${input.name}" needs its \`platform\`.`)
+      if (same) {
+        throw new Error(
+          `"${target.name}" already has its ${PLATFORM_NAMES[input.platform]} version: "${same.id}". Change that one instead.`,
+        )
+      }
     }
-    const document = await this.read(id)
-    const pair = freePairName(list, target.pair ?? target.name)
-    const joined: Artboard = {
-      ...target,
-      platform: platform === 'ios' ? 'android' : 'ios',
-      pair,
-      ...(document ? { synced: document.version } : {}),
+    const version = (await this.read(id))?.version
+    const screen =
+      members.length > 1 && target.screen ? target.screen : freeScreenName(list, target.name)
+    const joined: Artboard =
+      members.length > 1
+        ? target
+        : withSync({ ...target, platform, screen }, version ? { synced: version } : {})
+    // New versions are made from the target as it is: they have its open change.
+    const changed = version !== undefined && joined.synced !== version
+    return {
+      list: list.map((artboard) => (artboard === target ? joined : artboard)),
+      screen,
+      ...(changed ? { matches: { [id]: version } } : {}),
     }
-    return { list: list.map((artboard) => (artboard === target ? joined : artboard)), pair }
   }
 
   /**
-   * The two versions of a screen agree as they are now: neither shows as behind until one changes.
-   * `versions` are the ones to agree on (a live editor's, maybe not saved yet), by id; default: the
-   * files'. `false` when `id` has no other version.
+   * `ids` are up to date with the other versions of their screen (`syncScreen` in
+   * `canvas4agents/agent`); default: all of them, so the screen agrees as it is. `versions` are the
+   * artboards' versions to go by (a live editor's, maybe not saved yet); default: the files'.
+   * `false` when `id` has no other version.
    */
-  async syncPair(id: string, versions: Readonly<Record<string, string>> = {}): Promise<boolean> {
+  async syncScreen(
+    id: string,
+    options: { ids?: readonly string[]; versions?: Readonly<Record<string, string>> } = {},
+  ): Promise<boolean> {
     return this.#change(async (before, save) => {
-      const artboard = before.find((entry) => entry.id === id)
-      const mate = pairMate(before, id)
-      if (!artboard || !mate) return false
-      const synced = new Map<Artboard, string>()
-      for (const member of [artboard, mate]) {
-        const version = versions[member.id] ?? (await this.read(member.id))?.version
-        if (version) synced.set(member, version)
+      const members = screenOf(before, id)?.members
+      if (!members) return false
+      const versions: ScreenVersion[] = []
+      for (const member of members) {
+        const version = options.versions?.[member.id] ?? (await this.read(member.id))?.version
+        if (version) versions.push({ ...member, version })
       }
+      const next: Map<string, ScreenSync> = syncScreen(
+        versions,
+        options.ids ?? versions.map((member) => member.id),
+      )
       await save(
         before.map((entry) => {
-          const version = synced.get(entry)
-          return version ? { ...entry, synced: version } : entry
+          const sync = next.get(entry.id)
+          return sync ? withSync(entry, sync) : entry
         }),
       )
       return true
@@ -625,8 +665,8 @@ export class CanvasFile {
    * "Keep this" on a proposal: removes the other artboards of its group and keeps them in the
    * trash, so `restore` with the answered `trash` id puts them back. The current design it was
    * made for (`basedOn`) stays, unless `replaceCurrent`; the choice is made, so the kept one is no
-   * longer a proposal for it. The other platform's version of the screen always stays; when the
-   * kept one replaces its mate, it joins the pair there.
+   * longer a proposal for it. The screen's versions for other platforms always stay; when
+   * the kept one replaces the current design, it takes its place among them.
    */
   async keep(id: string, options: { replaceCurrent?: boolean } = {}): Promise<KeepResult> {
     return this.#change(async (list, save) => {
@@ -657,7 +697,7 @@ export class CanvasFile {
               kept: {
                 id: kept.id,
                 basedOn: kept.basedOn,
-                ...(replaced?.pair ? { was: { artboard: kept, index: list.indexOf(kept) } } : {}),
+                ...(replaced?.screen ? { was: { artboard: kept, index: list.indexOf(kept) } } : {}),
               },
             }
           : {}),
@@ -666,8 +706,8 @@ export class CanvasFile {
       for (const artboard of gone) await this.#delete(artboard.id)
       const { basedOn: _basedOn, ...settled } = kept
       const left = list.filter((artboard) => artboard === replaced || !gone.includes(artboard))
-      const next = replaced?.pair
-        ? takePairPlace<Artboard>(left, settled, replaced)
+      const next = replaced?.screen
+        ? takeScreenPlace<Artboard>(left, settled, replaced)
         : left.flatMap((artboard) =>
             artboard === replaced ? [] : [artboard === kept ? settled : artboard],
           )
@@ -692,7 +732,7 @@ export class CanvasFile {
       if (!entry) return undefined
       const { kept } = entry
       if (kept?.was) {
-        // It leaves the pair and goes back among the others, which return with it.
+        // It leaves the screen and goes back among the others, which return with it.
         const { artboard: was, index } = kept.was
         const now = before.some((artboard) => artboard.id === was.id)
         const list = before.filter((artboard) => artboard.id !== was.id)
@@ -937,12 +977,13 @@ async function writeComments(
 const samePlatform = (a: Artboard, b: Artboard) =>
   !a.platform || !b.platform || a.platform === b.platform
 
-/** `name` for a new pair: with a number when other artboards have it already. */
-function freePairName(list: readonly Artboard[], name: string): string {
-  const taken = (wanted: string) => list.filter((artboard) => artboard.pair === wanted).length > 1
+/** `name` for a new screen: with a number when another one has it already. */
+function freeScreenName(list: readonly Artboard[], name: string): string {
   const base = name.trim()
   let free = base
-  for (let count = 2; taken(free); count++) free = `${base} ${count}`
+  for (let count = 2; list.some((artboard) => artboard.screen === free); count++) {
+    free = `${base} ${count}`
+  }
   return free
 }
 

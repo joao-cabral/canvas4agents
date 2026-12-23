@@ -94,7 +94,7 @@ describe('memoryStudioApi', () => {
     expect(await api.captionArtboard?.(file, 'home', '')).not.toHaveProperty('caption')
   })
 
-  test('the two versions of a screen agree again when a person says so', async () => {
+  test('the versions of a screen agree again when a person says so', async () => {
     const api = memoryStudioApi({
       projects: [
         {
@@ -103,8 +103,8 @@ describe('memoryStudioApi', () => {
             {
               name: 'Main',
               artboards: [
-                { id: 'i', name: 'I', html: 'i', platform: 'ios', pair: 'Home' },
-                { id: 'a', name: 'A', html: 'a', platform: 'android', pair: 'Home' },
+                { id: 'i', name: 'I', html: 'i', platform: 'ios', screen: 'Home' },
+                { id: 'a', name: 'A', html: 'a', platform: 'android', screen: 'Home' },
               ],
             },
           ],
@@ -117,7 +117,7 @@ describe('memoryStudioApi', () => {
     expect(await synced()).toEqual([true, true])
     await api.saveArtboard(key, 'i', 'new', contentVersion('i'), [])
     expect(await synced()).toEqual([false, true])
-    await api.syncPair?.(key, 'a')
+    await api.syncScreen?.(key, 'a')
     expect(await synced()).toEqual([true, true])
   })
 

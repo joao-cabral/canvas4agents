@@ -160,20 +160,6 @@ export {
   type OperationType,
 } from './operations.js'
 export {
-  isPlatform,
-  type Pair,
-  type PairItem,
-  type PairStatus,
-  type PairVersion,
-  PLATFORM_NAMES,
-  PLATFORMS,
-  type Platform,
-  pairMate,
-  pairStatus,
-  pairsOf,
-  takePairPlace,
-} from './pairs.js'
-export {
   type DraftArtboard,
   type DraftInput,
   draftInput,
@@ -181,6 +167,24 @@ export {
   type PartialNode,
 } from './partial-json.js'
 export { replySavedComment, toLiveComments } from './saved-comments.js'
+export {
+  isPhone,
+  isPlatform,
+  PLATFORM_NAMES,
+  PLATFORMS,
+  type Platform,
+  type Screen,
+  type ScreenItem,
+  type ScreenStatus,
+  type ScreenSync,
+  type ScreenVersion,
+  screenOf,
+  screenStatus,
+  screensOf,
+  syncScreen,
+  takeScreenPlace,
+  withSync,
+} from './screens.js'
 export {
   createMemoryStore,
   type DocumentInfo,

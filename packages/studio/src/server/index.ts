@@ -44,6 +44,13 @@ export {
 } from './handler.js'
 export { type OpenerCommand, openerCommand, openOnThisMachine } from './opener.js'
 export {
+  createReviewLinks,
+  ReviewError,
+  type ReviewLinks,
+  type ReviewLinksOptions,
+  reviewLinksFile,
+} from './review-links.js'
+export {
   DIALOG_CONFIRMS_OVERWRITE,
   type DialogOutcome,
   type DialogRunner,

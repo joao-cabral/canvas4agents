@@ -3,6 +3,7 @@
 // the agent is "working on it" once its turn is over even without a reply.
 import type { ActivityState } from 'canvas4agents/agent'
 import { awaitingAssistant, type CanvasComment, type CanvasCommentReply } from 'canvas4agents/react'
+import { mergeReviewComment } from '../review-comments.js'
 
 const time = (iso: string | undefined) => {
   const value = iso ? Date.parse(iso) : Number.NaN
@@ -24,6 +25,12 @@ export function mergeComments(
   let changed = false
   const merged = local.map((comment) => {
     const other = savedById.get(comment.id)
+    // A comment of a review link follows the saved one, which follows the link.
+    if (other && (comment.review || other.review)) {
+      const next = mergeReviewComment(comment, other)
+      if (JSON.stringify(next) !== JSON.stringify(comment)) changed = true
+      return next
+    }
     if (!other?.replies?.length) return comment
     const ids = new Set((comment.replies ?? []).map((reply) => reply.id))
     const missing = other.replies.filter((reply) => !ids.has(reply.id))
@@ -34,6 +41,11 @@ export function mergeComments(
     )
     return { ...comment, replies }
   })
+  const gone = merged.filter((comment) => comment.review && !savedById.has(comment.id))
+  if (gone.length) {
+    changed = true
+    for (const comment of gone) merged.splice(merged.indexOf(comment), 1)
+  }
   const localIds = new Set(local.map((comment) => comment.id))
   for (const comment of saved) {
     if (localIds.has(comment.id) || known.has(comment.id)) continue

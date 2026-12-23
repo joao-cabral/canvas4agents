@@ -645,3 +645,128 @@
   line-height: 1.35;
   white-space: normal;
 }
+
+/* The Share menu: a file's review link (ui/share.tsx). */
+.c4a-popover.c4a-studio-share-menu {
+  width: min(340px, 100vw - 26px);
+}
+.c4a-studio-share {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px;
+}
+.c4a-studio-share h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.c4a-studio-share p {
+  margin: 0;
+  color: var(--c4a-fg-muted);
+  font-size: 12px;
+}
+.c4a-studio-share .c4a-studio-share-error {
+  color: var(--c4a-danger);
+}
+.c4a-dark .c4a-studio-share .c4a-studio-share-error,
+.c4a-dark .c4a-studio-share-stop {
+  color: #f87171;
+}
+.c4a-studio-share .c4a-button {
+  justify-content: center;
+}
+.c4a-studio-share-outline {
+  border: 1px solid var(--c4a-fg-subtle);
+  color: var(--c4a-fg);
+}
+.c4a-studio-share .c4a-studio-share-code {
+  color: var(--c4a-fg);
+  font: 600 20px var(--c4a-mono);
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+.c4a-studio-share-list {
+  max-height: 240px;
+  padding: 4px 0;
+  overflow: auto;
+  border-top: 1px solid var(--c4a-border);
+  border-bottom: 1px solid var(--c4a-border);
+}
+.c4a-studio-share-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.c4a-studio-share-list input {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--c4a-accent);
+}
+.c4a-studio-share-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-studio-share-link {
+  display: flex;
+  gap: 6px;
+}
+.c4a-studio-share-link input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius-sm);
+  background: var(--c4a-surface-sunken);
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 12px;
+}
+.c4a-studio-share-link .c4a-button,
+.c4a-studio-share-notice .c4a-button {
+  flex-shrink: 0;
+}
+/* As wide in both texts, so nothing moves under the pointer. */
+.c4a-studio-share-copy {
+  width: 82px;
+}
+.c4a-studio-share-copy[data-copied],
+.c4a-studio-share-copy[data-copied]:hover {
+  border-color: transparent;
+  background: #15803d;
+  color: #fff;
+}
+.c4a-studio-share-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.c4a-studio-share-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--c4a-border);
+  border-radius: var(--c4a-radius-sm);
+  font-size: 12px;
+}
+.c4a-studio-share-notice span {
+  flex: 1;
+}
+.c4a-studio-share-actions {
+  display: flex;
+  gap: 2px;
+  margin: 0 -8px -4px;
+}
+.c4a-studio-share-stop {
+  margin-left: auto;
+  color: var(--c4a-danger);
+}

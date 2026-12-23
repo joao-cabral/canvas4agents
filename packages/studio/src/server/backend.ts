@@ -34,6 +34,7 @@ import {
   readComponents,
 } from 'canvas4agents/agent'
 import { exportFileName } from 'canvas4agents/export'
+import type { CanvasComment } from 'canvas4agents/react'
 import {
   BLANK_ARTBOARD,
   STUDIO_DOCUMENT_LIMIT,
@@ -48,11 +49,15 @@ import {
   type StudioKeepResult,
   type StudioSaveAsResult,
   type StudioSaveResult,
+  type StudioShare,
+  type StudioSignIn,
   type StudioState,
   type StudioUpdate,
 } from '../api.js'
+import { keepReviewComments } from '../review-comments.js'
 import type { CaptureQueue, CaptureRequest } from './captures.js'
 import { openOnThisMachine } from './opener.js'
+import { ReviewError, type ReviewLinks } from './review-links.js'
 import {
   DIALOG_CONFIRMS_OVERWRITE,
   type SaveDialogAnswer,
@@ -77,6 +82,8 @@ export type StudioBackendOptions = {
     notice: () => StudioUpdate | undefined
     dismiss: (version: string) => void | Promise<void>
   }
+  /** Sharing files by review link (`createReviewLinks`). Off without it: no Share in the Studio. */
+  review?: ReviewLinks
   /** The agent's activity (the `activity` op) and how to stop it (`stop`). */
   activity?: ActivityHub
   /** Artboards being written, given with the activity. */
@@ -199,6 +206,11 @@ export type StudioOps = {
   dismissUpdate: { args: { version: string }; result: undefined }
   comments: { args: { file: string }; result: { comments: unknown[] } }
   saveComments: { args: { file: string; comments: readonly unknown[] }; result: undefined }
+  /** Makes or updates the file's review link with these artboards. */
+  share: { args: { file: string; artboards: readonly string[] }; result: StudioShare }
+  stopSharing: { args: { file: string }; result: undefined }
+  signInToShare: { args: Record<string, never>; result: StudioSignIn }
+  signOutOfShare: { args: Record<string, never>; result: undefined }
   /** The components on the project's components file, for the Insert panel. */
   components: {
     args: { project: string }
@@ -266,6 +278,10 @@ export const STUDIO_OPS = [
   'dismissUpdate',
   'comments',
   'saveComments',
+  'share',
+  'stopSharing',
+  'signInToShare',
+  'signOutOfShare',
   'components',
   'exports',
   'saveExport',
@@ -392,6 +408,20 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     return { agent: { busy: busy || Boolean(writing), ...(writing ? { writing } : {}) } }
   }
 
+  const reviewOf = (): ReviewLinks => {
+    if (!options.review) throw notFound('sharing is off')
+    return options.review
+  }
+  /** The service's refusal as the Studio shows it. */
+  const reviewed = async <T>(action: () => Promise<T>): Promise<T> => {
+    try {
+      return await action()
+    } catch (error) {
+      if (!(error instanceof ReviewError)) throw error
+      throw new StudioError(error.code === 'too_large' ? 'too_large' : 'conflict', error.message)
+    }
+  }
+
   // One save dialog at a time: a second "Save as…" waits for none, it is refused.
   let dialogOpen = false
 
@@ -424,6 +454,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             artboards: await file.state(),
             ...(await commentsOf(file)),
             ...agentOn(project.key),
+            ...(options.review ? { share: await options.review.status(file) } : {}),
             ...(Object.keys(findings).length ? { findings } : {}),
           }
         }),
@@ -633,7 +664,34 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         throw new StudioError('too_large', 'comments too large')
       }
       // A page that saves its list must not drop a reply the agent wrote since it read it.
-      await file.saveComments(keepAssistantReplies(args.comments, await file.comments()))
+      const incoming = args.comments
+      await file.updateComments((saved) =>
+        keepReviewComments(
+          keepAssistantReplies(incoming, saved) as CanvasComment[],
+          saved as CanvasComment[],
+        ),
+      )
+      return undefined
+    },
+
+    async share(args) {
+      const file = await fileOf(args.file)
+      if (!Array.isArray(args.artboards)) throw badInput('artboards must be an array')
+      const review = reviewOf()
+      await reviewed(() => review.share(file, args.artboards.filter(isArtboardId)))
+      return review.status(file)
+    },
+
+    async stopSharing(args) {
+      const file = await fileOf(args.file)
+      await reviewed(() => reviewOf().stop(file))
+      return undefined
+    },
+
+    signInToShare: () => reviewed(() => reviewOf().signIn()),
+
+    async signOutOfShare() {
+      await reviewOf().signOut()
       return undefined
     },
 

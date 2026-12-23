@@ -64,6 +64,8 @@ export type StudioArtboards = {
   artboards: CanvasArtboard[]
   /** For `useCanvasEditor`: a change made on the canvas, by hand or by the agent through it. */
   onChange: (id: string, html: string) => void
+  /** Resolves once every edit made so far is saved (or failed to: see `error`). */
+  settle: () => Promise<void>
   /** Makes an artboard and returns its id; it shows up with the next state. */
   create: (input?: { name?: string; html?: string; from?: string }) => Promise<string>
   rename: (id: string, name: string) => Promise<void>
@@ -218,6 +220,17 @@ export function useStudioArtboards({
     [file, remember, setHtml],
   )
 
+  const running = useRef(new Set<Promise<void>>())
+  /** Saves now what waits, and resolves once nothing is being saved. */
+  const settle = useCallback(async () => {
+    for (const [id, timer] of [...saves.current]) {
+      clearTimeout(timer)
+      const saving = save(id).finally(() => running.current.delete(saving))
+      running.current.add(saving)
+    }
+    await Promise.all(running.current)
+  }, [save])
+
   const onChange = useCallback(
     (id: string, text: string) => {
       remember(id, contentVersion(text))
@@ -225,7 +238,10 @@ export function useStudioArtboards({
       clearTimeout(saves.current.get(id))
       saves.current.set(
         id,
-        setTimeout(() => void save(id), SAVE_DELAY_MS),
+        setTimeout(() => {
+          const saving = save(id).finally(() => running.current.delete(saving))
+          running.current.add(saving)
+        }, SAVE_DELAY_MS),
       )
     },
     [remember, save, setHtml],
@@ -304,6 +320,7 @@ export function useStudioArtboards({
   return {
     artboards,
     onChange,
+    settle,
     remove,
     create,
     rename,

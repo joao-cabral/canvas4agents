@@ -244,6 +244,8 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     [typedTick],
   )
   const [located, setLocated] = useState<Record<string, Record<string, ArtboardLocated>>>({})
+  /** Comments an artboard has looked for, whether it still has their element or not. */
+  const [sought, setSought] = useState<ReadonlySet<string>>(() => new Set())
   const [resizeLabel, setResizeLabel] = useState<{ x: number; y: number; text: string }>()
   const [resizeCursorValue, setResizeCursorValue] = useState<string>()
 
@@ -1124,6 +1126,7 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     void heights
     void viewport
     const byArtboard = new Map<string, { path: string; tag: string; text: string }[]>()
+    const ids = locatedComments.map((comment) => [comment.id, comment.artboardId] as const)
     for (const comment of locatedComments) {
       byArtboard.set(comment.artboardId, [
         ...(byArtboard.get(comment.artboardId) ?? []),
@@ -1136,6 +1139,10 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
         const found = result?.located
         if (alive && result?.ok && found) {
           setLocated((current) => ({ ...current, [artboardId]: found }))
+          const here = ids.filter(([, at]) => at === artboardId).map(([id]) => id)
+          setSought((current) =>
+            here.every((id) => current.has(id)) ? current : new Set([...current, ...here]),
+          )
         }
       })
     }
@@ -1143,6 +1150,18 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
       alive = false
     }
   }, [locatedComments, revision, loads, heights, viewport, send])
+
+  // An artboard shown as a still cannot look for a comment that comes from elsewhere (a review
+  // link, another page): it wakes for it, one at a time.
+  const seekingArtboardId = useMemo(
+    () =>
+      locatedComments.find(
+        (comment) =>
+          !sought.has(comment.id) &&
+          artboards.some((artboard) => artboard.id === comment.artboardId),
+      )?.artboardId,
+    [locatedComments, sought, artboards],
+  )
 
   /** Rectangle of a comment's element (page px); gone = the document's corner. */
   const commentRect = useCallback(
@@ -1456,6 +1475,8 @@ export function useCanvasEditor(options: CanvasEditorOptions) {
     located,
     commentRect,
     pinsFor,
+    /** An artboard that must be live to find the element of a comment. */
+    seekingArtboardId,
     outline,
   }
 }

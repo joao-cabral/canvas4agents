@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util'
 import {
   CaptureQueue,
   captureThroughChat,
+  createReviewLinks,
   createStudioBackend,
   STUDIO_MCP_APP_HTML,
   startStudioServer,
@@ -175,6 +176,10 @@ async function main() {
     return updateText(found)
   }
 
+  // Review links, while the service is not open to everyone: only for who sets its address.
+  const reviewUrl = process.env.CANVAS4AGENTS_REVIEW_URL
+  const review = reviewUrl && !values.http ? createReviewLinks({ url: reviewUrl }) : undefined
+
   let project: ToolProject | undefined
   let app: CanvasAppOptions | undefined
   let live: LiveHub | undefined
@@ -234,6 +239,7 @@ async function main() {
           workspace,
           activity: live?.activity ?? (appActivity as ActivityHub),
           captures,
+          ...(review ? { review } : {}),
           ...(update ? { update } : {}),
           // Open, Reveal and the save dialog of "Save as…" run on this machine: only when the
           // client is on it too (stdio). Over HTTP, "Save as…" saves in the project.
@@ -258,6 +264,7 @@ async function main() {
         ...(values['studio-port'] ? { port: Number(values['studio-port']) } : {}),
         hubPort: () => live?.port,
         ...(live ? { activity: live.activity } : {}),
+        ...(review ? { review } : {}),
         ...(update ? { update } : {}),
         // The server runs on the person's machine: the Export menu's Open and Reveal work here,
         // and its "Save as…" shows this machine's save dialog when the page has no picker.

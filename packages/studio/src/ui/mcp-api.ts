@@ -18,6 +18,8 @@ import type {
   StudioKeepResult,
   StudioSaveAsResult,
   StudioSaveResult,
+  StudioShare,
+  StudioSignIn,
   StudioState,
 } from '../api.js'
 import { base64Of } from './base64.js'
@@ -159,6 +161,11 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
       return Array.isArray(answer?.comments) ? answer.comments : []
     },
     saveComments: (file, comments) => run('saveComments', { file, comments: [...comments] }),
+
+    share: (file, artboards) => call<StudioShare>('share', { file, artboards: [...artboards] }),
+    stopSharing: (file) => run('stopSharing', { file }),
+    signInToShare: () => call<StudioSignIn>('signInToShare', {}),
+    signOutOfShare: () => run('signOutOfShare', {}),
 
     components: (project) =>
       call<Awaited<ReturnType<StudioApi['components']>>>('components', { project }),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mountStudio } from './mount.js'
-import { onPageZoomStep } from './page-zoom-input.js'
+import { onPageZoomStep, refreshFrameZoom } from './page-zoom-input.js'
 import {
   isPageZoomFrame,
   PAGE_ZOOM_FRAME_NAME,
@@ -151,6 +151,26 @@ describe('page zoom steps', () => {
     off()
     window.dispatchEvent(new CustomEvent('c4a:page-zoom', { detail: { kind: 'reset' } }))
     expect(seen).toEqual([{ kind: 'reset' }])
+  })
+
+  // A sandboxed artboard in a process of its own misses the shell's zoom and shows scrollbars
+  // unless its zoom changes for a layout; the change must not stay.
+  test('the artboards get their zoom again, and keep their styles', () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<iframe style="width: 800px"></iframe><iframe style="zoom: 0.5"></iframe>'
+    const frames = [...root.querySelectorAll('iframe')]
+    const zoomOfFrame = (frame: HTMLIFrameElement) => frame.style.getPropertyValue('zoom')
+    const laidOut: string[] = []
+    for (const frame of frames) {
+      vi.spyOn(frame, 'getBoundingClientRect').mockImplementation(() => {
+        laidOut.push(zoomOfFrame(frame))
+        return new DOMRect()
+      })
+    }
+    refreshFrameZoom(root)
+    expect(laidOut).toEqual(['1.001', '1.001'])
+    expect(frames.map(zoomOfFrame)).toEqual(['', '0.5'])
+    expect(frames[0]?.style.width).toBe('800px')
   })
 
   test("the frame's color scheme goes on the frame element", async () => {

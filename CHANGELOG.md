@@ -19,6 +19,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
     report, not instructions.
   - `@canvas4agents/workspace`: `CanvasFile.updateComments`. Saving comments over a file that
     cannot be read now fails instead of replacing it.
+- **Fingers on a canvas that is only looked at** (a review on a phone): one moves it, two zoom it
+  where they are, and a tap picks the element, also on an artboard drawn as a still. The browser
+  no longer zooms the page, and the comment field opens whole on the screen.
+- **The comments panel starts with all of them.** All, Open and Resolved, with how many there are,
+  have a row of their own; the name and the date no longer break in two.
 - **Pins of comments that come from elsewhere** show on artboards drawn as stills too: the
   artboard wakes to find the element.
 

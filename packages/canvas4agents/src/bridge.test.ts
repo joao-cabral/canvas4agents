@@ -1140,3 +1140,48 @@ describe('artboard bridge in an opaque host', () => {
     expect(targets).not.toContain('null')
   })
 })
+
+// The design check asks the page which corners do not share a center with the box around them.
+// jsdom lays nothing out: each element gets its box from `data-box` (x, y, width, height).
+describe('corners', () => {
+  const measure = async (body: string) => {
+    const send = loadBridge(`<!DOCTYPE html><html><body>${body}</body></html>`)
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const [x = 0, y = 0, width = 0, height = 0] = (this.getAttribute('data-box') ?? '')
+        .split(' ')
+        .map(Number)
+      return new DOMRect(x, y, width, height)
+    })
+    onTestFinished(() => spy.mockRestore())
+    const result = await send({ type: 'corners' })
+    expect(result.ok).toBe(true)
+    return result.corners
+  }
+  const box = (rect: string, radius: string, children = '', style = '') =>
+    `<div data-box="${rect}" style="background:#eee;border-radius:${radius};${style}">${children}</div>`
+
+  test('finds a box with the same radius as the one around it, once, by its path', async () => {
+    expect(
+      await measure(
+        `<main>${box('0 0 200 200', '16px', `<section>${box('8 8 184 184', '16px')}</section>`)}</main>`,
+      ),
+    ).toEqual([{ path: '0.0.0.0', outer: 16, distance: 8, inner: 16 }])
+    // Opaque black is a color, not a clear one.
+    expect(
+      await measure(
+        box('0 0 200 200', '16px', box('8 8 184 184', '16px', '', 'background:rgb(0, 0, 0)')),
+      ),
+    ).toHaveLength(1)
+  })
+
+  test('leaves alone what follows the corner, is far from it, is a pill or is clipped', async () => {
+    expect(await measure(box('0 0 200 200', '16px', box('8 8 184 184', '8px')))).toEqual([])
+    expect(await measure(box('0 0 200 200', '16px', box('24 24 100 100', '16px')))).toEqual([])
+    expect(await measure(box('0 0 200 200', '16px', box('8 8 80 24', '999px')))).toEqual([])
+    expect(
+      await measure(box('0 0 200 200', '16px', box('0 0 200 80', '0px'), 'overflow:hidden')),
+    ).toEqual([])
+  })
+})

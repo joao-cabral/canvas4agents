@@ -227,7 +227,7 @@ tool list, a plugin). `toolProject(project)` from `@canvas4agents/workspace` and
 give them something to work on. Two hooks shape the design: a project with `designContext()` (on
 disk: DESIGN.md and PRODUCT.md at its root, `findDesignContext`) points the agent to its brief and
 adds `canvas_design_context`, and `designCheck(written)` runs a design linter of your choice on
-the HTML just written (canvas4agents ships none) and returns `DesignFinding`s (`file`, `artboard`,
+the HTML just written, next to the small built-in check (below), and returns `DesignFinding`s (`file`, `artboard`,
 `rule`, `severity`, `message`, and the element as `nodeId`, a `selector` or a `line`, with a
 `column`, a `snippet` and a `tag` when the linter has them). The tools place each finding on its
 element (by the snippet in the source, a class it names — `.card-body`, `class="…"`, a quoted or
@@ -239,6 +239,21 @@ finding, up to 100 per artboard, in a `DesignFindings` store; give the same stor
 (`designFindings`) and it shows them on the artboards. `check(written)`, the plain-text form, still
 adds its lines. `canvas4agents/agent/findings` has the type, the grouping (`findingGroupLines`,
 `findingLines`) and the store without the HTML parser, for a page to import.
+
+The built-in check runs on every create and apply (`options: { builtInCheck: false }` turns it
+off). It only warns, and says so when the brief may want it that way:
+
+| Rule                  | What it finds                                                                     |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `nested-radius`       | A box near a rounded corner whose radius is not the outer one minus the distance. |
+| `emoji-icon`          | An emoji in place of an icon (not in a sentence or a reaction count).             |
+| `colored-glow`        | A wide, saturated `box-shadow`.                                                   |
+| `placeholder-content` | "John Doe", "Acme", lorem ipsum, `[Company Name]`.                                |
+| `cliche-copy`         | Stock phrases such as "unlock the power of" or "potencialize".                    |
+
+`nested-radius` needs the page laid out: an editor connected to the live session measures it in a
+hidden frame (`LiveSource.corners`; `useAgentSession` has it). Without one, the other rules still
+run. `checkHtml(html)` gives them on their own.
 
 ### Layout
 

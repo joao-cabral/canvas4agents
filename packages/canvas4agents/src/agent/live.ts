@@ -1,3 +1,4 @@
+import type { ArtboardCorner } from '../protocol.js'
 import type { ActivityMessage } from './activity.js'
 import type { EditedBy } from './store.js'
 
@@ -9,7 +10,7 @@ import type { EditedBy } from './store.js'
  * document.
  *
  * Messages are JSON. Editor → server: `hello`, `documents`, `comments`, `focus`, `reply`.
- * Server → editor: `write`, `capture`, `export`, `replyComment` (each with a `requestId` the
+ * Server → editor: `write`, `capture`, `export`, `corners`, `replyComment` (each with a `requestId` the
  * `reply` echoes), `activity` (what the agent is doing, for the editor to show; editors that do not show
  * it ignore it) and `error` (then the server closes the connection).
  *
@@ -24,6 +25,7 @@ import type { EditedBy } from './store.js'
  *
  * `export` (an artboard or one of its elements as a PNG or SVG file) is optional too: an editor
  * that renders exports says so in `hello` (`capabilities.export`); servers send it only then.
+ * `corners` (a page's corners, for the design check) works the same way (`capabilities.corners`).
  */
 export const LIVE_PROTOCOL = 'canvas4agents-live/2'
 
@@ -155,11 +157,23 @@ export type LiveClientMessage =
       current?: LiveDocument
       capture?: LiveCapture
       exported?: LiveExport
+      corners?: LiveCorner[]
       error?: string
     }
 
-/** What an editor can do besides writes; `export` is optional (older editors leave it out). */
-export type LiveCapabilities = { capture: boolean; comments: boolean; export?: boolean }
+/** A box whose corners do not follow the rounded box around it, as an editor measured it. */
+export type LiveCorner = ArtboardCorner
+
+/** A page to measure corners on: its HTML, and its width when no artboard shown has it. */
+export type LiveCornersRequest = { html: string; id?: string; width?: number }
+
+/** What an editor can do besides writes; the optional ones are left out by older editors. */
+export type LiveCapabilities = {
+  capture: boolean
+  comments: boolean
+  export?: boolean
+  corners?: boolean
+}
 
 export type LiveServerMessage =
   | {
@@ -188,6 +202,12 @@ export type LiveServerMessage =
       collection?: string
       project?: string
     } & LiveExportOptions)
+  | ({
+      type: 'corners'
+      requestId: number
+      collection?: string
+      project?: string
+    } & LiveCornersRequest)
   | { type: 'replyComment'; requestId: number; commentId: string; body: string }
 
 /** What the agent is doing (an event, the turn status, a draft), for the editor to show. */
@@ -237,6 +257,10 @@ export type LiveSource = {
     id: string,
     options: LiveExportOptions & { collection?: string; project?: string },
   ) => Promise<LiveExport>
+  /** Measures a page's corners in a frame of its own (the design check). */
+  corners?: (
+    request: LiveCornersRequest & { collection?: string; project?: string },
+  ) => Promise<LiveCorner[]>
   comments?: () => LiveComment[]
   replyComment?: (commentId: string, body: string) => Promise<boolean>
 }
@@ -387,6 +411,15 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
           ...target(message),
         })
         reply({ ok: true, exported })
+      } else if (message.type === 'corners') {
+        if (!source.corners) return reply({ ok: false, error: 'Corners are not available.' })
+        const corners = await source.corners({
+          html: String(message.html),
+          ...(typeof message.id === 'string' ? { id: message.id } : {}),
+          ...(typeof message.width === 'number' ? { width: message.width } : {}),
+          ...target(message),
+        })
+        reply({ ok: true, corners })
       } else if (message.type === 'replyComment') {
         if (!source.replyComment) return reply({ ok: false, error: 'Comments are not available.' })
         const ok = await source.replyComment(message.commentId, message.body)
@@ -418,6 +451,7 @@ export function connectLiveSession(options: LiveSessionOptions): LiveSession {
           capture: Boolean(source.capture),
           comments: Boolean(source.comments),
           ...(source.export ? { export: true } : {}),
+          ...(source.corners ? { corners: true } : {}),
         },
         ...(shown ? { shown } : {}),
         ...(project ? { project } : {}),

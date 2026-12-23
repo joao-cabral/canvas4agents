@@ -152,6 +152,7 @@ and moves it (not over `--http`). The server prints the folder when it starts.
 | `--no-app`              | No MCP App (no `canvas_open`, `canvas_studio` or `ui://` resource).                        |
 | `--app-domain <origin>` | Another https origin artboards in the MCP App may load from (repeatable).                  |
 | `--no-app-on-create`    | Only `canvas_open` shows the MCP App, not `canvas_create`.                                 |
+| `--no-design-check`     | No built-in design check of what the agent writes.                                         |
 | `--app-display <mode>`  | How the host should first show the app: `fullscreen` (default) or `inline`. A hint.        |
 | `--port <n>`            | The live WebSocket's port. Default 4747.                                                   |
 | `--allow-origin <url>`  | A page origin allowed to connect in live mode (repeatable). Default: any localhost origin. |

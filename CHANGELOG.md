@@ -17,6 +17,17 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   - Preview works without a selection: it opens the first artboard.
   - Preview scrolls pages whose `body` or `html` has `overflow: hidden`, which were cut at the window.
   - `canvas4agents/react`: `PrototypeView`'s `initialView` and `pages`, `ArtboardCanvas`'s `onResponsive`.
+- **A design check is built in.** When the agent creates or changes an artboard, the tools now warn
+  it about a few signs of unfinished design, with nothing to install, and the Studio shows them on
+  the artboard: corners that do not follow the rounded box around them (measured while the Studio
+  is open), emoji as icons, colored glows, placeholder content and stock phrases. They are only
+  warnings: your brief wins. `--no-design-check` turns it off.
+  - `canvas4agents/agent`: `CanvasToolsOptions.builtInCheck` (default `true`), `checkHtml`,
+    `cornerFindings`. A host's `designCheck` still runs, and its findings are listed with these.
+  - The live protocol has an optional `corners` request (`LiveSource.corners`,
+    `LiveCapabilities.corners`, `LiveEditors.corners`); older editors and servers go on without it.
+  - `@canvas4agents/mcp`: the Studio it serves now shows the design check's findings.
+- The `canvas4agents-design` skill says how to keep a screen from looking like a template.
 
 ## 0.3.0-alpha.28
 

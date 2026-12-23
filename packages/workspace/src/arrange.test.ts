@@ -256,7 +256,7 @@ describe('canvas_arrange and the layout tools', () => {
 
   it('reads a manifest a person edited by hand as it is', async () => {
     const { run, directory } = await setup()
-    const manifest = path.join(directory, '.canvas4agents', 'files', 'main', MANIFEST)
+    const manifest = path.join(new Project(directory).root, 'files', 'main', MANIFEST)
     const body = JSON.parse(await readFile(manifest, 'utf8'))
     body.artboards[2].row = 'Below'
     body.artboards[2].column = 2

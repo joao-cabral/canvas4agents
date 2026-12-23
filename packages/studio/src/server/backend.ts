@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import {
   type CanvasFile,
+  CanvasMoveError,
   COMPONENTS_FILE,
   exportDialogFolder,
   exportFileOf,
@@ -47,6 +48,7 @@ import {
   type StudioExport,
   type StudioFile,
   type StudioKeepResult,
+  type StudioPlace,
   type StudioSaveAsResult,
   type StudioSaveResult,
   type StudioShare,
@@ -84,6 +86,11 @@ export type StudioBackendOptions = {
   }
   /** Sharing files by review link (`createReviewLinks`). Off without it: no Share in the Studio. */
   review?: ReviewLinks
+  /**
+   * Whether the person may move the canvas between the project and their own folder on this
+   * machine (`moveCanvas`). Default `true`; `false` for a server that is not on their machine.
+   */
+  moveCanvas?: boolean
   /** The agent's activity (the `activity` op) and how to stop it (`stop`). */
   activity?: ActivityHub
   /** Artboards being written, given with the activity. */
@@ -211,6 +218,8 @@ export type StudioOps = {
   stopSharing: { args: { file: string }; result: undefined }
   signInToShare: { args: Record<string, never>; result: StudioSignIn }
   signOutOfShare: { args: Record<string, never>; result: undefined }
+  /** Moves the project's canvas to its folder or to this person's on this machine. */
+  moveCanvas: { args: { project: string; to: StudioPlace['kind'] }; result: StudioPlace }
   /** The components on the project's components file, for the Insert panel. */
   components: {
     args: { project: string }
@@ -282,6 +291,7 @@ export const STUDIO_OPS = [
   'stopSharing',
   'signInToShare',
   'signOutOfShare',
+  'moveCanvas',
   'components',
   'exports',
   'saveExport',
@@ -408,6 +418,11 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     return { agent: { busy: busy || Boolean(writing), ...(writing ? { writing } : {}) } }
   }
 
+  const placeOf = (project: Project): StudioPlace => {
+    const { other, ...place } = project.place
+    return { ...place, ...(other && options.moveCanvas !== false ? { other } : {}) }
+  }
+
   const reviewOf = (): ReviewLinks => {
     if (!options.review) throw notFound('sharing is off')
     return options.review
@@ -449,6 +464,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             key: project.key,
             name: project.name,
             directory: project.directory,
+            place: placeOf(project),
             file: fileView(file),
             files,
             artboards: await file.state(),
@@ -693,6 +709,19 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     async signOutOfShare() {
       await reviewOf().signOut()
       return undefined
+    },
+
+    async moveCanvas(args) {
+      const project = projectOf(args.project)
+      if (options.moveCanvas === false) throw notFound('moving the canvas is off')
+      if (args.to !== 'project' && args.to !== 'computer') throw badInput('to is required')
+      try {
+        await project.move(args.to)
+      } catch (error) {
+        if (error instanceof CanvasMoveError) throw new StudioError('conflict', error.message)
+        throw error
+      }
+      return placeOf(project)
     },
 
     async components(args) {

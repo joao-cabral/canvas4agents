@@ -11,7 +11,8 @@ pages and components on a canvas, and you see and edit them live.
 It works with any MCP client (Claude Code, Codex, Cursor, Claude Desktop, ChatGPT, VS Code, Gemini
 CLI…). The agent creates artboards (plain HTML), reads them and changes only what you asked, with a
 version check: if you edited an artboard in the meantime, its change is refused and it reads it
-again. The canvas is saved in your project, in `.canvas4agents/`.
+again. The canvas is saved on your computer, out of Git, unless you
+[save it in the project](https://github.com/joao-cabral/canvas4agents#where-your-canvases-live).
 
 **Status: alpha.** Needs Node.js 22 or newer.
 
@@ -133,16 +134,19 @@ a local one. With `--http`, Share is always off. What the service keeps is in th
 | Command                | What it serves                                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
 | `--studio [<folder>]`  | A project's canvas files, with the Studio app on this machine (implies `--project` and `--live`).    |
-| `--project [<folder>]` | A project's canvas files, in `<folder>/.canvas4agents`. The Studio is offered as an MCP App.         |
+| `--project [<folder>]` | A project's canvas files. The Studio is offered as an MCP App.                                       |
 | `--project --live`     | The same, shown live in a browser editor of your own (`canvas4agents/react`).                        |
 | `--live`               | Artboards open in a browser editor (the [online demo](https://canvas4agents.dev/demo/) or your app). |
 | `--dir <folder>`       | The `.html` files in a folder.                                                                       |
 
-Without a folder, `--project` and `--studio` use the current one.
+Without a folder, `--project` and `--studio` use the current one. The canvas is in
+`~/.canvas4agents/projects/`, the same for every session and Git worktree of the project, or in the
+project's `.canvas4agents/` when it has one there. The Studio's menu of canvas files says where it is
+and moves it (not over `--http`). The server prints the folder when it starts.
 
 | Flag                    | What it does                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `--folder <path>`       | The canvas folder inside the project. Default `.canvas4agents`.                            |
+| `--folder <path>`       | Keep the canvas in this folder of the project, always.                                     |
 | `--studio-port <n>`     | The Studio's port. Default: a free one.                                                    |
 | `--no-open`             | With `--studio`: never open the browser.                                                   |
 | `--no-app`              | No MCP App (no `canvas_open`, `canvas_studio` or `ui://` resource).                        |
@@ -226,7 +230,7 @@ of the file at one scale, in a row that scrolls sideways and starts at the one e
 the file (a menu of the others), **Open**, and what the agent did last (or is doing) as floating
 pills. A click on an artboard opens the Studio on it. In full screen (Claude Desktop's side panel, a host's full
 view) it is the whole Studio: pages, the inspector, comments, "Keep this", Export. Edits are saved
-in the project through `canvas_studio`, with the same version check as the browser Studio, so an
+to the canvas files through `canvas_studio`, with the same version check as the browser Studio, so an
 edit never overwrites a change the agent made in the meantime.
 
 The person can talk to the agent from there:

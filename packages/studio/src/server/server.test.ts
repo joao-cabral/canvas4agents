@@ -6,6 +6,7 @@ import path from 'node:path'
 import { Workspace } from '@canvas4agents/workspace'
 import { ActivityHub, DesignFindings } from 'canvas4agents/agent'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { StudioState } from '../api.js'
 import { openerCommand, type StudioServer, startStudioServer, studioUrl } from './index.js'
 
 // The Studio server is how a person's edits reach the project's files: it must never overwrite a
@@ -201,6 +202,40 @@ describe('Studio server', () => {
       body: JSON.stringify({ comments }),
     })
     expect(await (await call(`/api/canvases/${file}/comments`)).json()).toEqual({ comments })
+  })
+
+  it('says where the canvas is and moves it, the keys staying the same', async () => {
+    const { file, project } = await shown()
+    await mkdir(path.join(dir, 'site'), { recursive: true })
+    const route = `/api/canvases/${project.key}/place`
+    const move = (to: unknown) => call(route, { method: 'POST', body: JSON.stringify({ to }) })
+    const place = async () => {
+      const state = (await (await call('/api/state')).json()) as StudioState
+      expect(state.projects[0]?.file.key).toBe(file)
+      return state.projects[0]?.place
+    }
+    const inProject = path.join(dir, 'site/.canvas4agents')
+    const before = await place()
+    expect(before).toMatchObject({ kind: 'computer', other: inProject })
+    expect((await move('elsewhere')).status).toBe(400)
+    const moved = await move('project')
+    expect(moved.status).toBe(200)
+    expect(await moved.json()).toEqual({
+      kind: 'project',
+      folder: inProject,
+      other: before?.folder,
+    })
+    expect(await place()).toMatchObject({ kind: 'project' })
+    expect((await call(`/api/canvases/${file}/artboards/home`)).status).toBe(200)
+
+    await mkdir(path.join(before?.folder ?? '', 'files/main'), { recursive: true })
+    const refused = await move('computer')
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { error: string }).error).toMatch(/another canvas/)
+
+    studio.setOptions({ workspace, appRoot: app, moveCanvas: false })
+    expect(await place()).toEqual({ kind: 'project', folder: inProject })
+    expect((await move('computer')).status).toBe(404)
   })
 
   it('refuses other sites and other host names, and serves the app', async () => {
@@ -429,6 +464,7 @@ describe('Studio server failures', () => {
     const outside = path.join(dir, 'outside')
     await mkdir(outside)
     await writeFile(path.join(outside, 'secret.png'), 'secret')
+    await mkdir(path.join(dir, 'site/.canvas4agents'), { recursive: true })
     await symlink(outside, path.join(dir, 'site/.canvas4agents/exports'))
     studio.setOptions({ workspace, appRoot: app, openExports: () => {} })
     const route = `/api/exports/${project.key}`

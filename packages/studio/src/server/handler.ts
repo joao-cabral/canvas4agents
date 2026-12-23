@@ -11,7 +11,12 @@ import {
 } from '@canvas4agents/workspace'
 import type { ArrangeMove } from 'canvas4agents/agent'
 import { exportFileName } from 'canvas4agents/export'
-import { STUDIO_DOCUMENT_LIMIT, STUDIO_EXPORT_LIMIT, STUDIO_MESSAGE_LIMIT } from '../api.js'
+import {
+  STUDIO_DOCUMENT_LIMIT,
+  STUDIO_EXPORT_LIMIT,
+  STUDIO_MESSAGE_LIMIT,
+  type StudioPlace,
+} from '../api.js'
 import {
   assertExportFolder,
   createStudioBackend,
@@ -200,6 +205,16 @@ async function route(
     const part = rest === undefined ? undefined : decodePath(rest)
     if (allowed && !(await keyAllowed(workspace, allowed, key))) {
       throw new HttpError(403, NOT_ALLOWED)
+    }
+    if (action === 'place') {
+      if (!workspace.byKey(key)) return json(res, 404, { error: 'canvas' })
+      if (req.method !== 'POST' || part !== undefined) return json(res, 405, { error: 'method' })
+      const { to } = await readJson(req, STUDIO_MESSAGE_LIMIT)
+      return json(
+        res,
+        200,
+        await backend.moveCanvas({ project: key, to: to as StudioPlace['kind'] }),
+      )
     }
     if (action === 'files' || action === 'open' || action === 'components') {
       if (!workspace.byKey(key)) return json(res, 404, { error: 'canvas' })

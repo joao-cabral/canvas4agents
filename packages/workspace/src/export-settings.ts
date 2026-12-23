@@ -1,13 +1,14 @@
 // What a project remembers of the person's exports saved outside it (a save dialog): the folder
 // chosen last, the dialog's next default, and the files saved there, which the Export menu lists
 // with Open and Reveal. Kept in the canvas folder's `settings.json`, on this machine.
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { atomicWrite } from './canvas-file.js'
 import type { ExportEntry } from './export-file.js'
+import { withLock } from './lock.js'
+import { SETTINGS_FILE } from './place.js'
 
-/** The canvas folder's settings file. */
-export const SETTINGS_FILE = 'settings.json'
+export { SETTINGS_FILE }
 /** How many files saved outside the project it remembers. */
 export const SAVED_EXPORTS_LIMIT = 30
 
@@ -72,14 +73,15 @@ export async function rememberSavedExport(
   file: string,
   time = Date.now(),
 ): Promise<void> {
-  const { all, saveAs } = await saveAsOf(root)
-  const files = [
-    { path: file, time },
-    ...(saveAs.files ?? []).filter((entry) => entry.path !== file),
-  ].slice(0, SAVED_EXPORTS_LIMIT)
-  const next = { ...all, saveAs: { folder: path.dirname(file), files } }
-  await mkdir(root, { recursive: true })
-  await atomicWrite(path.join(root, SETTINGS_FILE), `${JSON.stringify(next, null, 2)}\n`)
+  await withLock(root, async () => {
+    const { all, saveAs } = await saveAsOf(root)
+    const files = [
+      { path: file, time },
+      ...(saveAs.files ?? []).filter((entry) => entry.path !== file),
+    ].slice(0, SAVED_EXPORTS_LIMIT)
+    const next = { ...all, saveAs: { folder: path.dirname(file), files } }
+    await atomicWrite(path.join(root, SETTINGS_FILE), `${JSON.stringify(next, null, 2)}\n`)
+  })
 }
 
 /** The remembered files saved outside the project that are still there, newest first. */

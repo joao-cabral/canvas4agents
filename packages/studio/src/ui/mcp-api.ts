@@ -16,6 +16,7 @@ import type {
   StudioExport,
   StudioFile,
   StudioKeepResult,
+  StudioPlace,
   StudioSaveAsResult,
   StudioSaveResult,
   StudioShare,
@@ -166,6 +167,8 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
     stopSharing: (file) => run('stopSharing', { file }),
     signInToShare: () => call<StudioSignIn>('signInToShare', {}),
     signOutOfShare: () => run('signOutOfShare', {}),
+
+    moveCanvas: (project, to) => call<StudioPlace>('moveCanvas', { project, to }),
 
     components: (project) =>
       call<Awaited<ReturnType<StudioApi['components']>>>('components', { project }),

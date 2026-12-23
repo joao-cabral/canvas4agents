@@ -37,6 +37,8 @@ export type StudioProject = {
   name: string
   /** Where it lives, for people (a folder path); may be empty. */
   directory: string
+  /** Where the canvas is saved; absent when the server does not say. */
+  place?: StudioPlace
   /** The file shown: the one asked for, else the one shown last, else the default. */
   file: StudioFile
   files: (StudioFile & { count: number })[]
@@ -61,6 +63,21 @@ export type StudioProject = {
    * inline card of an MCP App).
    */
   agent?: { busy: boolean; writing?: string }
+}
+
+/** Where a project's canvas is saved. */
+export type StudioPlace = {
+  /** In the project's folder, or in this person's on this computer (out of Git). */
+  kind: 'project' | 'computer'
+  /** The canvas folder. */
+  folder: string
+  /** Where {@link StudioApi.moveCanvas} would put it; absent when it cannot move. */
+  other?: string
+  /**
+   * In a linked Git worktree: which of them see the canvas once it is in the project, `all` (it
+   * goes to the main one) or `this` only.
+   */
+  worktrees?: 'all' | 'this'
 }
 
 /** A newer version of canvas4agents than the one running. */
@@ -226,6 +243,14 @@ export interface StudioApi {
   stopSharing?(file: string): Promise<void>
   signInToShare?(): Promise<StudioSignIn>
   signOutOfShare?(): Promise<void>
+
+  /**
+   * Moves the project's canvas (artboards, trash and comments) into its folder, or to this
+   * person's on this computer; it answers where it is then. Rejects, moving nothing, when there is
+   * a canvas there already. Optional: without it the Studio only says where it is. Over HTTP:
+   * `POST /api/canvases/<project>/place` (`{ to }`).
+   */
+  moveCanvas?(project: string, to: StudioPlace['kind']): Promise<StudioPlace>
 
   /**
    * The components on the project's components file, and the largest HTML an insert may carry.

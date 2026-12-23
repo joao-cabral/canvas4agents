@@ -50,7 +50,10 @@ export function toolProject(project: Project, options: ToolProjectOptions = {}):
         get name() {
           return file.fileName
         },
-        location: file.root,
+        // It changes when the canvas moves.
+        get location() {
+          return file.root
+        },
         store: file.store(),
         liveCollection: options.liveCollection?.(file) ?? file.slug,
         artboards: async () => {

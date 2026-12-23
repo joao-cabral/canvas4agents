@@ -99,6 +99,22 @@ function heading() {
 // document to edit (ephemeral id, contenteditable, its own script, the CSP, pinned vh) must not
 // leak into it.
 describe('artboard bridge', () => {
+  test('the preview scrolls a page that locks the window, and leaves the others alone', () => {
+    const page = (css: string) =>
+      `<html><head><style>${css}</style></head><body><p>Tall</p></body></html>`
+    const root = () => document.documentElement.style.overflowY
+
+    loadBridge(page('body { overflow-x: hidden; overflow-y: hidden }'), { mode: 'prototype' })
+    expect(root()).toBe('auto')
+    loadBridge(page('html { overflow-x: hidden; overflow-y: hidden }'), { mode: 'prototype' })
+    expect(root()).toBe('auto')
+    loadBridge(page('p { color: red }'), { mode: 'prototype' })
+    expect(root()).toBe('')
+    // The canvas saves the page: nothing of this may reach it.
+    loadBridge(page('body { overflow-x: hidden; overflow-y: hidden }'))
+    expect(root()).toBe('')
+  })
+
   // Scroll mode: the page scrolls like a browser. If the bridge captured the wheel again, the page
   // would stay still with no error at all.
   test('with scroll, the wheel stays with the page and every scroll notifies the host', async () => {

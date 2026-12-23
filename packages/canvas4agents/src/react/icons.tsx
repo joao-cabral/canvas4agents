@@ -72,6 +72,8 @@ export const MonitorIcon = icon(
     <path d="M8 20h8M12 16v4" />
   </>,
 )
+/** A width between two edges. */
+export const WidthIcon = icon(<path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" />)
 export const PhoneIcon = icon(
   <>
     <rect height="18" rx="2" width="10" x="7" y="3" />

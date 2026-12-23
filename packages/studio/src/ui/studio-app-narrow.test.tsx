@@ -123,6 +123,38 @@ describe('StudioApp in a narrow panel', () => {
     await until(() => document.querySelector('main')?.getAttribute('data-view') === 'page')
   })
 
+  test('the ruler is a tool: in the toolbar without a selection, and on R', async () => {
+    await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
+    const tools = () => document.querySelector('.c4a-tool-bar')
+    const ruler = () => document.querySelector('[role="slider"][aria-label="Page width"]')
+    await until(() => Boolean(more() && tools()))
+    expect(tools()?.querySelector('[aria-label="Paragraph"]')).toBeNull()
+
+    const button = () => tools()?.querySelector<HTMLButtonElement>('[aria-label^="Ruler"]')
+    const folded = () => tools()?.querySelector<HTMLButtonElement>('[data-c4a-tools-more]')
+    await until(() => Boolean(button() ?? folded()))
+    if (button()) await act(async () => button()?.click())
+    else {
+      await act(async () => folded()?.click())
+      const entry = [...document.querySelectorAll<HTMLElement>('.c4a-menu-item')].find((one) =>
+        one.textContent?.startsWith('Ruler'),
+      )
+      await act(async () => entry?.click())
+    }
+    await until(() => Boolean(ruler()))
+
+    const press = (key: string) =>
+      act(async () => {
+        document
+          .querySelector('.c4a-root.c4a-canvas')
+          ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      })
+    await press('Escape')
+    await until(() => !ruler())
+    await press('r')
+    await until(() => Boolean(ruler()))
+  })
+
   test('the wheel over the menu scrolls it, and never pans or zooms the canvas', async () => {
     await act(async () => root.render(<StudioApp api={seed()} pollInterval={20} />))
     await until(() => Boolean(more()))

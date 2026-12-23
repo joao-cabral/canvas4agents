@@ -37,6 +37,7 @@ import {
   PlayIcon,
   PlayMotionButton,
   PlusIcon,
+  type PreviewSizes,
   PrototypeView,
   RedoIcon,
   SidePanel,
@@ -137,6 +138,9 @@ import { GridIcon, SquareIcon } from './switcher.js'
 import { UpdateNotice } from './update-notice.js'
 import { usePageView } from './use-page-view.js'
 import { useStudioArtboards } from './use-studio-artboards.js'
+
+/** The Studio inserts from the Components panel only; its toolbar is for tools. */
+const PANEL_INSERTABLES = LIBRARY_INSERTABLES.map((entry) => ({ ...entry, toolbar: false }))
 
 export type StudioAppProps = {
   api: StudioApi
@@ -516,6 +520,11 @@ function StudioCanvas({
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
   const [preview, setPreview] = useState<string>()
+  const [previewView, setPreviewView] = useState<'page' | PreviewSizes>('page')
+  const openPreview = useCallback((id: string, view: 'page' | PreviewSizes = 'page') => {
+    setPreviewView(view)
+    setPreview(id)
+  }, [])
   // Exports are drawn one at a time; the menus stay open to the next ones meanwhile.
   const exportQueue = useRef<{ last: Promise<unknown>; count: number; note: string }>({
     last: Promise.resolve(),
@@ -606,7 +615,7 @@ function StudioCanvas({
   }, [insertPanel.open, api, project.key])
   const insertables = useMemo(
     () => [
-      ...LIBRARY_INSERTABLES,
+      ...PANEL_INSERTABLES,
       ...projectInsertables(components.list, {
         ...(components.limit ? { limit: components.limit } : {}),
         ...(components.styles ? { styles: components.styles } : {}),
@@ -670,6 +679,19 @@ function StudioCanvas({
     },
     [setExportOpen],
   )
+  // R opens the ruler on the artboard in use, or on the first one.
+  const rulerTarget = useRef<string | undefined>(undefined)
+  const rulerKey = useCallback(
+    (input: Parameters<typeof insertPanel.keyHandler>[0]) => {
+      if (input.phase !== 'down' || input.meta || input.ctrl || input.alt || input.shift) {
+        return false
+      }
+      if (input.key.toLowerCase() !== 'r' || !rulerTarget.current) return false
+      openPreview(rulerTarget.current, 'ruler')
+      return true
+    },
+    [openPreview],
+  )
   // Undo of the layout: a move made here is undone (by another arrange) while it is the latest
   // thing done; an edit of an artboard after it makes ⌘Z undo the edit, and the moves before it
   // are no longer undone.
@@ -698,7 +720,12 @@ function StudioCanvas({
     comments,
     currentUserName: USER,
     insertables,
-    keyHandlers: [exportKey, insertPanel.keyHandler, (input) => pageKeys.current?.(input) ?? false],
+    keyHandlers: [
+      exportKey,
+      rulerKey,
+      insertPanel.keyHandler,
+      (input) => pageKeys.current?.(input) ?? false,
+    ],
     ...(chat ? { onAskAssistant: askAssistant } : {}),
   }) // The artboard to open on: selected and focused once the canvas has laid it out (a few frames).
   const openedOn = useRef(false)
@@ -1698,6 +1725,8 @@ function StudioCanvas({
   const [rightPillsLeft, setRightPillsLeft] = useState<number>()
   const room = mainWidth ? switcherRoom(mainWidth, layout, rightPillsLeft) : undefined
   const active = editor.activeArtboardId
+  const playable = active ?? files.artboards[0]?.id
+  rulerTarget.current = preview ? undefined : playable
   // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
   const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
   useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
@@ -1776,11 +1805,11 @@ function StudioCanvas({
         <MenuSeparator />
       ) : null}
       <MenuItem
-        disabled={!active}
+        disabled={!playable}
         icon={<PlayIcon />}
         onSelect={() => {
           exportMenu.setOpen(false)
-          if (active) setPreview(active)
+          if (playable) openPreview(playable)
         }}
       >
         {copy.play}
@@ -1827,7 +1856,8 @@ function StudioCanvas({
       : undefined
 
   const activeArtboard = files.artboards.find((artboard) => artboard.id === active)
-  const previewArtboard = files.artboards.find((artboard) => artboard.id === preview)
+  const previewIndex = files.artboards.findIndex((artboard) => artboard.id === preview)
+  const previewArtboard = files.artboards[previewIndex]
   const page = view.mode === 'page' ? view.page : undefined
   // Empty once the state lists none: not while the artboards of a full file load.
   const empty = !files.artboards.length && !project.artboards.length
@@ -1873,8 +1903,9 @@ function StudioCanvas({
                     editor.selectArtboard(id)
                     setPanel((current) => (current === 'settings' ? null : 'settings'))
                   },
-                  onPlay: setPreview,
+                  onPlay: (id: string) => openPreview(id),
                 })}
+            onResponsive={(id) => openPreview(id, 'ruler')}
             onToggleCommentsPanel={() =>
               setPanel((current) => (current === 'comments' ? null : 'comments'))
             }
@@ -2073,9 +2104,22 @@ function StudioCanvas({
             <PrototypeView
               copy={copy}
               html={editor.htmlOf(previewArtboard.id)}
+              initialView={previewView}
               initialViewport={editor.viewport}
               name={previewArtboard.name}
-              onClose={() => setPreview(undefined)}
+              onClose={() => {
+                setPreview(undefined)
+                // Back on the canvas, at the artboard the preview ended on.
+                if (previewArtboard.id !== playable) view.choose(previewArtboard.id)
+              }}
+              pages={{
+                index: previewIndex,
+                count: files.artboards.length,
+                onStep: (by) => {
+                  const count = files.artboards.length
+                  setPreview(files.artboards[(previewIndex + by + count) % count]?.id)
+                },
+              }}
               {...(previewArtboard.width ? { width: previewArtboard.width } : {})}
             />
           ) : null}

@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.29
 
 - **A screen for several platforms.** The iOS, Android, Web, macOS, Windows and Linux versions of a
   screen sit in one frame with its name, and move together. When one changes, the frame says how

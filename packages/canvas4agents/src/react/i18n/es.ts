@@ -121,8 +121,11 @@ export const canvasEs: CanvasDictionary = {
     sentToAssistant: 'Enviado a {{name}}',
     assistantWorking: '{{name}} está trabajando en ello…',
     filter: 'Filtro',
+    filterAll: 'Todos',
     filterOpen: 'Abiertos',
     filterResolved: 'Resueltos',
+    resolved: 'Resuelto',
+    emptyAll: 'Todavía no hay comentarios.',
     emptyOpen: 'No hay comentarios abiertos.',
     emptyResolved: 'No hay comentarios resueltos.',
     emptyHint:

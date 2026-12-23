@@ -238,6 +238,12 @@
   touch-action: none;
   background: var(--c4a-canvas);
 }
+/* Not even a field that takes the focus outside the view may scroll it: only the camera moves. */
+@supports (overflow: clip) {
+  .c4a-viewport {
+    overflow: clip;
+  }
+}
 .c4a-world {
   position: absolute;
   top: 0;
@@ -1100,8 +1106,19 @@
   font-size: 13px;
   font-weight: 600;
 }
-.c4a-panel-header .c4a-segmented {
-  flex: 0 0 auto;
+.c4a-comments-filter {
+  display: flex;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--c4a-border);
+}
+.c4a-comments-filter .c4a-segmented button {
+  flex: 1 0 auto;
+  gap: 5px;
+  padding: 0 8px;
+}
+.c4a-segment-count {
+  color: var(--c4a-fg-subtle);
+  font-variant-numeric: tabular-nums;
 }
 .c4a-panel-body {
   flex: 1;
@@ -1833,6 +1850,21 @@
 .c4a-comment-item .c4a-comment-meta {
   padding-right: 56px;
 }
+/* The name takes one line and the date another, whole. */
+.c4a-comment-who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 16px;
+}
+.c4a-comment-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-comment-who .c4a-muted {
+  font-size: 11px;
+}
 .c4a-comment-item-actions {
   position: absolute;
   top: 8px;
@@ -1927,6 +1959,23 @@
   border: 0;
   background: #ffffff;
   transform-origin: top left;
+}
+/* Fingers move the canvas (use-touch-camera.ts): the page under them gets only the taps. */
+.c4a-viewport[data-touch] .c4a-artboard-iframe,
+.c4a-viewport[data-touch] .c4a-still {
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  /* Below 16px, phones zoom the whole page in when a field takes the focus. */
+  .c4a-message-mirror,
+  .c4a-message-input textarea,
+  .c4a-thread-edit textarea {
+    font-size: 16px;
+  }
+  /* There is no hover to show them. */
+  .c4a-comment-item-actions {
+    opacity: 1;
+  }
 }
 @media (max-width: 720px) {
   .c4a-hide-narrow {

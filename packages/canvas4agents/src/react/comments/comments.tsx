@@ -50,7 +50,7 @@ const RESEND_WINDOW_MS = 5000
 
 const overlay = { [OVERLAY_ATTRIBUTE]: '' }
 
-export type CommentsFilter = 'open' | 'resolved'
+export type CommentsFilter = 'all' | 'open' | 'resolved'
 
 /** The assistant replied in the thread: the pin becomes double. */
 export function assistantReplied(comment: Pick<CanvasComment, 'replies'>) {
@@ -1067,7 +1067,7 @@ export function CommentThread({
 
 /**
  * "All comments", next to the canvas: author, date, the assistant mark when it was involved, the
- * text, "N replies", resolve and delete on hover, and the open/resolved filter. Clicking an item
+ * text, "N replies", resolve and delete on hover, and the all/open/resolved filter. Clicking an item
  * goes to the element and opens the thread.
  */
 export function CommentsPanel({
@@ -1088,36 +1088,45 @@ export function CommentsPanel({
   onDelete: (commentId: string) => void
 }) {
   const formatDate = useCommentDate()
-  const [filter, setFilter] = useState<CommentsFilter>('open')
-  const visible = comments.filter((comment) =>
-    filter === 'open' ? !comment.resolvedAt : Boolean(comment.resolvedAt),
-  )
+  const [filter, setFilter] = useState<CommentsFilter>('all')
+  const resolved = comments.filter((comment) => comment.resolvedAt)
+  const open = comments.filter((comment) => !comment.resolvedAt)
+  const filters = [
+    { id: 'all', label: copy.filterAll, list: comments, empty: copy.emptyAll },
+    { id: 'open', label: copy.filterOpen, list: open, empty: copy.emptyOpen },
+    { id: 'resolved', label: copy.filterResolved, list: resolved, empty: copy.emptyResolved },
+  ] as const
+  const shown = filters.find((item) => item.id === filter) ?? filters[0]
+  const visible = shown.list
   return (
     <aside aria-label={copy.showAll} className="c4a-root c4a-side-panel" {...overlay}>
       <div className="c4a-panel-header">
         <h2>{copy.showAll}</h2>
-        {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form. */}
-        <div aria-label={copy.filter} className="c4a-segmented" role="group">
-          {(['open', 'resolved'] as const).map((option) => (
-            <button
-              aria-pressed={filter === option}
-              key={option}
-              onClick={() => setFilter(option)}
-              type="button"
-            >
-              {option === 'open' ? copy.filterOpen : copy.filterResolved}
-            </button>
-          ))}
-        </div>
         <IconButton label={copy.close} onClick={onClose}>
           <CloseIcon />
         </IconButton>
       </div>
+      <div className="c4a-comments-filter">
+        {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form. */}
+        <div aria-label={copy.filter} className="c4a-segmented" role="group">
+          {filters.map(({ id, label, list }) => (
+            <button
+              aria-pressed={filter === id}
+              key={id}
+              onClick={() => setFilter(id)}
+              type="button"
+            >
+              {label}
+              <span className="c4a-segment-count">{list.length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="c4a-panel-body">
         {visible.length === 0 ? (
           <div className="c4a-empty">
-            <p>{filter === 'open' ? copy.emptyOpen : copy.emptyResolved}</p>
-            <p className="c4a-muted">{copy.emptyHint}</p>
+            <p>{shown.empty}</p>
+            {filter === 'resolved' ? null : <p className="c4a-muted">{copy.emptyHint}</p>}
           </div>
         ) : (
           <ul className="c4a-comment-list">
@@ -1132,8 +1141,10 @@ export function CommentsPanel({
                   >
                     <span className="c4a-comment-meta">
                       <Avatar name={comment.authorName} url={comment.authorAvatarUrl} />
-                      <strong>{comment.authorName || copy.unknownAuthor}</strong>
-                      <span className="c4a-muted">{formatDate(comment.createdAt)}</span>
+                      <span className="c4a-comment-who">
+                        <strong>{comment.authorName || copy.unknownAuthor}</strong>
+                        <span className="c4a-muted">{formatDate(comment.createdAt)}</span>
+                      </span>
                       {comment.sentToAssistant || assistantReplied(comment) ? (
                         <span title={copy.sentToAssistant}>
                           <AssistantAvatar small />
@@ -1148,6 +1159,7 @@ export function CommentsPanel({
                     </span>
                     <span className="c4a-muted c4a-truncate">
                       {[
+                        comment.resolvedAt ? copy.resolved : '',
                         comment.target.label,
                         replies
                           ? (replies === 1 ? copy.replyOne : copy.replies).replace(

@@ -108,6 +108,26 @@ version. It never updates itself while your agent works.
 The check only reads the package's public versions from `registry.npmjs.org`. Turn it off with
 `--no-update-check` or the `NO_UPDATE_NOTIFIER=1` environment variable.
 
+## Review links
+
+**Share**, in the Studio, makes a link to the artboards you choose, on `app.canvas4agents.dev`:
+
+- Anyone with the link sees those artboards, your name and the comments. To comment, people sign in
+  with Google or GitHub.
+- The link keeps the version you sent until you choose **Update link**.
+- While the Studio is open, the comments come to your canvas and your replies and resolves go back.
+  Your agent can read them; its own replies stay on your machine.
+- **Stop sharing** deletes the link, its designs and its comments from the service. Your copy of the
+  comments stays in your project.
+
+Comments are saved in the project's `comments.json`, with their authors' names and photo addresses:
+think of that before you publish the folder.
+
+Nothing is sent to the service until you sign in from Share. Set the environment variable
+`CANVAS4AGENTS_REVIEW_URL=off` to remove the button, or to an address to use another service, such as
+a local one. With `--http`, Share is always off. What the service keeps is in the
+[privacy policy](https://canvas4agents.dev/privacy/).
+
 ## Modes and flags
 
 | Command                | What it serves                                                                                       |

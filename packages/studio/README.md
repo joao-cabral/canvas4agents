@@ -83,6 +83,7 @@ They are the props of `StudioApp`, plus `pageZoom`.
 | `routes`                        | Your own routes, before the Studio's.                                                                   |
 | `designFindings`                | A `DesignFindings` store: the Studio shows the design check's findings.                                 |
 | `saveDialog`, `openExports`     | The system's save dialog for Save as…, and Open / Reveal for exports. Only on the person's own machine. |
+| `review`                        | Share, from `createReviewLinks({ url })`. Off without it. Only on the person's own machine.             |
 | `onError`                       | Errors of a request (it answers `500`).                                                                 |
 
 ## Server (Node)

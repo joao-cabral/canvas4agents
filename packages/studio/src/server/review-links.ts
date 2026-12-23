@@ -351,7 +351,9 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     sync,
 
     async status(file) {
-      const saved = await read()
+      // The Studio reads this with all the rest: a damaged file must not keep it from opening.
+      const saved = await read().catch(() => undefined)
+      if (!saved) return { error: `Could not read your review links in ${store}.` }
       const link = saved.links[file.root]
       if (link && saved.token && Date.now() - (syncs.get(file.root)?.at ?? 0) >= interval) {
         sync(file).catch(() => {})

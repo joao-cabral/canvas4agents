@@ -24,6 +24,7 @@ import { createDirectoryStore } from './directory-store.js'
 import { type LiveHub, startLiveHub } from './live-hub.js'
 import { editorOpener, openBrowser } from './open-browser.js'
 import { projectFolder } from './project-folder.js'
+import { reviewServiceUrl } from './review-service.js'
 import { type CanvasMcpOptions, createCanvasMcpServer } from './server.js'
 import { installSkillCommand } from './skill.js'
 import { createUpdateCheck, updateSteps, updateText } from './update-check.js'
@@ -79,6 +80,12 @@ Options:
 install-skill copies the design skill into Claude Code's (~/.claude/skills) or Codex's
 (~/.agents/skills) skills folder, the project's with --project (.claude/skills, .agents/skills),
 or any --dir; --force replaces a copy. With none of them it prints where it would go.
+
+Environment:
+  CANVAS4AGENTS_REVIEW_URL=off
+                          No Share button (review links) in the Studio. Nothing is sent to the
+                          review service until you sign in from Share. Always off with --http.
+                          An address instead of off uses another review service.
 `
 
 const log = (message: string) => process.stderr.write(`[canvas4agents] ${message}\n`)
@@ -176,9 +183,9 @@ async function main() {
     return updateText(found)
   }
 
-  // Review links, while the service is not open to everyone: only for who sets its address.
-  const reviewUrl = process.env.CANVAS4AGENTS_REVIEW_URL
-  const review = reviewUrl && !values.http ? createReviewLinks({ url: reviewUrl }) : undefined
+  // Share, in the Studio. Nothing goes to the service before the person signs in there.
+  const reviewUrl = reviewServiceUrl({ http: values.http !== undefined })
+  const review = reviewUrl ? createReviewLinks({ url: reviewUrl }) : undefined
 
   let project: ToolProject | undefined
   let app: CanvasAppOptions | undefined

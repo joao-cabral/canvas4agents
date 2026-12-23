@@ -3,8 +3,24 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.28
 
+- **Your canvas is out of Git by default, and the same everywhere.** A new project's canvas is in
+  `~/.canvas4agents/projects/`: every session and Git worktree of the project opens the same one,
+  and deleting a worktree loses nothing. A project with a canvas in `.canvas4agents/` keeps it there,
+  and its Git worktrees without one of their own now show it. The Studio's menu of canvas files says
+  where the canvas is and moves it: **Save in the project** (it goes to Git when you commit it) or
+  **Keep on this computer**. `--folder` keeps it in the project, as before. Exports **In the
+  project** still go to `.canvas4agents/exports/` in the project.
+  - Several sessions can change one canvas at the same time: names, order, files and comments no
+    longer overwrite each other.
+  - `@canvas4agents/workspace`: without `folder`, `openProject`, `Project` and `Workspace` follow the
+    rule above; pass `folder: '.canvas4agents'` for the old one, or `earlier` to also find canvases
+    where a host kept them. `Project.root`, `CanvasFile.root` and `Trash.folder` may change while
+    open, and `Workspace.folder` is `undefined` without a `folder`. New: `Project.place`,
+    `Project.move`, `CanvasMoveError`, `CanvasFile.formerRoots`, `withLock`.
+  - `@canvas4agents/studio`: `StudioProject.place`, `StudioApi.moveCanvas`, the `moveCanvas` op and
+    server option.
 - **Comments of review links stay out of your project.** What others write through a link is kept
   in `~/.canvas4agents/review-comments/`, for you only, so it never goes to Git with the canvas.
   The Studio and your agent see them as before. What an earlier version saved in the project moves

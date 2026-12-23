@@ -32,7 +32,7 @@ import { createUpdateCheck, updateSteps, updateText } from './update-check.js'
 const HELP = `canvas4agents-mcp: MCP server for editing HTML documents with version checks.
 
 Usage:
-  canvas4agents-mcp --project [<folder>]  canvas files of a project, in <folder>/.canvas4agents
+  canvas4agents-mcp --project [<folder>]  canvas files of a project
   canvas4agents-mcp --project --live      the same, and the browser editor shows them live
   canvas4agents-mcp --studio [<folder>]   the same, with the Studio app to see and edit them
   canvas4agents-mcp --live [--port 4747]  artboards open in the browser editor
@@ -44,7 +44,10 @@ Options:
   --project [<folder>]    Serve a project's canvas files (default: the current folder, or
                           ~/canvas4agents when that is /, not writable, the home folder or a
                           hidden folder in it, as desktop apps start servers there).
-  --folder <path>         The canvas folder inside the project. Default .canvas4agents.
+                          The canvas is on this computer, out of Git, the same for every
+                          session and Git worktree of the project; or in the project's
+                          .canvas4agents folder when it has one there. The Studio moves it.
+  --folder <path>         Keep the canvas in this folder of the project, always.
   --studio [<folder>]     A project with the live editor and the Studio app on this machine
                           (implies --project and --live). The agent's tools give the Studio's
                           address, and the browser opens on it when the agent creates
@@ -86,6 +89,8 @@ Environment:
                           No Share button (review links) in the Studio. Nothing is sent to the
                           review service until you sign in from Share. Always off with --http.
                           An address instead of off uses another review service.
+  CANVAS4AGENTS_HOME      Your folder of canvases, and of the comments of review links.
+                          Default ~/.canvas4agents.
 `
 
 const log = (message: string) => process.stderr.write(`[canvas4agents] ${message}\n`)
@@ -252,6 +257,7 @@ async function main() {
           // client is on it too (stdio). Over HTTP, "Save as…" saves in the project.
           openExports: !values.http,
           saveDialog: !values.http,
+          moveCanvas: !values.http,
         }),
         projectKey: opened.key,
         projectDirectory: opened.directory,

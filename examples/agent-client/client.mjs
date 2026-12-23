@@ -5,7 +5,7 @@
 //   node examples/agent-client/client.mjs edit --live        # needs the demo (or examples/react) with ?live=1
 //   node examples/agent-client/client.mjs conflict --live
 //   node examples/agent-client/client.mjs edit --dir ./pages
-//   node examples/agent-client/client.mjs edit --project ./my-app   # canvas files in .canvas4agents
+//   node examples/agent-client/client.mjs edit --project ./my-app   # the project's canvas files
 //   node examples/agent-client/client.mjs edit --studio ./my-app    # the same, shown in the Studio
 //
 // `edit`: list → describe → apply (changes the first <h1>) → capture (live).

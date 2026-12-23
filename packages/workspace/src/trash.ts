@@ -34,12 +34,17 @@ const ENTRY = /^[0-9a-z]{9}-[0-9a-f]{8}$/
  * folder, so Undo works after a restart. Keeps the latest {@link TRASH_LIMIT}.
  */
 export class Trash {
-  readonly folder: string
+  readonly #folder: () => string
   readonly limit: number
 
-  constructor(folder: string, options: { limit?: number } = {}) {
-    this.folder = folder
+  /** `folder`: a function when it may move (the canvas of a project). */
+  constructor(folder: string | (() => string), options: { limit?: number } = {}) {
+    this.#folder = typeof folder === 'string' ? () => folder : folder
     this.limit = options.limit ?? TRASH_LIMIT
+  }
+
+  get folder(): string {
+    return this.#folder()
   }
 
   /** Keeps a removal; answers its id. */

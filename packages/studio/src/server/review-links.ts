@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import type { CanvasFile } from '@canvas4agents/workspace'
+import { type CanvasFile, LockedError, withLock } from '@canvas4agents/workspace'
 import type { CanvasComment, CanvasCommentReply } from 'canvas4agents/react'
 import type { StudioShare, StudioSignIn } from '../api.js'
 import { mergeReviewComment, REVIEW_PREFIX } from '../review-comments.js'
@@ -138,10 +138,23 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     // An account of another service (a test one) is not for this one.
     return saved.server === base.origin ? { ...saved, links: saved.links ?? {} } : { links: {} }
   }
-  let writes: Promise<unknown> = Promise.resolve()
+  /** {@link read}, with the file's link brought along when its canvas moved to another folder. */
+  async function readFor(file: CanvasFile): Promise<Saved> {
+    const saved = await read()
+    if (saved.links[file.root]) return saved
+    const before = file.formerRoots.find((root) => saved.links[root])
+    if (!before) return saved
+    await change((current) => {
+      const link = current.links[before]
+      if (!link || current.links[file.root]) return
+      current.links[file.root] = link
+      delete current.links[before]
+    })
+    return read()
+  }
   /** One change at a time, readable by this person only: it has the account's token. */
   function change(apply: (saved: Saved) => void): Promise<void> {
-    const next = writes.then(async () => {
+    return withLock(store, async () => {
       const saved = await read()
       apply(saved)
       await mkdir(path.dirname(store), { recursive: true })
@@ -159,8 +172,6 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
         throw error
       }
     })
-    writes = next.catch(() => {})
-    return next
   }
 
   async function call<T>(route: string, method = 'GET', body?: unknown, token?: string) {
@@ -197,8 +208,8 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     return answer as T
   }
 
-  async function account(): Promise<{ saved: Saved; token: string }> {
-    const saved = await read()
+  async function account(file: CanvasFile): Promise<{ saved: Saved; token: string }> {
+    const saved = await readFor(file)
     if (!saved.token) throw new ReviewError('sign_in', 'Sign in to share.')
     return { saved, token: saved.token }
   }
@@ -265,10 +276,19 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     if (pending === mine) pending = undefined
   }
 
-  async function runSync(file: CanvasFile) {
-    const { saved, token } = await account()
+  /** One sync of a link at a time, in any process: two would send the same reply twice. */
+  async function runSync(file: CanvasFile, wait?: number) {
+    const { saved, token } = await account(file)
     const link = saved.links[file.root]
     if (!link) return
+    await withLock(
+      `${store}.${link.slug}`,
+      () => syncLink(file, link, token),
+      wait === undefined ? {} : { wait },
+    )
+  }
+
+  async function syncLink(file: CanvasFile, link: Link, token: string) {
     const comments = `${linkPath(link)}/comments`
     try {
       for (const comment of (await file.comments()) as CanvasComment[]) {
@@ -329,14 +349,16 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     }
   }
 
-  function sync(file: CanvasFile): Promise<void> {
+  function sync(file: CanvasFile, wait?: number): Promise<void> {
     const state = syncs.get(file.root) ?? { at: 0 }
     syncs.set(file.root, state)
-    state.running ??= runSync(file)
+    state.running ??= runSync(file, wait)
       .then(() => {
         delete state.error
       })
       .catch((error: unknown) => {
+        // Another process is at it: its comments come through the canvas.
+        if (wait === 0 && error instanceof LockedError) return
         state.error = error instanceof ReviewError ? error.message : 'Could not sync the comments.'
         throw error
       })
@@ -348,15 +370,15 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
   }
 
   return {
-    sync,
+    sync: (file) => sync(file),
 
     async status(file) {
       // The Studio reads this with all the rest: a damaged file must not keep it from opening.
-      const saved = await read().catch(() => undefined)
+      const saved = await readFor(file).catch(() => undefined)
       if (!saved) return { error: `Could not read your review links in ${store}.` }
       const link = saved.links[file.root]
       if (link && saved.token && Date.now() - (syncs.get(file.root)?.at ?? 0) >= interval) {
-        sync(file).catch(() => {})
+        sync(file, 0).catch(() => {})
       }
       const now = link ? new Map((await file.state()).map((item) => [item.id, item.version])) : null
       const error = signInError ?? (link && !saved.token ? SIGNED_OUT : syncs.get(file.root)?.error)
@@ -414,7 +436,7 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     },
 
     async share(file, ids) {
-      const { saved, token } = await account()
+      const { saved, token } = await account(file)
       await file.sync(0)
       const wanted = new Set(ids)
       const listed = file.list().filter((artboard) => wanted.has(artboard.id))
@@ -452,7 +474,7 @@ export function createReviewLinks(options: ReviewLinksOptions): ReviewLinks {
     },
 
     async stop(file) {
-      const { saved, token } = await account()
+      const { saved, token } = await account(file)
       const link = saved.links[file.root]
       if (!link) return
       try {

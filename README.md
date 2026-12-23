@@ -26,7 +26,8 @@ The agent reads the current version before every change. If you edited the artbo
 meantime, its change is refused and it reads it again, so your edits stay. Every artboard runs in
 a sandboxed iframe, so the HTML an agent writes stays away from the app.
 
-It works with any MCP client. The canvas is saved in your project as plain HTML files.
+It works with any MCP client. The canvas is saved on your computer as plain HTML files,
+out of Git unless you choose to [save it in the project](#where-your-canvases-live).
 
 **Status: alpha.** It works today, and APIs may change before 1.0.
 
@@ -58,14 +59,14 @@ JSON config:
 }
 ```
 
-Then start a new session and ask: _"Design a landing page for my coffee shop."_ The canvas is saved
-in the folder the agent works in.
+Then start a new session and ask: _"Design a landing page for my coffee shop."_ The canvas belongs
+to the project the agent works in: every session of that project opens the same one.
 
 ### Claude Desktop and ChatGPT
 
 Both apps show the Studio inside the chat (an [MCP App](#the-studio-inside-a-chat), preview): a
 card in the conversation that opens the full Studio in a side panel. Use `--project` with the
-folder where the canvas should live, and `@latest` so npx does not reuse an old cached version.
+folder of your project, and `@latest` so npx does not reuse an old cached version.
 
 Desktop apps do not load your shell's `PATH`. If you installed Node with nvm, fnm or Volta, they
 cannot find `npx`. Run `which npx` in a terminal: use that full path as the command, and put its
@@ -107,7 +108,7 @@ Good to know:
 
 - Keep one canvas4agents server enabled per app. Two servers with the same tools confuse the
   model.
-- Without a folder after `--project`, the canvas goes to `~/canvas4agents` (desktop apps start
+- Without a folder after `--project`, the project is `~/canvas4agents` (desktop apps start
   servers in `/` or in a folder of their own).
 - ChatGPT on the web, or a server on another machine, needs a tunnel: see
   [@canvas4agents/mcp](packages/mcp/README.md#chatgpt-on-the-web-or-a-remote-server).
@@ -193,11 +194,12 @@ the browser. This is a preview: hosts differ in what they support.
 
 ## Where your canvases live
 
-Each project keeps its canvas in a `.canvas4agents/` folder, next to your code:
+On your computer, one folder per project, out of Git:
 
 ```
-my-site/
-└── .canvas4agents/
+~/.canvas4agents/projects/
+└── my-site-3f9a1c0b7d2e/
+    ├── project.json          the project it belongs to
     ├── files.json            the canvas files and their order
     ├── files/
     │   ├── main/             one canvas file ("Main")
@@ -206,23 +208,30 @@ my-site/
     │   │   └── comments.json
     │   └── components/       the "Components" file, if you have one
     ├── .trash/               what "Keep this" removed, for Undo
-    ├── exports/              files you exported "In the project"
     └── settings.json         where Save as… saved last, on this machine
 ```
 
-Comments that others write through a review link are not in this folder: they are kept for you only,
-in `~/.canvas4agents/review-comments/` (`CANVAS4AGENTS_HOME` changes the folder).
+Every session and every Git worktree of the project opens the same canvas, and it stays when a
+worktree is deleted. Each folder of a monorepo has its own. `CANVAS4AGENTS_HOME` changes
+`~/.canvas4agents`.
 
-Tip: commit the canvas with your code, so the designs have history and your team sees them. Leave
-out the files that only matter on your machine:
+**A project that already has a canvas in `.canvas4agents/`** keeps it there: nothing moves by itself.
 
-```gitignore
-.canvas4agents/exports/
-.canvas4agents/.trash/
-.canvas4agents/settings.json
-```
+**To share the canvas with your team, or give it history**, save it in the project: in the Studio,
+open the menu of the canvas files (its name, top left), choose **Saved on this computer…** and then
+**Save in the project**. The canvas moves to `.canvas4agents/` and goes to Git when you commit it; a
+`.gitignore` there leaves out what only matters on your machine. In a Git worktree it goes to the
+main one, so all of them still show it. **Keep on this computer**, in the same menu, moves it back.
 
-Change the folder name with `--folder <path>`.
+Two things are elsewhere: files you export **In the project** go to `.canvas4agents/exports/` in the
+project, and comments that others write through a review link are kept for you only, in
+`~/.canvas4agents/review-comments/`.
+
+If you move or rename a project's folder, its canvas on this computer no longer finds it. Look for
+the old path in the `project.json` files, and copy `files.json` and `files/` from there to
+`.canvas4agents/` in the project's new folder.
+
+`--folder <path>` keeps the canvas in a folder of the project that you choose, always.
 
 ## Packages
 

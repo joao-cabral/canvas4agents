@@ -59,6 +59,7 @@ export async function writeProjectFile(
   data: Uint8Array,
   options: WriteProjectFileOptions = {},
 ): Promise<string> {
+  await mkdir(path.resolve(directory), { recursive: true })
   const root = await realpath(path.resolve(directory))
   const parts = relative.split('/').filter((part) => part && part !== '.')
   if (!parts.length || parts.some((part) => part === '..' || part.includes('\\'))) {

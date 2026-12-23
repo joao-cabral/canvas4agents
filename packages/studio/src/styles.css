@@ -646,6 +646,17 @@
   white-space: normal;
 }
 
+/* Where the canvas is saved (ui/place.tsx), in the Share menu's look. */
+.c4a-studio-place-folder {
+  padding: 6px 8px;
+  border-radius: var(--c4a-radius-sm);
+  background: var(--c4a-surface-sunken);
+  color: var(--c4a-fg);
+  font: 11px / 1.45 var(--c4a-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* The Share menu: a file's review link (ui/share.tsx). */
 .c4a-popover.c4a-studio-share-menu {
   width: min(340px, 100vw - 26px);

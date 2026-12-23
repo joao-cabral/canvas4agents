@@ -1,6 +1,6 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { type CanvasFile, Workspace } from '@canvas4agents/workspace'
@@ -264,6 +264,44 @@ describe('link', () => {
     const kept = await first()
     expect(kept).toMatchObject({ body: 'Orange, please', fromReviewLink: true })
     expect(kept.review ?? kept.access).toBeUndefined()
+  })
+})
+
+describe('a canvas that moves', () => {
+  it('keeps its link and its comments, also when the move was made without the Studio', async () => {
+    await signIn()
+    await review.share(file, ['home'])
+    service.add('Orange, please')
+    await review.sync(file)
+    await mkdir(path.join(dir, 'site'), { recursive: true })
+    // Another process moves it twice: nobody told the links.
+    const other = new Workspace().open(path.join(dir, 'site'))
+    for (const to of ['project', 'computer', 'project'] as const) await other.move(to)
+    await workspace.open(path.join(dir, 'site')).sync(0)
+    expect(file.root).toBe(path.join(dir, 'site/.canvas4agents/files/main'))
+    expect((await review.status(file)).link?.url).toBe(`${O}/r/s1`)
+    expect(await first()).toMatchObject({ body: 'Orange, please' })
+    // The status started a sync: the next one is another.
+    await review.sync(file)
+    service.add('And bigger')
+    await review.sync(file)
+    expect(await comments()).toHaveLength(2)
+    expect(Object.keys(JSON.parse(await readFile(store(), 'utf8')).links)).toEqual([file.root])
+    await review.stop(file)
+    expect(service.link).toBeNull()
+    expect((await review.status(file)).link).toBeUndefined()
+  })
+
+  it('sends a reply once when two servers sync the same link', async () => {
+    await signIn()
+    await review.share(file, ['home'])
+    const remote = service.add('Orange, please')
+    await review.sync(file)
+    await change((comment) => ({ ...comment, replies: [reply('r1', 'Done')] }))
+    const second = createReviewLinks({ url: O, file: store(), fetch: service.fetch, interval: 1e9 })
+    const same = await new Workspace().open(path.join(dir, 'site')).createFile('Main')
+    await Promise.all([review.sync(file), second.sync(same)])
+    expect(remote.replies.map((item) => item.body)).toEqual(['Done'])
   })
 })
 

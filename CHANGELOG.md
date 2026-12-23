@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.27
 
 - **Compare proposals with the current design.** The agent says which artboard its proposals start
   from: that one shows a **Current** tag, with the proposals beside it, and each proposal has a

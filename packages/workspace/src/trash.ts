@@ -21,7 +21,12 @@ export type TrashEntry = {
   readonly createdAt: number
   readonly items: readonly TrashItem[]
   /** The proposal kept, with the design it was made for: a restore makes it a proposal again. */
-  readonly kept?: { readonly id: string; readonly basedOn: string }
+  readonly kept?: {
+    readonly id: string
+    readonly basedOn: string
+    /** Its entry and place before it took the current design's place in a screen. */
+    readonly was?: { readonly artboard: Artboard; readonly index: number }
+  }
 }
 
 /** Removals kept for Undo; the oldest go first. */

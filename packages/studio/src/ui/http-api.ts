@@ -144,6 +144,8 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
       send<StudioArtboard>('POST', `${canvas(file)}/artboards`, input),
     renameArtboard: (file, id, name) =>
       send<StudioArtboard>('PATCH', artboardPath(file, id), { name }),
+    syncScreen: (file, id) =>
+      send<StudioArtboard>('PATCH', artboardPath(file, id), { synced: true }),
     captionArtboard: (file, id, caption) =>
       send<StudioArtboard>('PATCH', artboardPath(file, id), { caption }),
     async deleteArtboard(file, id) {

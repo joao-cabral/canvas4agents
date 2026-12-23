@@ -5,6 +5,7 @@ import {
   EMPTY_ACTIVITY,
   type LayoutItem,
   layoutRows,
+  PLATFORM_NAMES,
   restoreMoves,
 } from 'canvas4agents/agent'
 import { type DesignFinding, findingGroupLines } from 'canvas4agents/agent/findings'
@@ -229,6 +230,8 @@ const SELECTION_DELAY_MS = 150
 const ACTIVITY_INTERVAL_MS = 100
 /** One "the agent works in another file" notice per file at most this often. */
 const NOTICE_MS = 8000
+/** The agent quiet this long after it was asked to update a version: its turn is over. */
+const SCREEN_QUIET_MS = 45_000
 /**
  * A Studio locked on a project the server does not serve: in a chat with two canvas4agents
  * servers (two connectors), the host reached the other one.
@@ -246,8 +249,10 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
 type LayoutStep = { before: LayoutItem[]; after: LayoutItem[]; id: string }
 
 const layoutOf = (list: readonly LayoutItem[]): LayoutItem[] =>
-  list.map(({ id, row, column }) => ({
+  list.map(({ id, row, column, platform, screen }) => ({
     id,
+    ...(platform ? { platform } : {}),
+    ...(screen ? { screen } : {}),
     ...(row ? { row } : {}),
     ...(column ? { column } : {}),
   }))
@@ -846,7 +851,13 @@ function StudioCanvas({
 
   // A comment sent to the agent that it did not answer: "working on it" until its turn is over.
   const [now, setNow] = useState(() => Date.now())
-  const waitingOnAgent = commentList.some((comment) => awaitingAssistant(comment))
+  /** The versions of a screen the agent was asked to bring up to date, until its turn ends. */
+  const [updatingScreen, setUpdatingScreen] = useState<{ ids: string[]; at: number }>()
+  const screenWaits =
+    updatingScreen !== undefined &&
+    (activity.status.busy ||
+      now - Math.max(updatingScreen.at, activity.events.at(-1)?.at ?? 0) < SCREEN_QUIET_MS)
+  const waitingOnAgent = screenWaits || commentList.some((comment) => awaitingAssistant(comment))
   useEffect(() => {
     if (!waitingOnAgent) return
     const timer = setInterval(() => setNow(Date.now()), 5000)
@@ -1084,6 +1095,19 @@ function StudioCanvas({
     [api, file.key, refresh, setStatus],
   )
 
+  /** A person says the versions of a screen agree as they are. */
+  const syncScreen = useCallback(
+    (id: string) => {
+      // What is being saved counts: the versions to agree on are the ones shown.
+      filesRef.current
+        .settle()
+        .then(() => api.syncScreen?.(file.key, id))
+        .then(() => refresh())
+        .catch((cause) => setStatus(`Could not save it: ${message(cause)}`))
+    },
+    [api, file.key, refresh, setStatus],
+  )
+
   /** Deletes an artboard: its "⋯" menu asks first. */
   const remove = (id: string) => {
     attempt(async () => {
@@ -1136,7 +1160,7 @@ function StudioCanvas({
     if (!history.latest || !step || !save) return false
     stack.pop()
     const goal = direction === 'undo' ? step.before : step.after
-    const moves = restoreMoves(filesRef.current.artboards, goal)
+    const moves = restoreMoves<LayoutItem>(filesRef.current.artboards, goal)
     if (!moves) {
       layoutChanged()
       setStatus(`Could not ${direction} the move of ${nameOf(step.id)}: its row is gone`)
@@ -1183,6 +1207,22 @@ function StudioCanvas({
     void tell(
       { ...noteMessage(item, place), ...(instruction ? { instruction } : {}) },
       `Sent <${current.node.tag}> to the chat`,
+    )
+  }
+
+  /** Asks the agent to bring versions of a screen up to date with the one that changed. */
+  const updateScreen = (targets: string[], base: string) => {
+    const [first] = targets
+    if (!first) return
+    const named = (id: string) => {
+      const platform = files.artboards.find((artboard) => artboard.id === id)?.platform
+      return `${platform ? PLATFORM_NAMES[platform] : 'other'} (${file.slug}:${id})`
+    }
+    setUpdatingScreen({ ids: targets, at: Date.now() })
+    setNow(Date.now())
+    sendArtboard(
+      first,
+      `Bring ${targets.length > 1 ? 'these versions' : 'this version'} of the screen up to date with the ${named(base)} one, which changed: ${targets.map(named).join(', ')}. Bring over what changed in content and design, and keep each platform's own navigation, controls and type. Pass synced: true in the last canvas_apply of each.`,
     )
   }
 
@@ -1912,6 +1952,9 @@ function StudioCanvas({
             renderArtboardActions={artboardActions}
             {...(files.arrange && editor.editable ? { onArrange: arrangeArtboards } : {})}
             {...(api.captionArtboard && editor.editable ? { onCaption: captionArtboard } : {})}
+            {...(api.syncScreen ? { onScreenSynced: syncScreen } : {})}
+            {...(host ? { onScreenUpdate: updateScreen } : {})}
+            {...(screenWaits && updatingScreen ? { screenUpdating: updatingScreen.ids } : {})}
             {...(chatPrompt ? { prompt: chatPrompt } : {})}
             settingsOpen={panel === 'settings'}
             toolbarExtras={

@@ -201,6 +201,8 @@ export type StudioOps = {
   renameArtboard: { args: { file: string; id: string; name: string }; result: StudioArtboard }
   /** Changes an artboard's caption; an empty one removes it. */
   captionArtboard: { args: { file: string; id: string; caption: string }; result: StudioArtboard }
+  /** The versions of a screen agree as they are now. */
+  syncScreen: { args: { file: string; id: string }; result: StudioArtboard }
   deleteArtboard: { args: { file: string; id: string }; result: undefined }
   /** Keeps one proposal; the rest of its group (and the current design, if asked) goes to the trash. */
   keepProposal: {
@@ -286,6 +288,7 @@ export const STUDIO_OPS = [
   'createArtboard',
   'renameArtboard',
   'captionArtboard',
+  'syncScreen',
   'deleteArtboard',
   'keepProposal',
   'restoreProposals',
@@ -601,6 +604,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             ...(from?.width ? { width: from.width } : {}),
             ...(from?.caption ? { caption: from.caption } : {}),
             ...(from?.basedOn ? { basedOn: from.basedOn } : {}),
+            ...(from?.platform ? { platform: from.platform } : {}),
           },
         ],
         from?.group,
@@ -624,6 +628,12 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       const changed = await file.setCaption(id, args.caption)
       if (!changed) throw notFound('not found')
       return ((await listed(file, id)) ?? changed) as StudioArtboard
+    },
+
+    async syncScreen(args) {
+      const [file, id] = await artboardOf(args.file, args.id)
+      if (!(await file.syncScreen(id))) throw notFound('no other version')
+      return (await listed(file, id)) as StudioArtboard
     },
 
     async deleteArtboard(args) {

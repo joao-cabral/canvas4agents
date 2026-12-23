@@ -172,6 +172,24 @@ export {
 } from './partial-json.js'
 export { replySavedComment, toLiveComments } from './saved-comments.js'
 export {
+  isPhone,
+  isPlatform,
+  PLATFORM_NAMES,
+  PLATFORMS,
+  type Platform,
+  type Screen,
+  type ScreenItem,
+  type ScreenStatus,
+  type ScreenSync,
+  type ScreenVersion,
+  screenOf,
+  screenStatus,
+  screensOf,
+  syncScreen,
+  takeScreenPlace,
+  withSync,
+} from './screens.js'
+export {
   createMemoryStore,
   type DocumentInfo,
   type DocumentStore,

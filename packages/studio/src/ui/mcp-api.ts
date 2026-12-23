@@ -147,6 +147,7 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
       call<StudioSaveResult>('saveArtboard', { file, id, html, baseVersion, seen: [...seen] }),
     createArtboard: (file, input) => call<StudioArtboard>('createArtboard', { file, ...input }),
     renameArtboard: (file, id, name) => call<StudioArtboard>('renameArtboard', { file, id, name }),
+    syncScreen: (file, id) => call<StudioArtboard>('syncScreen', { file, id }),
     captionArtboard: (file, id, caption) =>
       call<StudioArtboard>('captionArtboard', { file, id, caption }),
     deleteArtboard: (file, id) => run('deleteArtboard', { file, id }),

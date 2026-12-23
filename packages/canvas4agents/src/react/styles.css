@@ -480,6 +480,236 @@
   font-size: 12px;
   line-height: 18px;
 }
+/* The platform a phone screen is for. */
+.c4a-artboard-platform {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c4a-fg) 22%, transparent);
+  color: var(--c4a-fg-muted);
+}
+/* Narrow: the name first. */
+@container c4a-artboard-header (max-width: 159px) {
+  .c4a-artboard-grip {
+    display: none;
+  }
+  .c4a-artboard-platform {
+    display: none;
+  }
+}
+/* The device around an artboard (`frame/device.tsx`), in page px. */
+.c4a-device {
+  position: absolute;
+  pointer-events: none;
+}
+.c4a-device-phone {
+  background: #0b0b0d;
+  box-shadow:
+    0 0 0 3px #6b6b72,
+    0 24px 48px rgb(0 0 0 / 0.3);
+}
+.c4a-device-phone > i {
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: #6b6b72;
+}
+.c4a-device-phone > [data-key="up"] {
+  top: 170px;
+  left: -7px;
+  height: 60px;
+}
+.c4a-device-phone > [data-key="down"] {
+  top: 244px;
+  left: -7px;
+  height: 60px;
+}
+.c4a-device-phone > [data-key="power"] {
+  top: 200px;
+  right: -7px;
+  height: 96px;
+}
+/* Android phones have every key on the right. */
+.c4a-device-phone[data-platform="android"] > [data-key="up"] {
+  top: 150px;
+  right: -7px;
+  left: auto;
+  height: 104px;
+}
+.c4a-device-phone[data-platform="android"] > [data-key="down"] {
+  display: none;
+}
+.c4a-device-phone[data-platform="android"] > [data-key="power"] {
+  top: 280px;
+  height: 60px;
+}
+.c4a-device-camera {
+  position: absolute;
+  left: 50%;
+  background: #0b0b0d;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.c4a-device-camera[data-platform="ios"] {
+  top: 11px;
+  width: 120px;
+  height: 35px;
+  border-radius: 18px;
+}
+.c4a-device-camera[data-platform="android"] {
+  top: 14px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+}
+.c4a-device-window {
+  background: #e9e9ec;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.22),
+    0 20px 44px rgb(0 0 0 / 0.26);
+  overflow: hidden;
+}
+.c4a-device-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  color: #3f3f46;
+  font-size: 13px;
+}
+.c4a-device-bar svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+}
+.c4a-device-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-device-lights {
+  display: flex;
+  gap: 8px;
+}
+.c4a-device-lights > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: #ff5f57;
+}
+.c4a-device-lights > i:nth-child(2) {
+  background: #febc2e;
+}
+.c4a-device-lights > i:nth-child(3) {
+  background: #28c840;
+}
+.c4a-device-window[data-platform="macos"] .c4a-device-title {
+  margin-right: 64px;
+  font-weight: 600;
+  text-align: center;
+}
+.c4a-device-window[data-platform="web"] .c4a-device-title {
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  line-height: 28px;
+}
+.c4a-device-window[data-platform="windows"] .c4a-device-bar {
+  padding-right: 0;
+}
+.c4a-device-window[data-platform="linux"] .c4a-device-title {
+  margin-left: 34px;
+  font-weight: 700;
+  text-align: center;
+}
+.c4a-device-close {
+  flex: none;
+  height: 22px;
+  border-radius: 11px;
+  background: #d4d4d8;
+}
+/* The versions of a screen: a frame under them, with the screen's name and a notice when some are
+   behind another that changed. */
+.c4a-screen {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0 solid color-mix(in srgb, var(--c4a-fg) 22%, transparent);
+}
+.c4a-screen[data-moving] {
+  opacity: 0.35;
+}
+.c4a-screen-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  transform-origin: top left;
+  container: c4a-screen-bar / inline-size;
+}
+.c4a-screen-name {
+  flex: 1 1 64px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--c4a-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4a-screen-name[data-draggable] {
+  touch-action: none;
+  cursor: grab;
+}
+.c4a-screen-name:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-screen-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--c4a-fg-muted);
+  font-size: 13px;
+}
+.c4a-screen-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4a-artboard-name > .c4a-behind-dot {
+  margin: 0 6px 0 2px;
+}
+.c4a-behind-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #d97706;
+}
+.c4a-screen-bar .c4a-keep-button {
+  flex: none;
+}
+/* Narrow: the dot (its text is the tooltip) and the button. */
+@container c4a-screen-bar (max-width: 419px) {
+  .c4a-behind-dot + .c4a-screen-text {
+    display: none;
+  }
+}
+@container c4a-screen-bar (max-width: 199px) {
+  .c4a-keep-button {
+    display: none;
+  }
+}
 /* The caption: a line of its own under the name (the header wraps upwards, so its first line is
    the lowest one), and none on an artboard too narrow on screen to read it. */
 .c4a-artboard-caption {

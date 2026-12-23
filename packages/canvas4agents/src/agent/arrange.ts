@@ -8,6 +8,7 @@
 // without rows is one row, as before, and `column` anchors an artboard under another one even
 // when the row has fewer artboards.
 
+import { type Platform, type ScreenItem, screenOf, screensOf } from './screens.js'
 import { contentVersion } from './version.js'
 
 /** What the layout needs of an artboard. `column` is 1-based: the leftmost column is 1. */
@@ -15,6 +16,11 @@ export interface LayoutItem {
   readonly id: string
   readonly row?: string
   readonly column?: number
+  /**
+   * The versions of a screen (`screensOf`) are one block: they share a column and move together.
+   */
+  readonly platform?: Platform
+  readonly screen?: string
 }
 
 /** One row of the layout, top to bottom. */
@@ -85,12 +91,8 @@ export function layoutRows<T extends LayoutItem>(items: readonly T[]): LayoutRow
     row.items.push(item)
   }
   return [...rows.values()].map((row, index) => {
-    let previous = 0
-    const cells = row.items.map((item) => {
-      const column = Math.max(validColumn(item.column) ? item.column : 1, previous + 1)
-      previous = column
-      return { item, column }
-    })
+    const columns = columnsOf(row)
+    const cells = row.items.map((item, at) => ({ item, column: columns[at] as number }))
     return { number: index + 1, ...(row.name === undefined ? {} : { name: row.name }), cells }
   })
 }
@@ -126,7 +128,7 @@ type Row<T> = { name?: string; items: T[] }
 /**
  * The list after `moves`, in order; the input is not changed. Throws an {@link ArrangeError}
  * when a move names an artboard or row the layout does not have, or cannot be made: then no move
- * counts. Rows left empty go away.
+ * counts. Rows left empty go away. The versions of a screen move together.
  */
 export function arrange<T extends LayoutItem>(
   items: readonly T[],
@@ -140,7 +142,7 @@ export function arrange<T extends LayoutItem>(
   for (const [index, move] of moves.entries()) {
     const at = moves.length > 1 ? `Move ${index + 1}: ` : ''
     try {
-      if (move.op === 'move') moveArtboards(rows, known, move)
+      if (move.op === 'move') moveArtboards(rows, known, withScreens(items, move))
       else if (move.op === 'moveRow') moveRow(rows, move)
       else if (move.op === 'renameRow') renameRow(rows, move)
       else
@@ -152,12 +154,61 @@ export function arrange<T extends LayoutItem>(
       throw error
     }
   }
+  keepScreensTogether(rows)
   return rows.flatMap((row) =>
     row.items.map((item) => {
       const { row: _row, ...rest } = item as T & { row?: string }
       return (row.name === undefined ? rest : { ...rest, row: row.name }) as T
     }),
   )
+}
+
+/** A move with the other versions of each artboard it names, and a place that splits no screen. */
+function withScreens<T extends LayoutItem>(
+  items: readonly T[],
+  move: Extract<ArrangeMove, { op: 'move' }>,
+): Extract<ArrangeMove, { op: 'move' }> {
+  if (!Array.isArray(move.artboards) || !screensOf(items).length) return move
+  const ref = move.below ?? move.before ?? move.after
+  const versions = (id: string) => screenOf(items, id)?.members.map((member) => member.id) ?? [id]
+  const ids: string[] = []
+  for (const id of move.artboards) {
+    const all = versions(id)
+    // Next to another version of its own screen, it changes places within it.
+    const alone = ref !== undefined && ref !== id && all.includes(ref)
+    for (const each of alone
+      ? [id]
+      : all.filter((other) => !move.artboards.includes(other) || other === id)) {
+      if (!ids.includes(each)) ids.push(each)
+    }
+  }
+  // An artboard named twice is still an error.
+  const repeated = move.artboards.filter((id, at) => move.artboards.indexOf(id) !== at)
+  const moved = { ...move, artboards: [...ids, ...repeated] }
+  if (ref === undefined) return moved
+  const all = versions(ref)
+  if (all.some((id) => ids.includes(id))) return moved
+  return {
+    ...moved,
+    ...(move.before !== undefined ? { before: all[0] as string } : {}),
+    ...(move.after !== undefined ? { after: all.at(-1) as string } : {}),
+  }
+}
+
+/** Puts the versions of each screen right after its first one. */
+function keepScreensTogether<T extends LayoutItem>(rows: Row<T>[]): void {
+  for (const { members } of screensOf<T & ScreenItem>(rows.flatMap((row) => row.items))) {
+    const [first, ...others] = members as [T, ...T[]]
+    for (const row of rows) {
+      row.items = row.items.filter((item) => !others.some((other) => other.id === item.id))
+    }
+    const row = rows.find((entry) => entry.items.some((item) => item.id === first.id)) as Row<T>
+    const at = row.items.findIndex((item) => item.id === first.id)
+    row.items.splice(at + 1, 0, ...others.map((other) => anchored(other)))
+  }
+  for (let index = rows.length - 1; index >= 0; index--) {
+    if (!rows[index]?.items.length) rows.splice(index, 1)
+  }
 }
 
 /**
@@ -223,7 +274,7 @@ export function restoreMoves<T extends LayoutItem>(
       }
     }
   }
-  candidates.push(rebuild(before))
+  candidates.push(rebuild(before, current))
   for (const moves of candidates) {
     try {
       if (layoutVersion(arrange(current, moves)) === target) return moves
@@ -238,7 +289,10 @@ export function restoreMoves<T extends LayoutItem>(
  * Every artboard placed again, row by row, into new rows with names no row has, which then get
  * their own names. Never gives a row without a name.
  */
-function rebuild<T extends LayoutItem>(rows: readonly LayoutRow<T>[]): ArrangeMove[] {
+function rebuild<T extends LayoutItem>(
+  rows: readonly LayoutRow<T>[],
+  items: readonly T[],
+): ArrangeMove[] {
   const taken = new Set(rows.map((row) => row.name?.toLowerCase()))
   let seed = 1
   const temporary = rows.map(() => {
@@ -247,14 +301,20 @@ function rebuild<T extends LayoutItem>(rows: readonly LayoutRow<T>[]): ArrangeMo
     return `↺ ${seed}`
   })
   const moves: ArrangeMove[] = rows.flatMap((row, index) =>
-    row.cells.map(
-      (cell): ArrangeMove => ({
-        op: 'move',
-        artboards: [cell.item.id],
-        row: temporary[index] as string,
-        column: cell.column,
-      }),
-    ),
+    row.cells.flatMap((cell, at): ArrangeMove[] => {
+      // A screen goes in one move, its versions named in their old order.
+      const versions = screenOf(items, cell.item.id)?.members.map((member) => member.id) ?? []
+      const together = row.cells.filter((other) => versions.includes(other.item.id))
+      if (at > 0 && together.length && together[0] !== cell) return []
+      return [
+        {
+          op: 'move',
+          artboards: together.length ? together.map((other) => other.item.id) : [cell.item.id],
+          row: temporary[index] as string,
+          column: cell.column,
+        },
+      ]
+    }),
   )
   rows.forEach((row, index) => {
     if (row.name !== undefined) moves.push({ op: 'renameRow', row: index + 1, name: row.name })
@@ -302,10 +362,15 @@ function newRowName(rows: readonly Row<unknown>[]): string {
   return `Row ${number}`
 }
 
-/** The column of each artboard of a row, as {@link layoutRows} gives it. */
+/** The column of each artboard of a row: one for all the versions of a screen. */
 function columnsOf<T extends LayoutItem>(row: Row<T>): number[] {
+  const screens = screensOf<T & ScreenItem>(row.items)
   let previous = 0
+  let last: unknown
   return row.items.map((item) => {
+    const screen = screens.find(({ members }) => members.some((member) => member.id === item.id))
+    if (screen && screen === last) return previous
+    last = screen
     previous = Math.max(validColumn(item.column) ? item.column : 1, previous + 1)
     return previous
   })

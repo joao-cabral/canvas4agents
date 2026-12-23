@@ -18,7 +18,7 @@ import {
   layoutRows,
   layoutVersion,
 } from '../../agent/arrange.js'
-import type { GridItem, GridPlace } from './grid.js'
+import { blocksOf, type GridItem, type GridPlace } from './grid.js'
 
 /** A bar in world px (`axis: 'y'` is vertical). */
 export type DropIndicator = { kind: 'line'; axis: 'x' | 'y'; x: number; y: number; length: number }
@@ -68,10 +68,15 @@ type Row = { cells: Cell[]; name?: string }
  * (over itself, or a place that leaves the layout as it is).
  */
 export function dropTarget(input: DropInput): DropTarget | undefined {
-  const { items, places, dragged, point, gap, rowGap, zoom } = input
-  const rows: Row[] = layoutRows(items).map((row: LayoutRow<GridItem>, index) => {
+  const { items, places, point, gap, rowGap, zoom } = input
+  // The versions of a screen are dragged, and dropped on, as one block.
+  const blocks = blocksOf(items)
+  const dragged = blocks.find((block) => block.inside.has(input.dragged))?.id ?? input.dragged
+  const rows: Row[] = layoutRows(blocks).map((row: LayoutRow<GridItem>, index) => {
     const cells = row.cells.map(({ item, column }) => {
-      const place = places.get(item.id) ?? { left: 0, top: 0 }
+      const first = places.get(item.id) ?? { left: 0, top: 0 }
+      const at = blocks.find((block) => block.id === item.id)?.inside.get(item.id)
+      const place = { left: first.left - (at?.left ?? 0), top: first.top - (at?.top ?? 0) }
       return { id: item.id, row: index, column, ...place, width: item.width, height: item.height }
     })
     return { cells, ...(row.name === undefined ? {} : { name: row.name }) }

@@ -1,21 +1,34 @@
 // "Keep this" on a proposal: an artboard of a group (variations made together, such as an agent's
 // "Proposal A" and "Proposal B") keeps its place and the rest of its group goes, with an undo.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ScreenItem, type ScreenSync, takeScreenPlace } from '../../agent/screens.js'
 import type { CanvasEditor } from '../editor/use-canvas-editor.js'
 import { CheckIcon } from '../icons.js'
 import type { CanvasArtboard } from '../types.js'
 
-type Grouped = { id: string; name?: string; group?: string; basedOn?: string }
+type Grouped = ScreenItem &
+  ScreenSync & {
+    name?: string
+    group?: string
+    basedOn?: string
+    row?: string
+    column?: number
+  }
 
 /**
  * The artboards of `id`'s group besides it, or none when it is not in a group. The current design
- * it was made for (`basedOn`) is not one of them, even in the same group.
+ * it was made for (`basedOn`) is not one of them, even in the same group, nor is an artboard for
+ * another platform.
  */
 export function proposalSiblings<T extends Grouped>(artboards: readonly T[], id: string): T[] {
-  const { group, basedOn } = artboards.find((artboard) => artboard.id === id) ?? {}
+  const { group, basedOn, platform } = artboards.find((artboard) => artboard.id === id) ?? {}
   return group
     ? artboards.filter(
-        (artboard) => artboard.group === group && artboard.id !== id && artboard.id !== basedOn,
+        (artboard) =>
+          artboard.group === group &&
+          artboard.id !== id &&
+          artboard.id !== basedOn &&
+          (!platform || !artboard.platform || artboard.platform === platform),
       )
     : []
 }
@@ -40,6 +53,8 @@ export type KeptProposal<T extends Grouped = CanvasArtboard> = {
   removed: { artboard: T; index: number }[]
   /** The current design, when the kept one replaced it (it is in `removed` too). */
   replaced?: T
+  /** Where the kept one was, when it took the current design's place in a screen. */
+  from?: number
 }
 
 /**
@@ -60,14 +75,19 @@ export function keepProposal<T extends Grouped>(
   const removed = artboards.flatMap((artboard, index) =>
     others.has(artboard) ? [{ artboard, index }] : [],
   )
+  const { basedOn: _basedOn, ...rest } = kept
+  const settled = (kept.basedOn ? rest : kept) as T
+  if (replaced?.screen) {
+    const left = artboards.filter((artboard) => artboard === replaced || !others.has(artboard))
+    return {
+      artboards: takeScreenPlace(left, settled, replaced),
+      result: { kept, removed, replaced, from: artboards.indexOf(kept) },
+    }
+  }
   return {
     artboards: artboards
       .filter((artboard) => !others.has(artboard))
-      .map((artboard) => {
-        if (artboard !== kept || !kept.basedOn) return artboard
-        const { basedOn: _basedOn, ...settled } = kept
-        return settled as T
-      }),
+      .map((artboard) => (artboard === kept ? settled : artboard)),
     result: { kept, removed, ...(replaced ? { replaced } : {}) },
   }
 }
@@ -77,7 +97,22 @@ export function restoreProposals<T extends Grouped>(
   artboards: readonly T[],
   result: KeptProposal<T>,
 ): T[] {
-  const { kept } = result
+  const { kept, from } = result
+  if (from !== undefined) {
+    // It leaves the screen and goes back among the others, which return with it.
+    return restoreProposals(
+      artboards.filter((artboard) => artboard.id !== kept.id),
+      {
+        kept,
+        removed: [
+          ...result.removed,
+          ...(artboards.some((artboard) => artboard.id === kept.id)
+            ? [{ artboard: kept, index: from }]
+            : []),
+        ],
+      },
+    )
+  }
   const next = artboards.map((artboard) =>
     artboard.id === kept.id && kept.basedOn && !artboard.basedOn
       ? { ...artboard, basedOn: kept.basedOn }

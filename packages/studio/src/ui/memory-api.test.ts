@@ -94,6 +94,33 @@ describe('memoryStudioApi', () => {
     expect(await api.captionArtboard?.(file, 'home', '')).not.toHaveProperty('caption')
   })
 
+  test('the versions of a screen agree again when a person says so', async () => {
+    const api = memoryStudioApi({
+      projects: [
+        {
+          name: 'P',
+          files: [
+            {
+              name: 'Main',
+              artboards: [
+                { id: 'i', name: 'I', html: 'i', platform: 'ios', screen: 'Home' },
+                { id: 'a', name: 'A', html: 'a', platform: 'android', screen: 'Home' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const key = (await api.state()).projects[0]?.file.key ?? ''
+    const synced = async () =>
+      ((await api.state()).projects[0]?.artboards ?? []).map((item) => item.synced === item.version)
+    expect(await synced()).toEqual([true, true])
+    await api.saveArtboard(key, 'i', 'new', contentVersion('i'), [])
+    expect(await synced()).toEqual([false, true])
+    await api.syncScreen?.(key, 'a')
+    expect(await synced()).toEqual([true, true])
+  })
+
   test('keeps one proposal and restores the others in place', async () => {
     const api = seed()
     const proposals = (await api.state('demo', 'proposals')).projects[0]

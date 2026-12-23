@@ -529,6 +529,9 @@ async function artboardRoute(
   }
   if (req.method === 'PATCH') {
     const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
+    if (body.name === undefined && body.synced === true) {
+      return json(res, 200, await backend.syncScreen({ file, id }))
+    }
     if (body.name === undefined && body.caption !== undefined) {
       const caption = body.caption as string
       return json(res, 200, await backend.captionArtboard({ file, id, caption }))

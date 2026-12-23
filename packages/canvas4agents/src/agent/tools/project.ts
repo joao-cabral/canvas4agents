@@ -11,6 +11,7 @@ import type {
   LiveExportOptions,
   LiveRect,
 } from '../live.js'
+import type { Platform } from '../screens.js'
 import type { DocumentStore } from '../store.js'
 
 /**
@@ -27,6 +28,13 @@ export type ToolArtboard = {
   caption?: string
   /** Id of the artboard (same file) it is a proposal for: the current design. */
   basedOn?: string
+  platform?: Platform
+  /** The screen's name, shared by its versions for other platforms (`screensOf`). */
+  screen?: string
+  /** The version it had when they last agreed. */
+  synced?: string
+  /** The changed versions it is up to date with, by id. */
+  matches?: Readonly<Record<string, string>>
 }
 
 /** What `ToolFile.arrange` answers: the new layout, or `conflict` when it changed since `baseVersion`. */
@@ -41,6 +49,7 @@ export type ToolArtboardInput = {
   caption?: string
   /** Id in the same file. */
   basedOn?: string
+  platform?: Platform
 }
 
 /**
@@ -70,13 +79,25 @@ export interface ToolFile {
   /**
    * New artboards after the others (variations share `group`), or at `place` in the layout (only
    * asked of a file with `arrange`; a bad place throws an `ArrangeError` before anything is
-   * written). Without it, no canvas_create.
+   * written). `versions` (only asked of a file with `syncScreen`): `screen` names a screen made in
+   * several versions, `versionOf` is the artboard the inputs are other versions of, for
+   * `currentPlatform` when it has no platform. Without `create`, no canvas_create.
    */
   create?(
     inputs: readonly ToolArtboardInput[],
     group?: string,
     place?: ArrangePlace,
+    versions?: { screen?: string; versionOf?: string; currentPlatform?: Platform },
   ): Promise<ToolArtboard[]>
+  /**
+   * `ids` (default: every version) are up to date with the other versions of the screen `id` is
+   * in, at these versions by id (`syncScreen` in `canvas4agents/agent`). `false` when `id` has no
+   * other version. Without it, the file has no screens in several versions.
+   */
+  syncScreen?(
+    id: string,
+    options: { ids?: readonly string[]; versions: Record<string, string> },
+  ): Promise<boolean>
   /**
    * Moves artboards and rows of the layout (`arrange` in `canvas4agents/agent`), only when it is
    * still at `baseVersion` (`layoutVersion` of `artboards()`); a bad move throws an

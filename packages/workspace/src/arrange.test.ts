@@ -315,3 +315,146 @@ describe('proposals for a current design', () => {
     expect((await listed())?.caption).toBe('Two columns.')
   })
 })
+
+describe('the versions of a screen for several platforms', () => {
+  const setup = async () => {
+    const directory = await temporary()
+    const project = new Project(directory)
+    const main = await project.createFile('App')
+    const tools = createCanvasTools({ project: toolProject(project) })
+    const run = async (name: string, input: unknown) => {
+      const tool = tools.find((entry) => entry.name === name) as CanvasTool
+      return (await tool.run(input)).text
+    }
+    const listed = async (id: string) => {
+      const list = JSON.parse(await run('canvas_list', { file: 'app' })) as {
+        files: {
+          artboards: {
+            id: string
+            version: string
+            screenState?: string
+            otherVersions?: Record<string, string>
+          }[]
+        }[]
+      }
+      return list.files[0]?.artboards.find((entry) => entry.id === `app:${id}`)
+    }
+    const change = async (id: string, text: string, synced?: boolean) =>
+      JSON.parse(
+        await run('canvas_apply', {
+          id: `app:${id}`,
+          baseVersion: (await listed(id))?.version,
+          operations: [{ op: 'setText', selector: 'h1', content: text }],
+          ...(synced === undefined ? {} : { synced }),
+        }),
+      ) as { screen?: string }
+    const state = async (id: string) => (await listed(id))?.screenState
+    return { directory, main, run, listed, state, change }
+  }
+  const three = ['ios', 'android', 'web'].map((platform) => ({
+    name: platform,
+    html: page(platform),
+    platform,
+  }))
+
+  it('says which are behind until each is brought up to date, also after a restart', async () => {
+    const { directory, main, run, listed, state, change } = await setup()
+    for (const artboards of [three.slice(0, 1), [three[0], three[0]]]) {
+      await expect(run('canvas_create', { screen: 'Home', artboards })).rejects.toThrow()
+    }
+    await run('canvas_create', { file: 'App', screen: 'Home', artboards: three })
+    expect(await listed('ios')).toMatchObject({
+      screenState: 'up to date',
+      otherVersions: { android: 'app:android', web: 'app:web' },
+    })
+
+    expect((await change('ios', 'New')).screen).toContain('Android (app:android), Web (app:web)')
+    expect(await state('ios')).toBe('changed: Android, Web without it')
+    expect(await state('web')).toBe('behind: iOS changed')
+
+    const left = (await change('android', 'New', true)).screen
+    expect(left).toContain('Web (app:web)')
+    expect(left).not.toContain('Android')
+    expect(await state('android')).toBe('up to date')
+    const again = new Project(directory)
+    await again.sync(0)
+    const file = again.file('app')
+    await file?.sync(0)
+    expect(file?.list()).toEqual(main.list())
+
+    expect((await change('web', 'New', true)).screen).toBeUndefined()
+    expect(await state('ios')).toBe('up to date')
+    expect(main.get('android')?.matches).toBeUndefined()
+
+    await change('ios', 'x')
+    await change('web', 'y')
+    expect(await state('ios')).toBe('changed: Android, Web without it; behind: Web changed')
+    expect(await main.syncScreen('android')).toBe(true)
+    expect(await state('ios')).toBe('up to date')
+  })
+
+  it('adds versions to a screen, one per platform', async () => {
+    const { main, run, state, change } = await setup()
+    await main.create([
+      { name: 'Home', html: page('Home') },
+      { name: 'Other', html: page('Other') },
+    ])
+    const add = (platforms: string[], currentPlatform?: string) =>
+      run('canvas_create', {
+        versionOf: 'app:home',
+        ...(currentPlatform ? { currentPlatform } : {}),
+        artboards: platforms.map((platform) => ({ name: platform, html: page('b'), platform })),
+      })
+    await expect(add(['android'])).rejects.toThrow('currentPlatform')
+    await add(['android', 'web'], 'ios')
+    expect(main.list().map(({ id, platform, screen }) => [id, platform, screen])).toEqual([
+      ['home', 'ios', 'Home'],
+      ['android', 'android', 'Home'],
+      ['web', 'web', 'Home'],
+      ['other', undefined, undefined],
+    ])
+    for (const platform of ['ios', 'web']) {
+      await expect(add([platform])).rejects.toThrow('already has its')
+    }
+    // Made from the design as it is: it has the change the older ones lack.
+    await change('home', 'New')
+    await add(['linux'])
+    expect(await state('linux')).toBe('up to date')
+    expect(await state('web')).toBe('behind: iOS changed')
+  })
+
+  it('keeps a proposal without touching the other platforms, in the screen when it replaces', async () => {
+    const { main, run, state } = await setup()
+    await run('canvas_create', { file: 'App', screen: 'Home', artboards: three })
+    await run('canvas_create', {
+      group: 'Home',
+      basedOn: 'app:ios',
+      artboards: [
+        { name: 'A', html: page('A') },
+        { name: 'B', html: page('B') },
+      ],
+    })
+    // Under the screen, for its platform.
+    expect(grid(main.list())).toEqual(['-: ios@1 android@1 web@1', 'Row 2: home-a@1 home-b@2'])
+    expect(main.get('home-a')?.platform).toBe('ios')
+    const before = main.list()
+
+    const plain = await main.keep('home-a')
+    if (!plain.ok) throw new Error(plain.error)
+    expect(main.list().map((item) => item.id)).toEqual(['ios', 'android', 'web', 'home-a'])
+    await main.restore(plain.trash)
+    expect(main.list()).toEqual(before)
+
+    const replaced = await main.keep('home-a', { replaceCurrent: true })
+    if (!replaced.ok) throw new Error(replaced.error)
+    expect(main.list().map(({ id, screen }) => [id, screen])).toEqual([
+      ['home-a', 'Home'],
+      ['android', 'Home'],
+      ['web', 'Home'],
+    ])
+    expect(await state('android')).toBe('behind: iOS changed')
+    expect(await main.restore(replaced.trash)).toEqual(['ios', 'home-b'])
+    expect(main.list()).toEqual(before)
+    expect((await main.read('home-a'))?.html).toBe(page('A'))
+  })
+})

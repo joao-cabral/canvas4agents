@@ -210,6 +210,9 @@ my-site/
     └── settings.json         where Save as… saved last, on this machine
 ```
 
+Comments that others write through a review link are not in this folder: they are kept for you only,
+in `~/.canvas4agents/review-comments/` (`CANVAS4AGENTS_HOME` changes the folder).
+
 Tip: commit the canvas with your code, so the designs have history and your team sees them. Leave
 out the files that only matter on your machine:
 

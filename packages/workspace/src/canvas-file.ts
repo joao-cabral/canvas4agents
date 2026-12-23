@@ -19,6 +19,7 @@ import {
   toLiveComments,
   validColumn,
 } from 'canvas4agents/agent'
+import { canvasHome } from './canvas-home.js'
 import { Trash, type TrashItem } from './trash.js'
 
 // One canvas file: its artboards as HTML files in a folder, a manifest with names, groups, order
@@ -561,14 +562,29 @@ export class CanvasFile {
     })
   }
 
-  /** The comments the editor saved, as it saved them (`CanvasComment[]` for canvas4agents/react). */
+  /**
+   * The comments the editor saved, as it saved them (`CanvasComment[]` for canvas4agents/react),
+   * with those of review links, which are kept outside the project ({@link privateComments}).
+   */
   async comments(): Promise<unknown[]> {
-    try {
-      const value: unknown = JSON.parse(await readFile(path.join(this.root, COMMENTS), 'utf8'))
-      return Array.isArray(value) ? value : []
-    } catch {
-      return []
-    }
+    const read = async (file: string) => parseComments(await readText(file).catch(() => undefined))
+    return joinComments(
+      await read(this.#commentsFile).catch(() => []),
+      await read(this.privateComments).catch(() => []),
+    )
+  }
+
+  /**
+   * Where the comments that came from review links are kept, readable by this person only: other
+   * people wrote them, and a project's folder is often published. Named after the canvas's own
+   * folder, as the links are.
+   */
+  get privateComments(): string {
+    return path.join(canvasHome(), 'review-comments', `${canvasKey(this.root)}.json`)
+  }
+
+  get #commentsFile(): string {
+    return path.join(this.root, COMMENTS)
   }
 
   /**
@@ -576,30 +592,28 @@ export class CanvasFile {
    * page's save), so a page can read them again only then. `''` without comments.
    */
   async commentsVersion(): Promise<string> {
-    try {
-      const text = await readFile(path.join(this.root, COMMENTS), 'utf8')
-      return createHash('sha1').update(text).digest('hex').slice(0, 12)
-    } catch {
-      return ''
-    }
+    return (await this.commentsSummary()).version
   }
 
   /** {@link commentsVersion} and how many saved comments are open (not resolved), in one read. */
   async commentsSummary(): Promise<{ version: string; open: number }> {
-    let text: string
-    try {
-      text = await readFile(path.join(this.root, COMMENTS), 'utf8')
-    } catch {
-      return { version: '', open: 0 }
-    }
-    let saved: unknown[] = []
-    try {
-      const value: unknown = JSON.parse(text)
-      if (Array.isArray(value)) saved = value
-    } catch {}
+    const texts = await Promise.all(
+      [this.#commentsFile, this.privateComments].map((file) =>
+        readText(file).catch(() => undefined),
+      ),
+    )
+    if (texts.every((text) => text === undefined)) return { version: '', open: 0 }
+    const [own = [], fromLinks = []] = texts.map((text) => {
+      try {
+        return parseComments(text)
+      } catch {
+        return []
+      }
+    })
     return {
-      version: createHash('sha1').update(text).digest('hex').slice(0, 12),
-      open: toLiveComments(saved).filter((comment) => !comment.resolved).length,
+      version: createHash('sha1').update(texts.join('\0')).digest('hex').slice(0, 12),
+      open: toLiveComments(joinComments(own, fromLinks)).filter((comment) => !comment.resolved)
+        .length,
     }
   }
 
@@ -613,12 +627,13 @@ export class CanvasFile {
    * the file has no such comment.
    */
   async replyComment(commentId: string, body: string): Promise<boolean> {
-    return this.#serialized(async () => {
-      const next = replySavedComment(await this.comments(), commentId, body)
-      if (!next) return false
-      await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(next, null, 2)}\n`)
-      return true
+    let found = false
+    await this.updateComments((saved) => {
+      const next = replySavedComment(saved, commentId, body)
+      found = Boolean(next)
+      return next ?? saved
     })
+    return found
   }
 
   async saveComments(comments: readonly unknown[]): Promise<void> {
@@ -631,22 +646,16 @@ export class CanvasFile {
    */
   async updateComments(change: (saved: unknown[]) => readonly unknown[]): Promise<void> {
     await this.#serialized(async () => {
-      let saved: unknown[] = []
-      let before: string | undefined
-      try {
-        before = await readFile(path.join(this.root, COMMENTS), 'utf8')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      }
-      if (before !== undefined) {
-        const value: unknown = JSON.parse(before)
-        if (Array.isArray(value)) saved = value
-      }
-      const comments = change(saved)
-      if (comments.length === 0 && saved.length === 0) return
-      if (`${JSON.stringify(comments, null, 2)}\n` === before) return
-      await mkdir(this.root, { recursive: true })
-      await atomicWrite(path.join(this.root, COMMENTS), `${JSON.stringify(comments, null, 2)}\n`)
+      const ownBefore = await readText(this.#commentsFile)
+      const linksBefore = await readText(this.privateComments)
+      const next = change(joinComments(parseComments(ownBefore), parseComments(linksBefore)))
+      // The private one first: a comment that moves there is never in neither.
+      await writeComments(this.privateComments, linksBefore, next.filter(fromReviewLink), 0o600)
+      await writeComments(
+        this.#commentsFile,
+        ownBefore,
+        next.filter((comment) => !fromReviewLink(comment)),
+      )
     })
   }
 
@@ -712,20 +721,72 @@ export type KeepResult =
     }
   | { ok: false; error: 'not_a_proposal' | 'no_other_proposal' }
 
+/** Whether a saved comment came from a review link, its link still on or not. */
+function fromReviewLink(comment: unknown): boolean {
+  const entry = comment as { review?: unknown; fromReviewLink?: unknown } | null
+  return Boolean(entry?.review) || entry?.fromReviewLink === true
+}
+
+/** A file's text; `undefined` when there is none. */
+async function readText(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+function parseComments(text: string | undefined): unknown[] {
+  const value: unknown = text === undefined ? [] : JSON.parse(text)
+  return Array.isArray(value) ? value : []
+}
+
+/** Both lists; one still in the project from before is given once, as the private file has it. */
+function joinComments(own: readonly unknown[], fromLinks: readonly unknown[]): unknown[] {
+  const idOf = (comment: unknown) => (comment as { id?: unknown } | null)?.id
+  const known = new Set(fromLinks.map(idOf))
+  return [
+    ...own.filter((comment) => !fromReviewLink(comment) || !known.has(idOf(comment))),
+    ...fromLinks,
+  ]
+}
+
+async function writeComments(
+  file: string,
+  before: string | undefined,
+  comments: readonly unknown[],
+  mode?: number,
+): Promise<void> {
+  const text = `${JSON.stringify(comments, null, 2)}\n`
+  if (text === before || (before === undefined && !comments.length)) return
+  await atomicWrite(file, text, mode)
+}
+
 /** The name an artboard shows: its group and name. */
 export function label(artboard: Pick<Artboard, 'name' | 'group'>): string {
   return artboard.group ? `${artboard.group} · ${artboard.name}` : artboard.name
 }
 
-/** Writes to a temporary file renamed over the target, so a reader never sees half a file. */
-export async function atomicWrite(file: string, text: string | Uint8Array): Promise<void> {
+/**
+ * Writes to a temporary file renamed over the target, so a reader never sees half a file. `mode`
+ * is the file's permissions.
+ */
+export async function atomicWrite(
+  file: string,
+  text: string | Uint8Array,
+  mode?: number,
+): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true })
   const temporary = path.join(
     path.dirname(file),
     `.${path.basename(file)}.${randomBytes(6).toString('hex')}.tmp`,
   )
   try {
-    await writeFile(temporary, text, typeof text === 'string' ? 'utf8' : undefined)
+    await writeFile(temporary, text, {
+      ...(typeof text === 'string' ? { encoding: 'utf8' as const } : {}),
+      ...(mode === undefined ? {} : { mode }),
+    })
     await rename(temporary, file)
   } catch (error) {
     await rm(temporary, { force: true })

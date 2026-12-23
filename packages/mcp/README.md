@@ -159,22 +159,22 @@ Without a folder, `--project` and `--studio` use the current one.
 
 ## Tools
 
-| Tool                    | What it does                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `canvas_list`           | Lists the canvas files and their artboards: id, name, group, version, who edited last.                 |
-| `canvas_read`           | Returns an artboard's current HTML and its `version`.                                                  |
-| `canvas_describe`       | A short outline of an artboard with element ids; without an id, the file's layout.                     |
-| `canvas_apply`          | Changes part of an artboard with selector-based operations. Needs `baseVersion`; all or nothing.       |
-| `canvas_create`         | Creates artboards: one page or component, or 2 to 4 proposals with a `group`.                          |
-| `canvas_comments`       | Lists the comments people pinned to elements.                                                          |
-| `canvas_reply_comment`  | Replies to a comment, for example to say what changed.                                                 |
-| `canvas_components`     | Lists the project's components (`data-component="Name"`) to reuse.                                     |
-| `canvas_capture`        | An image of an artboard as the Studio draws it (the Studio must be open).                              |
-| `canvas_design_context` | The project's `DESIGN.md` and `PRODUCT.md`, summarized (`--project`, `--studio`).                      |
-| `canvas_arrange`        | Moves artboards and rows of a file's layout, with a version check (`--project`, `--studio`).           |
-| `canvas_export`         | Writes PNG, SVG, PDF, HTML, component code, GIF, WebP or MP4 files (`--project`, `--studio`, `--dir`). |
-| `canvas_open`           | Shows the Studio in the chat (MCP App).                                                                |
-| `canvas_studio`         | The tool the Studio in the chat calls. App-only: hosts keep it from the model.                         |
+| Tool                    | What it does                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `canvas_list`           | Lists the canvas files and their artboards: id, name, group, version, who edited last.                    |
+| `canvas_read`           | Returns an artboard's current HTML and its `version`.                                                     |
+| `canvas_describe`       | A short outline of an artboard with element ids; without an id, the file's layout.                        |
+| `canvas_apply`          | Changes part of an artboard with selector-based operations. Needs `baseVersion`; all or nothing.          |
+| `canvas_create`         | Creates artboards: one page or component, or 2 to 4 proposals with a `group`, `basedOn` a current design. |
+| `canvas_comments`       | Lists the comments people pinned to elements.                                                             |
+| `canvas_reply_comment`  | Replies to a comment, for example to say what changed.                                                    |
+| `canvas_components`     | Lists the project's components (`data-component="Name"`) to reuse.                                        |
+| `canvas_capture`        | An image of an artboard as the Studio draws it (the Studio must be open).                                 |
+| `canvas_design_context` | The project's `DESIGN.md` and `PRODUCT.md`, summarized (`--project`, `--studio`).                         |
+| `canvas_arrange`        | Moves artboards and rows of a file's layout, with a version check (`--project`, `--studio`).              |
+| `canvas_export`         | Writes PNG, SVG, PDF, HTML, component code, GIF, WebP or MP4 files (`--project`, `--studio`, `--dir`).    |
+| `canvas_open`           | Shows the Studio in the chat (MCP App).                                                                   |
+| `canvas_studio`         | The tool the Studio in the chat calls. App-only: hosts keep it from the model.                            |
 
 Then ask: _"Change the coffee shop headline to 'Fresh every morning'"_. The agent describes the
 artboard, sends `{ op: 'setText', nodeId: '1.0.1', content: 'Fresh every morning' }` with the

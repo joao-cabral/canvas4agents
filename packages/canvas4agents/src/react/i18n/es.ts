@@ -32,6 +32,8 @@ export const canvasEs: CanvasDictionary = {
   artboardViewport: 'Cambiar entre escritorio y móvil',
   artboardHint: 'Haz clic para elegir esta mesa de trabajo. Doble clic para hacer zoom en ella.',
   artboardDragHint: 'Arrastra para mover',
+  currentArtboard: 'Actual',
+  captionHint: 'Doble clic para editar la leyenda',
   openSettings: 'Abrir ajustes',
   wake: 'Mostrar {{artboard}} (clic para editar)',
   elementBar: 'Acciones del elemento',
@@ -359,6 +361,9 @@ export const canvasEs: CanvasDictionary = {
     title: '¿Quedarme con {{artboard}} de {{group}}?',
     textOne: 'La otra propuesta ({{others}}) se borra. Puedes deshacerlo justo después.',
     textMany: 'Las otras propuestas ({{others}}) se borran. Puedes deshacerlo justo después.',
+    textReplace:
+      '{{others}} y la pantalla actual ({{current}}) se borran. Puedes deshacerlo justo después.',
+    replaceCurrent: 'Borrar también la pantalla actual ({{current}})',
     cancel: 'Cancelar',
   },
   presence: {

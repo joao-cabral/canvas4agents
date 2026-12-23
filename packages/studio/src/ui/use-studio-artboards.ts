@@ -32,7 +32,9 @@ function sameList(a: readonly CanvasArtboard[], b: readonly CanvasArtboard[]) {
         item.width === other.width &&
         item.group === other.group &&
         item.row === other.row &&
-        item.column === other.column
+        item.column === other.column &&
+        item.caption === other.caption &&
+        item.basedOn === other.basedOn
       )
     })
   )
@@ -173,6 +175,8 @@ export function useStudioArtboards({
               ...(meta.width ? { width: meta.width } : {}),
               ...(meta.row ? { row: meta.row } : {}),
               ...(meta.column ? { column: meta.column } : {}),
+              ...(meta.caption ? { caption: meta.caption } : {}),
+              ...(meta.basedOn ? { basedOn: meta.basedOn } : {}),
             },
           ]
         })

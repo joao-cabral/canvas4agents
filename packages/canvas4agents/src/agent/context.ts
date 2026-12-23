@@ -40,6 +40,8 @@ export type ContextItem =
       group: string
       /** Names of the proposals deleted with the choice. */
       removed?: readonly string[]
+      /** Name of the current design, when the kept proposal replaced it (it was deleted too). */
+      replaced?: string
     })
   | (ContextPlace & {
       type: 'move'
@@ -137,6 +139,9 @@ export function contextNote(
           `The user kept the proposal ${where}, from the group "${str(item.group, 200)}"` +
           (removed.length
             ? `; the other ${removed.length === 1 ? 'proposal' : 'proposals'} (${removed.join(', ')}) ${removed.length === 1 ? 'was' : 'were'} deleted`
+            : '') +
+          (item.replaced
+            ? `. It replaces the design it started from (${str(item.replaced, 200)}), deleted too`
             : '') +
           `. Continue from this one: ${readIt}.`,
       }

@@ -29,6 +29,10 @@ export type CanvasArtboard = {
   row?: string
   /** The column (1-based) it is anchored to in its row, when not right after the previous one. */
   column?: number
+  /** A sentence or two shown under the name: what this proposal changes. */
+  caption?: string
+  /** Id of the artboard it is a proposal for: that one is marked as the current design. */
+  basedOn?: string
 }
 
 export type ArtboardStyleOptions = {

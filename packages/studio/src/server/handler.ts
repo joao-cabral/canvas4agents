@@ -220,7 +220,15 @@ async function route(
     if (!(await fileFor(workspace, key))) return json(res, 404, { error: 'canvas' })
     if (action === 'keep' && req.method === 'POST' && part === undefined) {
       const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
-      return json(res, 200, await backend.keepProposal({ file: key, id: body.id as string }))
+      return json(
+        res,
+        200,
+        await backend.keepProposal({
+          file: key,
+          id: body.id as string,
+          replaceCurrent: body.replaceCurrent === true,
+        }),
+      )
     }
     if (action === 'arrange' && req.method === 'POST' && part === undefined) {
       const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
@@ -506,6 +514,10 @@ async function artboardRoute(
   }
   if (req.method === 'PATCH') {
     const body = await readJson(req, STUDIO_MESSAGE_LIMIT)
+    if (body.name === undefined && body.caption !== undefined) {
+      const caption = body.caption as string
+      return json(res, 200, await backend.captionArtboard({ file, id, caption }))
+    }
     return json(res, 200, await backend.renameArtboard({ file, id, name: body.name as string }))
   }
   if (req.method === 'DELETE') {

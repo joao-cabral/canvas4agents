@@ -24,6 +24,7 @@ import {
   layoutVersion,
   type RowRef,
 } from '../arrange.js'
+import { cleanCaption } from '../caption.js'
 import { qualifyId, splitId } from '../collections.js'
 import {
   addedHtml,
@@ -181,11 +182,14 @@ export function parseCreateInput(input: unknown): {
   file?: string
   group?: string
   artboards: ToolArtboardInput[]
+  /** The current design they are proposals for (id as given, maybe qualified by file). */
+  basedOn?: string
   /** Where they go in the layout (ids as given, maybe qualified by file). */
   place?: ArrangePlace
 } {
-  const { group, artboards, file } = (input ?? {}) as {
+  const { group, artboards, file, basedOn } = (input ?? {}) as {
     group?: unknown
+    basedOn?: unknown
     artboards?: unknown
     file?: unknown
   }
@@ -194,8 +198,14 @@ export function parseCreateInput(input: unknown): {
     throw new Error('Pass 1 to 4 artboards.')
   }
   const parsed = artboards.map((item, index) => {
-    const { name, html, width } = (item ?? {}) as {
+    const {
+      name,
+      html,
+      width,
+      caption: rawCaption,
+    } = (item ?? {}) as {
       name?: unknown
+      caption?: unknown
       html?: unknown
       width?: unknown
     }
@@ -206,19 +216,26 @@ export function parseCreateInput(input: unknown): {
         `Artboard ${index + 1} has the width ${JSON.stringify(width)}: pass a whole number of px from 240 to 3840 (such as 390 for a phone, 480 for a component), or none for 1280.`,
       )
     }
+    const caption = cleanCaption(rawCaption)
     return {
       name: typeof name === 'string' && name.trim() ? name.trim() : `Artboard ${index + 1}`,
       html,
       ...(typeof width === 'number' ? { width } : {}),
+      ...(caption ? { caption } : {}),
     }
   })
   const name = typeof group === 'string' && group.trim() ? group.trim() : undefined
   if (parsed.length > 1 && !name) throw new Error('Variations need a `group` name.')
+  if (basedOn !== undefined && basedOn !== null && typeof basedOn !== 'string') {
+    throw new Error('`basedOn` must be an artboard id, such as one from canvas_list.')
+  }
+  const current = basedOn?.trim()
   const fileName = typeof file === 'string' && file.trim() ? file.trim().slice(0, 200) : undefined
   return {
     ...(fileName ? { file: fileName } : {}),
     ...(name ? { group: name } : {}),
     artboards: parsed,
+    ...(current ? { basedOn: current } : {}),
     ...(place ? { place } : {}),
   }
 }
@@ -769,7 +786,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         let file: ToolFile
         try {
           parsed = parseCreateInput(input)
-          file = await fileFor(parsed.file, true)
+          // Proposals go in the file of the design they start from.
+          const currentFile =
+            parsed.basedOn !== undefined ? splitId(parsed.basedOn).collection : undefined
+          file = await fileFor(parsed.file ?? currentFile, true)
           if (!file.create)
             throw new Error(`The file "${file.name}" cannot get new artboards here.`)
           if (parsed.place && !file.arrange) {
@@ -781,12 +801,23 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           deps.onCreateFailed?.(call)
           throw error
         }
-        const { group, artboards } = parsed
+        const { group } = parsed
         const create = file.create.bind(file)
         const placeFile = file
         let place: ArrangePlace | undefined
+        let artboards = parsed.artboards
         try {
           place = parsed.place ? localPlace(placeFile, parsed.place) : undefined
+          if (parsed.basedOn !== undefined) {
+            const basedOn = localId(placeFile, parsed.basedOn) as string
+            if (!(await placeFile.artboards()).some((artboard) => artboard.id === basedOn)) {
+              throw new Error(
+                `\`basedOn\`: no artboard "${basedOn}" in the file "${placeFile.name}". Pass the id of the current design from canvas_list, or leave it out.`,
+              )
+            }
+            artboards = artboards.map((artboard) => ({ ...artboard, basedOn }))
+            if (!place && placeFile.arrange) place = { after: basedOn }
+          }
         } catch (error) {
           deps.onCreateFailed?.(call)
           throw error
@@ -888,14 +919,16 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
           const extra = [...documents.values()]
             .filter((document) => !known.has(document.id))
             .map((document) => ({ id: document.id, name: document.name ?? document.id }))
-          const artboards = [...order, ...extra].flatMap((artboard) => {
+          const artboards = [...order, ...extra].flatMap((artboard: ToolArtboard) => {
             const document = documents.get(artboard.id)
             if (!document) return []
             return [
               {
                 id: qualified(file, artboard.id),
                 name: artboard.name,
-                ...('group' in artboard && artboard.group ? { group: artboard.group } : {}),
+                ...(artboard.group ? { group: artboard.group } : {}),
+                ...(artboard.caption ? { caption: artboard.caption } : {}),
+                ...(artboard.basedOn ? { basedOn: qualified(file, artboard.basedOn) } : {}),
                 version: document.version,
                 editedBy: document.editedBy,
                 bytes: document.bytes,
@@ -996,7 +1029,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
   )
 
   add('canvas_apply', async (input, call = {}) => {
-    const { baseVersion, operations } = input as { baseVersion: string; operations: Operation[] }
+    const { baseVersion, operations, caption } = input as {
+      baseVersion: string
+      operations: Operation[]
+      caption?: unknown
+    }
     const { file, id } = await target(input as { id: string; file?: string })
     const store = await source(file)
     // A dry run on the current HTML names the element the cursor goes to before the write.
@@ -1020,6 +1057,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): CanvasTool[] {
         }),
       (outcome) => ({ ok: outcome.status === 'ok' }),
     )
+    if (result.status === 'ok' && typeof caption === 'string') await file.setCaption?.(id, caption)
     const warnings = result.status === 'ok' ? await reuse(file, addedHtml(operations)) : []
     const written = result.status === 'ok' ? await store.get(id) : undefined
     const checked = written ? await check(file, [{ id, html: written.html }]) : []

@@ -266,3 +266,52 @@ describe('canvas_arrange and the layout tools', () => {
     expect(layout).toContain('row 2 "Below":\n  column 2: main:a2 "A2"')
   })
 })
+
+describe('proposals for a current design', () => {
+  // The agent only sees the canvas through these tools: a wrong id must fail before anything is
+  // written, and the proposals must land beside the design they are compared with.
+  it('places them after it, with captions the agent can read and change', async () => {
+    const project = new Project(await temporary())
+    const main = await project.createFile('Orders')
+    await main.create([
+      { name: 'Now', html: page('Now') },
+      { name: 'Later', html: page('Later') },
+    ])
+    const tools = createCanvasTools({ project: toolProject(project) })
+    const run = async (name: string, input: unknown) => {
+      const tool = tools.find((entry) => entry.name === name) as CanvasTool
+      return (await tool.run(input)).text
+    }
+    const artboards = [
+      { name: 'A', html: page('A'), caption: 'Shorter rows.' },
+      { name: 'B', html: page('B') },
+    ]
+    await expect(
+      run('canvas_create', { group: 'List', basedOn: 'orders:gone', artboards }),
+    ).rejects.toThrow('no artboard "gone"')
+    expect(main.list()).toHaveLength(2)
+
+    // The file comes from the qualified id.
+    await run('canvas_create', { group: 'List', basedOn: 'orders:now', artboards })
+    expect(main.list().map((artboard) => artboard.id)).toEqual(['now', 'list-a', 'list-b', 'later'])
+    const listed = async () =>
+      (
+        JSON.parse(await run('canvas_list', { file: 'orders' })) as {
+          files: { artboards: { caption?: string; basedOn?: string; version: string }[] }[]
+        }
+      ).files[0]?.artboards[1]
+    expect(await listed()).toMatchObject({ caption: 'Shorter rows.', basedOn: 'orders:now' })
+
+    const change = (baseVersion: string, caption: string) =>
+      run('canvas_apply', {
+        id: 'orders:list-a',
+        baseVersion,
+        operations: [{ op: 'setText', selector: 'h1', content: caption }],
+        caption,
+      })
+    await change('stale', 'Never')
+    expect((await listed())?.caption).toBe('Shorter rows.')
+    await change((await listed())?.version ?? '', 'Two columns.')
+    expect((await listed())?.caption).toBe('Two columns.')
+  })
+})

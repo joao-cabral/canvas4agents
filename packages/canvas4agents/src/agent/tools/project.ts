@@ -21,6 +21,10 @@ export type ToolArtboard = {
   group?: string
   row?: string
   column?: number
+  /** A sentence or two for people: what this proposal changes. */
+  caption?: string
+  /** Id of the artboard (same file) it is a proposal for: the current design. */
+  basedOn?: string
 }
 
 /** What `ToolFile.arrange` answers: the new layout, or `conflict` when it changed since `baseVersion`. */
@@ -28,7 +32,14 @@ export type ToolArrangeResult =
   | { ok: true; artboards: readonly ToolArtboard[] }
   | { ok: false; conflict: true; artboards: readonly ToolArtboard[] }
 
-export type ToolArtboardInput = { name: string; html: string; width?: number }
+export type ToolArtboardInput = {
+  name: string
+  html: string
+  width?: number
+  caption?: string
+  /** Id in the same file. */
+  basedOn?: string
+}
 
 /**
  * One canvas file (a collection of artboards) as the tools see it. `@canvas4agents/workspace`
@@ -76,6 +87,11 @@ export interface ToolFile {
    * the editor closing before it saves.
    */
   save?(id: string, html: string): Promise<void>
+  /**
+   * Changes an artboard's caption (`''` removes it); `false` when it has no such artboard. Without
+   * it, canvas_apply does not change captions.
+   */
+  setCaption?(id: string, caption: string): Promise<boolean>
   /** The comments saved with the file (used when no live editor shows it). */
   comments?(): Promise<LiveComment[]>
   /**

@@ -20,6 +20,8 @@ export type TrashEntry = {
   readonly file: string
   readonly createdAt: number
   readonly items: readonly TrashItem[]
+  /** The proposal kept, with the design it was made for: a restore makes it a proposal again. */
+  readonly kept?: { readonly id: string; readonly basedOn: string }
 }
 
 /** Removals kept for Undo; the oldest go first. */
@@ -41,10 +43,15 @@ export class Trash {
   }
 
   /** Keeps a removal; answers its id. */
-  async put(file: string, items: readonly TrashItem[], now = Date.now()): Promise<string> {
+  async put(
+    file: string,
+    items: readonly TrashItem[],
+    options: { now?: number; kept?: TrashEntry['kept'] } = {},
+  ): Promise<string> {
+    const { now = Date.now(), kept } = options
     // Time first, fixed width: the names sort in the order the removals happened.
     const id = `${now.toString(36).padStart(9, '0')}-${randomBytes(4).toString('hex')}`
-    const entry: TrashEntry = { id, file, createdAt: now, items }
+    const entry: TrashEntry = { id, file, createdAt: now, items, ...(kept ? { kept } : {}) }
     await atomicWrite(this.#path(id), `${JSON.stringify(entry)}\n`)
     const ids = await this.list()
     for (const old of ids.slice(0, Math.max(0, ids.length - this.limit))) {

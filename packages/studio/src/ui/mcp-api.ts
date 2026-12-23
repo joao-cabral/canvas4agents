@@ -146,9 +146,16 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
       call<StudioSaveResult>('saveArtboard', { file, id, html, baseVersion, seen: [...seen] }),
     createArtboard: (file, input) => call<StudioArtboard>('createArtboard', { file, ...input }),
     renameArtboard: (file, id, name) => call<StudioArtboard>('renameArtboard', { file, id, name }),
+    captionArtboard: (file, id, caption) =>
+      call<StudioArtboard>('captionArtboard', { file, id, caption }),
     deleteArtboard: (file, id) => run('deleteArtboard', { file, id }),
 
-    keepProposal: (file, id) => call<StudioKeepResult>('keepProposal', { file, id }),
+    keepProposal: (file, id, options) =>
+      call<StudioKeepResult>('keepProposal', {
+        file,
+        id,
+        ...(options?.replaceCurrent ? { replaceCurrent: true } : {}),
+      }),
     arrange: (file, moves, baseVersion) =>
       call<StudioArrangeResult>('arrange', { file, moves: [...moves], baseVersion }),
     restoreProposals: (file, trash) =>

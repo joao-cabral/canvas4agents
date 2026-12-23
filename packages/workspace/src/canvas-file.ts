@@ -6,6 +6,7 @@ import {
   type ArrangeMove,
   type ArrangePlace,
   arrange,
+  cleanCaption,
   cleanRow,
   contentVersion,
   type DocumentStore,
@@ -45,6 +46,10 @@ export interface Artboard {
   readonly row?: string
   /** The column it is anchored to in its row (1-based), when not just after the previous one. */
   readonly column?: number
+  /** A sentence or two shown with its name: what this proposal changes. */
+  readonly caption?: string
+  /** Id of the artboard it is a proposal for: that one shows as the current design. */
+  readonly basedOn?: string
   readonly createdAt: number
 }
 
@@ -52,6 +57,10 @@ export interface ArtboardInput {
   readonly name: string
   readonly html: string
   readonly width?: number
+  /** A sentence or two shown with its name: what this proposal changes. */
+  readonly caption?: string
+  /** Id of the artboard it is a proposal for: that one shows as the current design. */
+  readonly basedOn?: string
 }
 
 /**
@@ -113,7 +122,10 @@ export function parseManifest(raw: unknown): Artboard[] {
   const artboards: Artboard[] = []
   for (const entry of list) {
     if (entry === null || typeof entry !== 'object') continue
-    const { id, name, group, width, row, column, createdAt } = entry as Record<string, unknown>
+    const { id, name, group, width, row, column, caption, basedOn, createdAt } = entry as Record<
+      string,
+      unknown
+    >
     if (!isArtboardId(id) || seen.has(id.toLowerCase())) continue
     seen.add(id.toLowerCase())
     artboards.push({
@@ -123,6 +135,8 @@ export function parseManifest(raw: unknown): Artboard[] {
       ...(validWidth(width) ? { width } : {}),
       ...(cleanRow(row) ? { row: cleanRow(row) } : {}),
       ...(validColumn(column) && column > 1 ? { column } : {}),
+      ...(cleanCaption(caption) ? { caption: cleanCaption(caption) } : {}),
+      ...(isArtboardId(basedOn) && basedOn !== id ? { basedOn } : {}),
       createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : 0,
     })
   }
@@ -333,6 +347,8 @@ export class CanvasFile {
           ...(group?.trim() ? { group: group.trim() } : {}),
           ...(validWidth(input.width) ? { width: input.width } : {}),
           ...(after?.row ? { row: after.row } : {}),
+          ...(cleanCaption(input.caption) ? { caption: cleanCaption(input.caption) } : {}),
+          ...(isArtboardId(input.basedOn) ? { basedOn: input.basedOn } : {}),
           createdAt: now,
         })
       }
@@ -429,6 +445,26 @@ export class CanvasFile {
     })
   }
 
+  /** Changes an artboard's caption in the manifest; an empty one removes it. */
+  async setCaption(id: string, caption: string): Promise<Artboard | undefined> {
+    return this.#serialized(async () => {
+      await this.sync(0)
+      const current = this.get(id)
+      if (!current) return undefined
+      const { caption: _old, ...rest } = current
+      const text = cleanCaption(caption)
+      return this.#replace(text ? { ...rest, caption: text } : rest)
+    })
+  }
+
+  async #replace(changed: Artboard): Promise<Artboard> {
+    this.#artboards = this.#artboards.map((artboard) =>
+      artboard.id === changed.id ? changed : artboard,
+    )
+    await this.#saveManifest()
+    return changed
+  }
+
   /** Deletes an artboard's file and its manifest entry. */
   async remove(id: string): Promise<boolean> {
     return this.#serialized(async () => {
@@ -445,30 +481,40 @@ export class CanvasFile {
 
   /**
    * "Keep this" on a proposal: removes the other artboards of its group and keeps them in the
-   * trash, so `restore` with the answered `trash` id puts them back.
+   * trash, so `restore` with the answered `trash` id puts them back. The current design it was
+   * made for (`basedOn`) stays, unless `replaceCurrent`; the choice is made, so the kept one is no
+   * longer a proposal for it.
    */
-  async keep(id: string): Promise<KeepResult> {
+  async keep(id: string, options: { replaceCurrent?: boolean } = {}): Promise<KeepResult> {
     await this.sync(0)
     const kept = this.get(id)
     if (!kept?.group) return { ok: false, error: 'not_a_proposal' }
     const list = this.list()
     const siblings = list.filter(
-      (artboard) => artboard.group === kept.group && artboard.id !== kept.id,
+      (artboard) =>
+        artboard.group === kept.group && artboard.id !== kept.id && artboard.id !== kept.basedOn,
     )
     if (!siblings.length) return { ok: false, error: 'no_other_proposal' }
+    const current = kept.basedOn ? this.get(kept.basedOn) : undefined
+    const replaced = options.replaceCurrent ? current : undefined
     const items: TrashItem[] = []
-    for (const artboard of siblings) {
+    for (const artboard of [...siblings, ...(replaced ? [replaced] : [])]) {
       const document = await this.read(artboard.id)
       if (!document) continue
       items.push({ artboard, html: document.html, index: list.indexOf(artboard) })
     }
     // Kept in the trash first: a crash in between loses nothing.
-    const trash = await this.trash.put(this.slug, items)
+    const trash = await this.trash.put(this.slug, items, {
+      ...(kept.basedOn ? { kept: { id: kept.id, basedOn: kept.basedOn } } : {}),
+    })
     for (const { artboard } of items) await this.remove(artboard.id)
+    const { basedOn: _basedOn, ...settled } = kept
+    if (kept.basedOn) await this.#serialized(() => this.#replace(settled))
     return {
       ok: true,
-      kept,
-      removed: items.map(({ artboard }) => artboard),
+      kept: settled,
+      removed: items.map(({ artboard }) => artboard).filter((artboard) => artboard !== replaced),
+      ...(replaced ? { replaced } : {}),
       trash,
     }
   }
@@ -479,7 +525,18 @@ export class CanvasFile {
    */
   async restore(trash: string): Promise<string[] | undefined> {
     const entry = await this.trash.take(trash, this.slug)
-    return entry ? this.restoreArtboards(entry.items) : undefined
+    if (!entry) return undefined
+    const restored = await this.restoreArtboards(entry.items)
+    const { kept } = entry
+    if (kept) {
+      await this.#serialized(async () => {
+        const artboard = this.get(kept.id)
+        if (artboard && !artboard.basedOn) {
+          await this.#replace({ ...artboard, basedOn: kept.basedOn })
+        }
+      })
+    }
+    return restored
   }
 
   /**
@@ -644,7 +701,15 @@ export class CanvasFile {
 }
 
 export type KeepResult =
-  | { ok: true; kept: Artboard; removed: Artboard[]; trash: string }
+  | {
+      ok: true
+      kept: Artboard
+      /** The other proposals. */
+      removed: Artboard[]
+      /** The current design, when the kept one replaced it. */
+      replaced?: Artboard
+      trash: string
+    }
   | { ok: false; error: 'not_a_proposal' | 'no_other_proposal' }
 
 /** The name an artboard shows: its group and name. */

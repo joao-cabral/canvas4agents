@@ -155,6 +155,9 @@ export function referenceText(note: Note): string {
       (removed.length
         ? `; the other ${removed.length === 1 ? 'proposal' : 'proposals'} (${removed.join(', ')}) ${removed.length === 1 ? 'was' : 'were'} deleted`
         : '') +
+      (note.replaced
+        ? `. It replaces the design it started from (${str(note.replaced)}), deleted too`
+        : '') +
       '. It is the version they chose; canvas_describe or canvas_read give its current state.'
     )
   }

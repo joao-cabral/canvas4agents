@@ -39,7 +39,7 @@ Inside the canvas folder (`.canvas4agents/` by default, `openProject(dir, { fold
 
 ```
 files.json            names and order of the files, the one the editor shows
-files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, widths, rows), comments.json
+files/<slug>/         one canvas file: <id>.html, canvas.json (names, groups, widths, rows, captions), comments.json
 .trash/               what "Keep this" removed, for Undo (the latest 20)
 ```
 
@@ -52,7 +52,7 @@ into the file "Main" on the first read, by renames only; a run cut short resumes
   `renameFile`, `deleteFile`, `setOpen`, `defaultSlug`, `recent`, and `collections()`,
   `collection(ref)`, `create()` as a `CollectionStore`), `Workspace` (one project per folder).
 - `CanvasFile`: `list`, `read`, `create(inputs, group, now, { after })`, `write` (compare-and-set),
-  `rename`, `remove`, `keep(id)` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
+  `rename`, `setCaption`, `remove`, `keep(id, { replaceCurrent })` and `restore(trash)`, `comments`, `saveComments`, `liveComments`,
   `store()` (a `DocumentStore`).
 - `Trash`, `projectIndex(project, { shown, busy, components, limits })`, `indexChanges(message)`.
 - `toolProject(project, { liveCollection })`: the project for `createCanvasTools`.

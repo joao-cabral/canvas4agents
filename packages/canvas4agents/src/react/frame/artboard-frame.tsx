@@ -18,6 +18,7 @@ import { CommentPin } from '../comments/comments.js'
 import { GripIcon } from '../icons.js'
 import type { CanvasViewport } from '../types.js'
 import { type ArtboardSender, useArtboardChannel } from '../use-artboard-channel.js'
+import { ArtboardCaption } from './artboard-caption.js'
 import { type LocalArea, useCanvasMotion, useKeepInside, useVisibleArea } from './keep-inside.js'
 import { viewHeight } from './viewport.js'
 
@@ -148,6 +149,14 @@ export type ArtboardFrameProps = {
   actions?: ReactNode
   /** Hint on the name button. */
   nameHint?: string
+  /** A short tag after the name (the current design of some proposals). */
+  tag?: string
+  /** Shown under the name, two lines at most. */
+  caption?: string
+  /** Edits the caption (a double click on it). Absent: it only shows. */
+  onCaption?: (artboardId: string, caption: string) => void
+  /** Hint and accessible label of the caption's editing. */
+  captionHint?: string
   /** Accessible label of the still's wake button (default: the name). */
   wakeLabel?: string
 }
@@ -195,6 +204,10 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   moving = false,
   actions,
   nameHint,
+  tag,
+  caption,
+  onCaption,
+  captionHint = 'Edit the caption',
   wakeLabel,
 }: ArtboardFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -280,8 +293,16 @@ export const ArtboardFrame = memo(function ArtboardFrame({
           >
             {onNamePointerDown ? <GripIcon className="c4a-artboard-grip" size={12} /> : null}
             <span className="c4a-artboard-label">{name}</span>
+            {tag ? <span className="c4a-artboard-tag">{tag}</span> : null}
           </button>
           {actions ? <div className="c4a-artboard-actions">{actions}</div> : null}
+          {caption ? (
+            <ArtboardCaption
+              caption={caption}
+              hint={captionHint}
+              onChange={onCaption ? (text) => onCaption(id, text) : undefined}
+            />
+          ) : null}
         </div>
       ) : null}
       <div className="c4a-artboard-page" ref={container} style={{ width, height }}>

@@ -469,6 +469,65 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The current design of some proposals. */
+.c4a-artboard-tag {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--c4a-surface-sunken);
+  color: var(--c4a-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The caption: a line of its own under the name (the header wraps upwards, so its first line is
+   the lowest one), and none on an artboard too narrow on screen to read it. */
+.c4a-artboard-caption {
+  order: -1;
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--c4a-fg-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+/* In line with the name, which keeps room for its grip. */
+.c4a-artboard-header:has(> .c4a-artboard-name[data-draggable]) .c4a-artboard-caption {
+  padding-left: 14px;
+}
+.c4a-artboard-caption > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+button.c4a-artboard-caption {
+  cursor: text;
+}
+button.c4a-artboard-caption:hover {
+  color: var(--c4a-fg);
+}
+.c4a-artboard-caption:focus-visible {
+  outline: 2px solid var(--c4a-accent);
+  outline-offset: 1px;
+}
+.c4a-artboard-caption-edit {
+  resize: none;
+  background: var(--c4a-surface);
+  color: var(--c4a-fg);
+}
+@container c4a-artboard-header (max-width: 159px) {
+  .c4a-artboard-caption {
+    display: none;
+  }
+}
 /* A name that drags its artboard (ArtboardCanvas `onArrange`): the grab cursor, and a grip that
    shows with the actions (it takes its room always, so the name does not jump). */
 .c4a-artboard-name[data-draggable] {
@@ -2547,6 +2606,23 @@
     animation: none;
     background: color-mix(in srgb, var(--c4a-presence-accent) 6%, transparent);
   }
+}
+
+.c4a-keep-current {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.c4a-keep-current input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--c4a-accent);
 }
 
 /* "Keep this" on a proposal, and its confirmation (KeepProposalDialog). */

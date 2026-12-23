@@ -43,6 +43,7 @@ export {
   restoreMoves,
   validColumn,
 } from './arrange.js'
+export { CAPTION_LIMIT, cleanCaption } from './caption.js'
 export {
   type CollectionInfo,
   type CollectionStore,

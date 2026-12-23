@@ -192,9 +192,14 @@ export type StudioOps = {
     result: StudioArtboard
   }
   renameArtboard: { args: { file: string; id: string; name: string }; result: StudioArtboard }
+  /** Changes an artboard's caption; an empty one removes it. */
+  captionArtboard: { args: { file: string; id: string; caption: string }; result: StudioArtboard }
   deleteArtboard: { args: { file: string; id: string }; result: undefined }
-  /** Keeps one proposal; the rest of its group goes to the trash. */
-  keepProposal: { args: { file: string; id: string }; result: StudioKeepResult }
+  /** Keeps one proposal; the rest of its group (and the current design, if asked) goes to the trash. */
+  keepProposal: {
+    args: { file: string; id: string; replaceCurrent?: boolean }
+    result: StudioKeepResult
+  }
   /** Undo of a keep. */
   restoreProposals: { args: { file: string; trash: string }; result: { restored: string[] } }
   /** Moves artboards in the layout, as `canvas_arrange` does, at `baseVersion` only. */
@@ -271,6 +276,7 @@ export const STUDIO_OPS = [
   'saveArtboard',
   'createArtboard',
   'renameArtboard',
+  'captionArtboard',
   'deleteArtboard',
   'keepProposal',
   'restoreProposals',
@@ -572,7 +578,15 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
             : 'Untitled'
       const html = source?.html ?? (typeof args.html === 'string' ? args.html : BLANK_ARTBOARD)
       const [created] = await file.create(
-        [{ name, html, ...(from?.width ? { width: from.width } : {}) }],
+        [
+          {
+            name,
+            html,
+            ...(from?.width ? { width: from.width } : {}),
+            ...(from?.caption ? { caption: from.caption } : {}),
+            ...(from?.basedOn ? { basedOn: from.basedOn } : {}),
+          },
+        ],
         from?.group,
         Date.now(),
         { editedBy: 'human', ...(from ? { after: from.id } : {}) },
@@ -588,6 +602,14 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       return ((await listed(file, id)) ?? renamed) as StudioArtboard
     },
 
+    async captionArtboard(args) {
+      const [file, id] = await artboardOf(args.file, args.id)
+      if (typeof args.caption !== 'string') throw badInput('caption is required')
+      const changed = await file.setCaption(id, args.caption)
+      if (!changed) throw notFound('not found')
+      return ((await listed(file, id)) ?? changed) as StudioArtboard
+    },
+
     async deleteArtboard(args) {
       const [file, id] = await artboardOf(args.file, args.id)
       if (!(await file.remove(id))) throw notFound('not found')
@@ -597,7 +619,7 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
     async keepProposal(args) {
       const file = await fileOf(args.file)
       if (!isArtboardId(args.id)) throw notFound('not a proposal')
-      const result = await file.keep(args.id)
+      const result = await file.keep(args.id, { replaceCurrent: args.replaceCurrent === true })
       if (!result.ok) {
         throw result.error === 'not_a_proposal'
           ? notFound('not a proposal')
@@ -607,6 +629,9 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
         // A kept artboard always has a group: it was a proposal.
         kept: { id: result.kept.id, name: result.kept.name, group: result.kept.group as string },
         removed: result.removed.map((artboard) => ({ id: artboard.id, name: artboard.name })),
+        ...(result.replaced
+          ? { replaced: { id: result.replaced.id, name: result.replaced.name } }
+          : {}),
         trash: result.trash,
       }
     },

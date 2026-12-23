@@ -16,6 +16,10 @@ export type StudioArtboard = {
   row?: string
   /** The column (1-based) it is anchored to in its row. */
   column?: number
+  /** A sentence or two shown under its name: what this proposal changes. */
+  caption?: string
+  /** Id of the artboard it is a proposal for (the current design). */
+  basedOn?: string
   version: string
   createdAt: number
   /** When its file last changed (ms). */
@@ -124,7 +128,10 @@ export type StudioSaveResult =
 
 export type StudioKeepResult = {
   kept: { id: string; name: string; group: string }
+  /** The other proposals, deleted. */
   removed: { id: string; name: string }[]
+  /** The current design, deleted too (`replaceCurrent`). */
+  replaced?: { id: string; name: string }
   /** Pass to {@link StudioApi.restoreProposals} to undo. */
   trash: string
 }
@@ -188,10 +195,22 @@ export interface StudioApi {
     input: { name?: string; html?: string; from?: string },
   ): Promise<StudioArtboard>
   renameArtboard(file: string, id: string, name: string): Promise<StudioArtboard>
+  /**
+   * Changes an artboard's caption (`''` removes it). Optional: without it captions only show.
+   * Over HTTP: `PATCH /api/canvases/<file>/artboards/<id>` (`{ caption }`).
+   */
+  captionArtboard?(file: string, id: string, caption: string): Promise<StudioArtboard>
   deleteArtboard(file: string, id: string): Promise<void>
 
-  /** Keeps one proposal; the rest of its group goes to the trash. */
-  keepProposal(file: string, id: string): Promise<StudioKeepResult>
+  /**
+   * Keeps one proposal; the rest of its group goes to the trash, and with `replaceCurrent` the
+   * current design it was made for (`basedOn`) too.
+   */
+  keepProposal(
+    file: string,
+    id: string,
+    options?: { replaceCurrent?: boolean },
+  ): Promise<StudioKeepResult>
   /** Undo of a keep: the ids put back. */
   restoreProposals(file: string, trash: string): Promise<{ restored: string[] }>
 

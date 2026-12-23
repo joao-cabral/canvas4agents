@@ -87,6 +87,25 @@ export function onPageZoomChange(handler: (zoom: number) => void): () => void {
   return () => window.removeEventListener(PAGE_ZOOM_CHANGE_EVENT, listener)
 }
 
+/**
+ * Makes the browser send every frame of this document (the artboards) its zoom again. Chromium may
+ * run a sandboxed frame in a process of its own; such a frame gets the page zoom but not the CSS
+ * zoom of the shell that undoes it (their product did not change), so its page is laid out for a
+ * smaller screen and shows scrollbars. A zoom that changes and comes back before the next paint
+ * sends the right one.
+ */
+export function refreshFrameZoom(root: ParentNode = document): void {
+  const frames = [...root.querySelectorAll('iframe')]
+  const before = frames.map((frame) => frame.style.getPropertyValue('zoom'))
+  for (const frame of frames) frame.style.setProperty('zoom', '1.001')
+  for (const frame of frames) frame.getBoundingClientRect()
+  for (const [index, frame] of frames.entries()) {
+    const zoom = before[index]
+    if (zoom) frame.style.setProperty('zoom', zoom)
+    else frame.style.removeProperty('zoom')
+  }
+}
+
 let stop: (() => void) | undefined
 
 /**
@@ -103,6 +122,7 @@ export function startPageZoomInput(): () => void {
     if (message?.type === 'zoom') {
       if (message.zoom === zoomNow) return
       zoomNow = message.zoom
+      refreshFrameZoom()
       window.dispatchEvent(new CustomEvent(PAGE_ZOOM_CHANGE_EVENT, { detail: zoomNow }))
     } else if (message?.type === 'step') {
       window.dispatchEvent(new CustomEvent(PAGE_ZOOM_STEP_EVENT, { detail: message.step }))

@@ -3,6 +3,13 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **No scrollbars inside artboards after a page zoom.** `@canvas4agents/studio`: in a host that
+  zooms the whole page (OpenCode Desktop), an artboard already open could get the page zoom
+  without the shell's correction, so its page was laid out for a smaller screen, cut and with
+  scrollbars. Each zoom change now reaches every artboard.
+
 ## 0.3.0-alpha.25
 
 - **Comments of several people.** `canvas4agents/react`: `CanvasComment` takes `authorAvatarUrl`

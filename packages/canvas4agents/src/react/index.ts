@@ -45,6 +45,7 @@ export {
   clearStillCache,
   type StillSource,
   sameStillSource,
+  stillWidthFor,
   useArtboardStills,
 } from './canvas/use-artboard-stills.js'
 export {

@@ -1647,6 +1647,9 @@ export const BRIDGE_SOURCE = String.raw`(function () {
   var THUMB_MEDIA = 'img, video, iframe, canvas, object, embed, [' + PREVIEW_HOST + ']';
   var THUMB_DROP_ATTRS = { src: 1, srcset: 1, sizes: 1, srcdoc: 1, poster: 1, data: 1, alt: 1 };
   var THUMB_FILL = '#e5e7eb';
+  var THUMB_MAX_WIDTH = 3200;
+  /* A WebP holds 16,383 px at most. */
+  var THUMB_MAX_HEIGHT = 16000;
   var thumbnailBusy = false;
 
   /** Does the media query match HERE (at the artboard's screen size)? Invalid = no. */
@@ -1765,13 +1768,13 @@ export const BRIDGE_SOURCE = String.raw`(function () {
    * what passes the ceiling is left out ('pageHeight' says how much of the page the image covers).
    */
   function thumbnailOf(command, motion) {
-    var target = typeof command.width === 'number' && command.width >= 16 && command.width <= 1024 ? command.width : 400;
-    var maxHeight = typeof command.maxHeight === 'number' && command.maxHeight >= 16 && command.maxHeight <= 4096
+    var target = typeof command.width === 'number' && command.width >= 16 && command.width <= THUMB_MAX_WIDTH ? command.width : 400;
+    var maxHeight = typeof command.maxHeight === 'number' && command.maxHeight >= 16 && command.maxHeight <= THUMB_MAX_HEIGHT
       ? command.maxHeight : 3000;
     var width = Math.max(1, Math.round(document.documentElement.clientWidth || window.innerWidth));
     var full = Math.min(contentHeight(), 20000);
     if (!document.body || full <= 0) return Promise.reject(new Error('empty'));
-    var scale = Math.min(1, target / width);
+    var scale = command.enlarge ? target / width : Math.min(1, target / width);
     if (full * scale > maxHeight) scale = Math.max(target / 2 / width, maxHeight / full);
     var outWidth = Math.max(1, Math.round(width * scale));
     var outHeight = Math.max(1, Math.min(maxHeight, Math.round(full * scale)));

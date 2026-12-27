@@ -177,13 +177,14 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
         type: string
         pageHeight: number
         height: number
+        partial?: boolean
       } | null>('readStill', { file, key })
       if (!answer?.dataBase64) return undefined
-      const { type, pageHeight, height } = answer
-      return { blob: new Blob([bytesOf(answer.dataBase64)], { type }), pageHeight, height }
+      const { type, dataBase64, ...still } = answer
+      return { ...still, blob: new Blob([bytesOf(dataBase64)], { type }) }
     },
-    async saveStill(file, key, { blob, pageHeight, height }) {
-      await run('saveStill', { file, key, pageHeight, height, dataBase64: await base64Of(blob) })
+    async saveStill(file, key, { blob, ...still }) {
+      await run('saveStill', { file, key, ...still, dataBase64: await base64Of(blob) })
     },
 
     share: (file, artboards) => call<StudioShare>('share', { file, artboards: [...artboards] }),

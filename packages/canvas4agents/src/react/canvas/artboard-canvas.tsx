@@ -72,11 +72,16 @@ import { type DockWidths, dockLevel } from './dock.js'
 import { type DropTarget, dropTarget } from './drop-target.js'
 import { gridPlaces } from './grid.js'
 import { pageBackground } from './page-background.js'
-import { liveArtboards, nextZoomedOut } from './residency.js'
+import { liveArtboards, nextZoomedOut, onScreen } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { fillCopy, SCREEN_BAR, ScreenFrame } from './screen-frame.js'
 import type { StillStore } from './still-store.js'
-import { type StillSource, sameStillSource, useArtboardStills } from './use-artboard-stills.js'
+import {
+  type StillSource,
+  sameStillSource,
+  stillWidthFor,
+  useArtboardStills,
+} from './use-artboard-stills.js'
 import { useTouchCamera } from './use-touch-camera.js'
 
 const ZOOM_MIN = 0.05
@@ -126,6 +131,10 @@ const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
  * falling back to the screen height. Keyed by canvas id; without one, nothing is kept.
  */
 const KNOWN_HEIGHTS = new Map<string, number>()
+
+const NO_ARTBOARDS: ReadonlySet<string> = new Set()
+/** The camera has stopped when it did not move for this long. */
+const CAMERA_REST_MS = 180
 
 function knownHeightKey(canvasId: string | undefined, artboardId: string, viewport: string) {
   return canvasId ? `${canvasId}:${artboardId}:${viewport}` : undefined
@@ -891,10 +900,38 @@ export function ArtboardCanvas({
   const [zoomedOut, setZoomedOut] = useState(false)
   // A still that was clicked: wakes and stays live until the next zoom out (or another click).
   const [awake, setAwake] = useState<string>()
+  // Live as the canvas zoomed out: they stay until their stills are as sharp as they show.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NO_ARTBOARDS)
+  const previousLive = useRef<ReadonlySet<string>>(NO_ARTBOARDS)
+  const [restCamera, setRestCamera] = useState(camera)
   const zoomedOutNow = nextZoomedOut(camera.zoom, zoomedOut)
   if (zoomedOutNow !== zoomedOut) {
     setZoomedOut(zoomedOutNow)
     if (zoomedOutNow) setAwake(undefined)
+    setLeaving(zoomedOutNow ? previousLive.current : NO_ARTBOARDS)
+  }
+  const cameraMoving =
+    restCamera.x !== camera.x || restCamera.y !== camera.y || restCamera.zoom !== camera.zoom
+  useEffect(() => {
+    if (!cameraMoving) return
+    const timer = setTimeout(() => setRestCamera(camera), CAMERA_REST_MS)
+    return () => clearTimeout(timer)
+  }, [camera, cameraMoving])
+  // The width in device px each still on screen shows at, once the camera stops: until then the
+  // ones it has stretch.
+  const wantedStills = useRef<Readonly<Record<string, number>>>({})
+  if (!cameraMoving) {
+    const next: Record<string, number> = {}
+    for (const item of zoomedOutNow ? layout : []) {
+      const place = { id: item.artboard.id, left: item.left, top: item.top }
+      if (!onScreen({ ...place, width: item.width, height: item.height }, camera, box, 0)) continue
+      next[item.artboard.id] = stillWidthFor(item.width, camera.zoom, window.devicePixelRatio || 1)
+    }
+    const before = wantedStills.current
+    const ids = Object.keys(next)
+    if (ids.length !== Object.keys(before).length || ids.some((id) => next[id] !== before[id])) {
+      wantedStills.current = next
+    }
   }
   const alwaysLiveKey = alwaysLive?.join('\n') ?? ''
   const pinnedArtboards = useMemo(
@@ -952,8 +989,18 @@ export function ArtboardCanvas({
     },
     [canvasId],
   )
-  const stillSource = useCallback((artboardId: string) => contentOf(artboardId, true), [contentOf])
-  const previousLive = useRef<ReadonlySet<string>>(new Set())
+  /**
+   * How many times each sleeping artboard had loaded. One that wakes has the height of its last load
+   * at once, but nothing answers for its page until it has loaded again.
+   */
+  const loadsAsleep = useRef(new Map<string, number>())
+  const stillSource = useCallback(
+    (artboardId: string) =>
+      (loads[artboardId] ?? 0) > (loadsAsleep.current.get(artboardId) ?? 0)
+        ? contentOf(artboardId, true)
+        : undefined,
+    [contentOf, loads],
+  )
   const [liveKey, setLiveKey] = useState('')
   const gesture = Boolean(drop) || Boolean(editor.resizeCursorValue) || touch.touching
   const stillsTrigger = useMemo(
@@ -967,8 +1014,10 @@ export function ArtboardCanvas({
   )
   const {
     stills,
+    sharps,
     failed: failedStills,
     looking,
+    improvable,
   } = useArtboardStills({
     canvasId,
     artboardIds,
@@ -978,6 +1027,7 @@ export function ArtboardCanvas({
     trigger: stillsTrigger,
     paused: gesture || !stillsOn,
     urgent: urgentStill,
+    wanted: wantedStills.current,
     pageOf,
     onStoredHeight,
     ...(stillsOn && canvasId && stillStore ? { store: stillStore } : {}),
@@ -1022,6 +1072,9 @@ export function ArtboardCanvas({
         fresh: freshStills,
         failed: unavailableStills,
         looking,
+        improvable,
+        leaving,
+        moving: cameraMoving,
         previous: previousLive.current,
         zoomedOut,
         hold: gesture,
@@ -1035,14 +1088,20 @@ export function ArtboardCanvas({
       freshStills,
       unavailableStills,
       looking,
+      improvable,
+      leaving,
+      cameraMoving,
       zoomedOut,
       gesture,
     ],
   )
   useEffect(() => {
     previousLive.current = liveIds
+    for (const id of artboardIds) {
+      if (!liveIds.has(id)) loadsAsleep.current.set(id, loads[id] ?? 0)
+    }
     setLiveKey([...liveIds].sort().join('\n'))
-  }, [liveIds])
+  }, [liveIds, artboardIds, loads])
   const wakeArtboard = useCallback(
     (artboardId: string) => {
       setAwake(artboardId)
@@ -1347,6 +1406,8 @@ export function ArtboardCanvas({
                 // One of older content (being drawn again) still beats an empty page.
                 const known = stills[artboard.id]
                 const still = known?.source.viewport === viewport ? known : undefined
+                const sharper = sharps[artboard.id]
+                const sharp = sameStillSource(sharper?.source, still?.source) ? sharper : undefined
                 const selectedHere =
                   selection?.artboardId === artboard.id ? selection.node : undefined
                 const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
@@ -1479,6 +1540,8 @@ export function ArtboardCanvas({
                       ) : undefined
                     }
                     backdrop={backdropOf(artboard.id)}
+                    drawing={live && urgentStill(artboard.id) && !leaving.has(artboard.id)}
+                    sharp={sharp}
                     still={still}
                     title={t.frame.replace('{{artboard}}', artboard.name)}
                     viewport={viewport}

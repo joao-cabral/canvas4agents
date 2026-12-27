@@ -133,6 +133,10 @@ export type ArtboardFrameProps = {
    */
   live?: boolean
   still?: ArtboardStill
+  /** A larger image of the same page, shown over `still` as large as the artboard is on screen. */
+  sharp?: ArtboardStill
+  /** Live only to have its still drawn: the one it has stays over the page. */
+  drawing?: boolean
   /** The page's background, shown while there is neither the page nor a still. Default white. */
   backdrop?: string
   /** Click (or Enter) on the still: the host wakes the artboard. */
@@ -206,6 +210,8 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   bridge,
   live = true,
   still,
+  sharp,
+  drawing = false,
   backdrop,
   onWake,
   header = true,
@@ -242,7 +248,7 @@ export const ArtboardFrame = memo(function ArtboardFrame({
     opaque: false,
   })
   if (painted.loaded !== loaded) setPainted({ loaded, done: false, opaque: false })
-  const covered = !(painted.done && painted.loaded === loaded)
+  const covered = !(painted.done && painted.loaded === loaded) || (drawing && Boolean(still))
   const seeThrough = covered || painted.opaque
   const handleEvent = useCallback(
     (event: ArtboardChannelEvent) => {
@@ -385,6 +391,15 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             type="button"
           >
             <img alt="" draggable={false} src={still.url} />
+            {sharp && covered ? (
+              <img
+                alt=""
+                className="c4a-still-sharp"
+                draggable={false}
+                src={sharp.url}
+                style={{ height: sharp.pageHeight }}
+              />
+            ) : null}
           </button>
         ) : null}
         {!live && !still ? (

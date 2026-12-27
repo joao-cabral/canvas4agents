@@ -95,6 +95,26 @@ describe('artboard residency', () => {
     ).toEqual(['b', 'c'])
   })
 
+  // A better image is never worth a blank page, a stutter mid-zoom, or many live pages at once.
+  test('better stills come last, one at a time, and not while the camera moves', () => {
+    const all = new Set(['a', 'b', 'c', 'd'])
+    const out = {
+      camera: { x: 32, y: 100, zoom: 0.25 },
+      zoomedOut: true,
+      fresh: all,
+      improvable: new Set(['a', 'b']),
+    }
+    expect(decide(out)).toEqual(['b'])
+    expect(decide({ ...out, moving: true })).toEqual([])
+    expect(decide({ ...out, fresh: new Set(['a', 'b', 'c']) })).toEqual(['d'])
+    // The one loaded for its first still goes on instead of loading again.
+    expect(decide({ ...out, previous: new Set(['a']) })).toEqual(['a'])
+    // Zooming out, the pages that were live stay until they have the still they need.
+    const leaving = { ...out, previous: all, leaving: all }
+    expect(decide({ ...leaving, moving: true })).toEqual(['a', 'b', 'c', 'd'])
+    expect(decide(leaving)).toEqual(['a', 'b'])
+  })
+
   test('the zoom threshold has hysteresis', () => {
     const path = [1, 0.48, 0.44, 0.47, 0.49, 0.5, 0.46]
     let zoomedOut = false

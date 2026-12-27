@@ -832,6 +832,11 @@ button.c4a-artboard-caption:hover {
 .c4a-still:disabled {
   pointer-events: none;
 }
+.c4a-still .c4a-still-sharp {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
 .c4a-still[data-behind] {
   z-index: -1;
 }

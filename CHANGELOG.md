@@ -11,10 +11,16 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   (`~/.canvas4agents/cache/stills`, 256 MB at most, unused ones go after 30 days), so a canvas
   opened again shows its pages at once.
 - **No white flash between an image and the live page**, zooming in, out or when a page reloads.
+- **Pages stay sharp at any zoom.** Once the zoom stops, each page on screen gets an image at least
+  as wide as it shows in the screen's own pixels (it was always 400 px); off screen it goes, and
+  while zooming the one it has stretches. A very tall page is less sharp past 20 megapixels.
 - A `<canvas>` shows in those images instead of a grey box over the page's text.
 - `canvas4agents`: `ArtboardCanvas` takes `stillStore` (`StillStore`); the bridge tells when a page
   was drawn (`painted`), and `thumbnail`'s `settle` may be a time limit in ms (its answer then says
-  `settled`). `useArtboardStills` takes `urgent`, `store`, `pageOf` and `onStoredHeight`.
+  `settled`), its `width` up to 3200 and `maxHeight` up to 16,000, and `enlarge` lets it be wider
+  than the page. `useArtboardStills` takes `urgent`, `wanted` (`stillWidthFor`), `store`, `pageOf`
+  and `onStoredHeight`, and also answers `sharps`, `looking` and `improvable`; `ArtboardFrame`
+  takes `sharp`, `drawing` and `backdrop`.
 - `@canvas4agents/studio`: `StudioApi.readStill` and `saveStill` (`GET` and `PUT
   /api/canvases/<file>/stills/<key>`), and the backend's `stills` option (`createStillFiles`;
   `false` keeps none).

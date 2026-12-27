@@ -501,7 +501,7 @@ const FORM_TYPES = ['text/plain', 'application/x-www-form-urlencoded', 'multipar
 
 /**
  * An image of an artboard, by the key of what it shows: `GET` gives it with its heights in headers
- * (`404`: none), `PUT ?page=<px>&height=<px>` keeps the body.
+ * (`404`: none), `PUT ?page=<px>&height=<px>` keeps the body (`&partial=1`: the page was still loading).
  */
 async function stillRoute(
   backend: StudioBackend,
@@ -520,6 +520,7 @@ async function stillRoute(
       'x-content-type-options': 'nosniff',
       'x-page-height': String(still.pageHeight),
       'x-height': String(still.height),
+      ...(still.partial ? { 'x-partial': '1' } : {}),
     })
     return void res.end(still.data)
   }
@@ -535,6 +536,7 @@ async function stillRoute(
     data,
     pageHeight: Number(url.searchParams.get('page')),
     height: Number(url.searchParams.get('height')),
+    partial: url.searchParams.get('partial') === '1',
   })
   res.writeHead(204).end()
 }

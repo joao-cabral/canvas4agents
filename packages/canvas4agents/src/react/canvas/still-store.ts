@@ -8,12 +8,14 @@ export type StoredStill = {
   pageHeight: number
   /** The height of the whole page when it was drawn: the artboard's, before the page loads. */
   height: number
+  /** Drawn before the page's fonts and images came: shown until a whole one replaces it. */
+  partial?: boolean
 }
 
 /**
  * Where images of artboards outlive the page (a server's disk), so opening a canvas again shows
  * them at once. The key says what the image shows (content, screen, width): an image under a key
- * never goes stale. Losing one only costs drawing it again; both may fail, and are then ignored.
+ * never goes stale (a whole one replaces a `partial` one). Losing one only costs drawing it again; both may fail, and are then ignored.
  */
 export interface StillStore {
   get(key: string): Promise<StoredStill | undefined>

@@ -263,6 +263,8 @@ export type ArtboardCommand =
       width?: number
       maxHeight?: number
       settle?: boolean | number
+      /** Wider than the page, for a screen with more pixels than it (default: at most its width). */
+      enlarge?: boolean
       time?: number
     }
   /**
@@ -529,8 +531,8 @@ export type SanitizeOptions = {
 
 /** Image types a thumbnail may have: what a canvas encodes, never SVG (it could load the network). */
 const THUMBNAIL_TYPES = ['image/webp', 'image/png', 'image/jpeg']
-/** Well above 400 × 3000 px in WebP/PNG; bigger than this did not come from the bridge. */
-const THUMBNAIL_MAX_BYTES = 8 * 1024 * 1024
+/** Well above 20 Mpx in WebP, and most in PNG; bigger than this did not come from the bridge. */
+const THUMBNAIL_MAX_BYTES = 24 * 1024 * 1024
 
 const LIMITS = {
   path: 400,
@@ -959,8 +961,8 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
     const blob = item?.blob
     // Out of range refuses the whole thumbnail: clamping would accept sizes that do not describe
     // the Blob.
-    const width = item ? inRange(item.width, 1024) : null
-    const height = item ? inRange(item.height, 4096) : null
+    const width = item ? inRange(item.width, 3200) : null
+    const height = item ? inRange(item.height, 16_000) : null
     const pageWidth = item ? inRange(item.pageWidth, COORDINATE_LIMIT) : null
     const pageHeight = item ? inRange(item.pageHeight, COORDINATE_LIMIT) : null
     if (

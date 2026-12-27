@@ -230,7 +230,14 @@ export type StudioOps = {
   readStill: { args: { file: string; key: string }; result: StillFile | null }
   /** Keeps an image of an artboard (WebP or PNG). */
   saveStill: {
-    args: { file: string; key: string; data: Uint8Array; pageHeight: number; height: number }
+    args: {
+      file: string
+      key: string
+      data: Uint8Array
+      pageHeight: number
+      height: number
+      partial?: boolean
+    }
     result: undefined
   }
   /** Makes or updates the file's review link with these artboards. */
@@ -749,8 +756,11 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
 
     async saveStill(args) {
       await fileOf(args.file)
-      const { key, data, pageHeight, height } = args
-      if (stills && !(await stills.save(key, { data, pageHeight, height }))) {
+      const { key, data, pageHeight, height, partial } = args
+      if (
+        stills &&
+        !(await stills.save(key, { data, pageHeight, height, partial: partial === true }))
+      ) {
         throw badInput('not an image of an artboard')
       }
       return undefined

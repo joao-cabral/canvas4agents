@@ -12,6 +12,8 @@ export type StillFile = {
   type: 'image/webp' | 'image/png'
   pageHeight: number
   height: number
+  /** Drawn before the page's fonts and images came. */
+  partial?: boolean
 }
 
 /** Largest image kept, in bytes. */
@@ -77,7 +79,9 @@ export function createStillFiles(options: { folder?: string; totalLimit?: number
       try {
         const bytes = await readFile(file)
         const end = bytes.indexOf(10)
-        const { pageHeight, height, size } = JSON.parse(bytes.subarray(0, end).toString('utf8'))
+        const { pageHeight, height, size, partial } = JSON.parse(
+          bytes.subarray(0, end).toString('utf8'),
+        )
         const data = new Uint8Array(bytes.subarray(end + 1))
         const type = typeOf(data)
         if (!type || data.length !== size || !isHeight(pageHeight) || !isHeight(height)) {
@@ -87,18 +91,20 @@ export function createStillFiles(options: { folder?: string; totalLimit?: number
         if (now - (await stat(file)).mtimeMs > SEEN_EVERY_MS) {
           await utimes(file, now / 1000, now / 1000)
         }
-        return { data, type, pageHeight, height }
+        return { data, type, pageHeight, height, ...(partial === true ? { partial: true } : {}) }
       } catch {
         return undefined
       }
     },
     /** Keeps an image; `false` when it is not one (or the key or heights are not theirs). */
     async save(key: unknown, still: Omit<StillFile, 'type'>): Promise<boolean> {
-      const { data, pageHeight, height } = still
+      const { data, pageHeight, height, partial } = still
       if (typeof key !== 'string' || !KEY.test(key)) return false
       if (!isHeight(pageHeight) || !isHeight(height)) return false
       if (!(data instanceof Uint8Array) || data.length > STILL_LIMIT || !typeOf(data)) return false
-      const head = Buffer.from(`${JSON.stringify({ pageHeight, height, size: data.length })}\n`)
+      const head = Buffer.from(
+        `${JSON.stringify({ pageHeight, height, size: data.length, ...(partial === true ? { partial } : {}) })}\n`,
+      )
       await atomicWrite(fileOf(key), Buffer.concat([head, data]), 0o600)
       // The first save of a run cleans too: most runs save few.
       if (saves++ % SAVES_PER_PRUNE === 0) await prune()

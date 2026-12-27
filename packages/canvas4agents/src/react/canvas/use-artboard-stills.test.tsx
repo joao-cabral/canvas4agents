@@ -151,6 +151,14 @@ describe('artboard stills', () => {
     expect(created).toHaveLength(0)
   })
 
+  // Its style sheet came as it was drawn: kept, the artboard stays cut at the height it had before.
+  test('a still taller than the page was known to be is discarded', async () => {
+    render(1)
+    await flush(STILL_DEBOUNCE_MS)
+    await answer(0, { ok: true, thumbnail: { ...drawn, fullHeight: 2400 } })
+    expect(latest.stills.a).toBeUndefined()
+  })
+
   test('content the bridge cannot render is not retried until it changes', async () => {
     render(1)
     await flush(STILL_DEBOUNCE_MS)

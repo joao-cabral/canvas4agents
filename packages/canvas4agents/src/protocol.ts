@@ -286,6 +286,8 @@ export type ArtboardCommand =
       transparent?: boolean
       time?: number
       animated?: boolean
+      /** Waits this many ms at most (default 8 s); `settled` says whether it was enough. */
+      settle?: number
     }
   /** Writes a `--*` variable on the `<html>` style, which beats the `:root` rule. */
   | { type: 'setRootVariable'; name: string; value: string; preview?: boolean }
@@ -414,6 +416,8 @@ export type ArtboardThumbnail = {
   pageHeight: number
   fullHeight?: number
   settled?: boolean
+  /** The page has photos or web fonts from the web, which this image does not show. */
+  lacks?: boolean
 }
 
 /** Answer of `motion`, in ms. */
@@ -863,6 +867,7 @@ function sanitizeExportSnapshot(value: unknown): ExportSnapshot | null {
     background: (raw.background as string).slice(0, 200),
     text: (raw.text as string).slice(0, 8000),
     ...(box ? { rect: box } : {}),
+    ...(typeof raw.settled === 'boolean' ? { settled: raw.settled } : {}),
   }
 }
 
@@ -985,6 +990,7 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
         pageHeight,
         ...(fullHeight && fullHeight >= pageHeight ? { fullHeight } : {}),
         ...(typeof item?.settled === 'boolean' ? { settled: item.settled } : {}),
+        ...(item?.lacks === true ? { lacks: true } : {}),
       }
     }
   }

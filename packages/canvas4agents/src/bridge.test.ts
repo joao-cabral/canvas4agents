@@ -541,6 +541,31 @@ describe('artboard bridge', () => {
     expect(result.thumbnail).toMatchObject({ pageHeight: 3000, fullHeight: 3000 })
   })
 
+  // Without its linked sheets a page has another height: told, the whole canvas moved for it.
+  test('a page has no height until its linked style sheets came', async () => {
+    const heights: [string, number][] = []
+    const listen = (event: MessageEvent) => {
+      const type = event.data?.[EVENT_KEY]
+      if (type === 'ready' || type === 'size') heights.push([type, event.data.height])
+    }
+    window.addEventListener('message', listen)
+    onTestFinished(() => window.removeEventListener('message', listen))
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const rect = { x: 0, y: 0, top: 0, left: 0, right: 9, bottom: 700, width: 9, height: 700 }
+      return { ...rect, toJSON: () => rect } as DOMRect
+    })
+    onTestFinished(() => box.mockRestore())
+    loadBridge(
+      '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example/a.css"></head><body><p>Text</p></body></html>',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    // Bridges of the tests before still measure this window, but only this one says it is ready.
+    expect(heights.filter(([type]) => type === 'ready')).toEqual([['ready', 0]])
+    document.querySelector('link')?.dispatchEvent(new Event('load'))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(heights.at(-1)).toEqual(['size', 716])
+  })
+
   // A <canvas> lies behind or over text: a grey box in its place hid the page's text.
   test('thumbnail: a canvas is copied, and one that cannot be read stays clear', async () => {
     const send = loadBridge(

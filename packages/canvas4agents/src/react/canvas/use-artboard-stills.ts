@@ -1,7 +1,9 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ArtboardCommand, ArtboardResult } from '../../protocol.js'
 import type { ArtboardStill as FrameStill } from '../frame/artboard-frame.js'
+import { MAX_HEIGHT } from '../frame/viewport.js'
 import type { CanvasViewport } from '../types.js'
+import { drawSnapshot } from './draw-still.js'
 import { type StillStore, stillKey } from './still-store.js'
 
 /**
@@ -64,7 +66,14 @@ export type ArtboardStillEntry = FrameStill & {
 }
 
 /** An image from the bridge or the store. */
-type Drawn = { blob: Blob; pageHeight: number; width?: number; settled?: boolean }
+type Drawn = {
+  blob: Blob
+  pageHeight: number
+  width?: number
+  settled?: boolean
+  /** Without the photos and web fonts the page has. */
+  lacks?: boolean
+}
 
 export function sameStillSource(a: StillSource | undefined, b: StillSource | undefined) {
   return samePage(a, b) && a?.height === b?.height
@@ -193,6 +202,8 @@ export function useArtboardStills({
   const [retry, setRetry] = useState(0)
   /** Renders in a row whose content changed meanwhile, per artboard. */
   const changes = useRef(new Map<string, number>())
+  /** Pages whose photos or web fonts the bridge cannot draw. */
+  const lacking = useRef(new Map<string, StillSource>())
   const [looking, setLooking] = useState<ReadonlySet<string>>(NONE)
   const lookedUp = useRef(new Map<string, Omit<StillSource, 'height'>>())
 
@@ -264,6 +275,40 @@ export function useArtboardStills({
       let transient = false
       let changed = 0
       try {
+        /**
+         * Whether an answer about an artboard still counts: it is there, and as it was asked.
+         * `drawn` is the page's height in the image: it may answer before it tells its new height.
+         */
+        const current = (
+          artboardId: string,
+          source: StillSource,
+          askedOf: string | undefined,
+          drawn?: number,
+        ) => {
+          // Removed while the bridge rendered: its cleanup already ran; a URL made now would leak.
+          if (!mounted.current || !idsRef.current.includes(artboardId)) return false
+          // Another canvas, or content changed while rendering: discard and let the next round
+          // render the current content.
+          if (latest.current.canvasId !== askedOf) {
+            pending.current = true
+            return false
+          }
+          // The page grew while its fonts and images loaded: right away, but a page that never stops
+          // changing backs off.
+          const grew =
+            drawn !== undefined && Math.abs(drawn - Math.min(source.height, MAX_HEIGHT)) > 1
+          if (grew || !sameStillSource(latest.current.sourceOf(artboardId), source)) {
+            changed = (changes.current.get(artboardId) ?? 0) + 1
+            changes.current.set(artboardId, changed)
+            return false
+          }
+          changes.current.delete(artboardId)
+          return true
+        }
+        const heightFor = (width: number) =>
+          width > STILL_WIDTH
+            ? Math.min(SHARP_MAX_HEIGHT, Math.floor(SHARP_MAX_PIXELS / width))
+            : STILL_MAX_HEIGHT
         /** One image of an artboard as it is now; nothing when it could not be, or it changed. */
         const draw = async (
           artboardId: string,
@@ -271,42 +316,70 @@ export function useArtboardStills({
           width: number,
           settle: number,
         ): Promise<Drawn | undefined> => {
-          const requestedCanvasId = latest.current.canvasId
+          const askedOf = latest.current.canvasId
           const sharp = width > STILL_WIDTH
           const result = await latest.current.send(artboardId, {
             type: 'thumbnail',
             width,
-            maxHeight: sharp
-              ? Math.min(SHARP_MAX_HEIGHT, Math.floor(SHARP_MAX_PIXELS / width))
-              : STILL_MAX_HEIGHT,
+            maxHeight: heightFor(width),
             settle,
             ...(sharp ? { enlarge: true } : {}),
           })
-          // Removed while the bridge rendered: its cleanup already ran; a URL made now would leak.
-          if (!mounted.current || !idsRef.current.includes(artboardId)) return undefined
-          // Another canvas, or content changed while rendering: discard and let the next round
-          // render the current content.
-          if (latest.current.canvasId !== requestedCanvasId) {
-            pending.current = true
-            return undefined
-          }
-          // The page grew while its fonts and images loaded: right away, but a page that never stops
-          // changing backs off.
-          if (!sameStillSource(latest.current.sourceOf(artboardId), source)) {
-            changed = (changes.current.get(artboardId) ?? 0) + 1
-            changes.current.set(artboardId, changed)
-            return undefined
-          }
-          changes.current.delete(artboardId)
           const thumbnail = result?.ok ? result.thumbnail : undefined
+          if (!current(artboardId, source, askedOf, thumbnail?.fullHeight)) return undefined
           if (!thumbnail) {
             if (!result || TRANSIENT.has(result.error ?? '')) transient = true
-            else if (!sharp) setFailed((current) => ({ ...current, [artboardId]: source }))
-            else setTried((current) => ({ ...current, [artboardId]: { source, width } }))
+            else if (!sharp) setFailed((entries) => ({ ...entries, [artboardId]: source }))
+            else setTried((entries) => ({ ...entries, [artboardId]: { source, width } }))
             return undefined
           }
-          keep(source, width, thumbnail)
           return thumbnail
+        }
+        /** The same images with the page's photos and web fonts; nothing when they cannot be. */
+        const drawWhole = async (
+          artboardId: string,
+          source: StillSource,
+          widths: readonly number[],
+        ): Promise<Drawn[] | undefined> => {
+          const askedOf = latest.current.canvasId
+          const result = await latest.current.send(artboardId, {
+            type: 'exportSnapshot',
+            settle: STILL_SETTLE_MS,
+          })
+          const snapshot = result?.ok ? result.exportSnapshot : undefined
+          if (!snapshot || !current(artboardId, source, askedOf, snapshot.height)) return undefined
+          try {
+            const sizes = widths.map((width) => ({ width, maxHeight: heightFor(width) }))
+            const images = await drawSnapshot(snapshot, sizes)
+            if (!current(artboardId, source, askedOf)) return undefined
+            return images.map((image) => ({ ...image, settled: snapshot.settled !== false }))
+          } catch {
+            // A browser that does not give such an image back (Safari): the bridge's will do.
+            return undefined
+          }
+        }
+        /** The images an artboard needs, `widths` from the largest; the same number or none. */
+        const drawAll = async (
+          artboardId: string,
+          source: StillSource,
+          widths: readonly number[],
+        ): Promise<Drawn[] | undefined> => {
+          if (samePage(lacking.current.get(artboardId), source)) {
+            const whole = await drawWhole(artboardId, source, widths)
+            if (whole) return whole
+          }
+          const images: Drawn[] = []
+          for (const width of widths) {
+            const image = await draw(artboardId, source, width, STILL_SETTLE_MS)
+            if (!image) return undefined
+            images.push(image)
+            if (image.lacks && !samePage(lacking.current.get(artboardId), source)) {
+              lacking.current.set(artboardId, source)
+              const whole = await drawWhole(artboardId, source, widths)
+              if (whole) return whole
+            }
+          }
+          return images
         }
         const showSmall = (
           artboardId: string,
@@ -328,26 +401,29 @@ export function useArtboardStills({
           const source = stale ?? latest.current.sourceOf(artboardId)
           if (!source) continue
           const shown = stillsRef.current[artboardId]
-          if (stale && !(urgentHere && shown && width > STILL_WIDTH)) {
-            const quick = urgentHere && !shown
-            const settle = quick ? STILL_FIRST_SETTLE_MS : STILL_SETTLE_MS
-            const small = await draw(artboardId, source, STILL_WIDTH, settle)
-            if (small) showSmall(artboardId, source, small)
+          if (stale && !(urgentHere && shown)) {
+            const settle = urgentHere ? STILL_FIRST_SETTLE_MS : STILL_SETTLE_MS
+            const image = await draw(artboardId, source, STILL_WIDTH, settle)
+            if (image) {
+              if (image.lacks) lacking.current.set(artboardId, source)
+              const small = image.lacks ? { ...image, settled: false } : image
+              keep(source, STILL_WIDTH, small)
+              showSmall(artboardId, source, small)
+            }
           } else if (stale || (urgentHere && latest.current.improvable.has(artboardId))) {
             // What it shows stays until the better image is ready; a changed page changes both.
-            const sharp =
-              width > STILL_WIDTH
-                ? await draw(artboardId, source, width, STILL_SETTLE_MS)
-                : undefined
-            if (width > STILL_WIDTH && !sharp && !stale) continue
-            const small =
-              stale || shown?.partial
-                ? await draw(artboardId, source, STILL_WIDTH, STILL_SETTLE_MS)
-                : undefined
-            if (small) showSmall(artboardId, source, small, sharp)
-            else if (sharp && !stale) show(artboardId, source, { sharp })
-            if (small || sharp) {
-              setTried((current) => ({ ...current, [artboardId]: { source, width } }))
+            const isSharp = width > STILL_WIDTH
+            const widths = isSharp ? [width] : []
+            if (!isSharp || stale || shown?.partial) widths.push(STILL_WIDTH)
+            const images = await drawAll(artboardId, source, widths)
+            if (images) {
+              for (const [index, image] of images.entries())
+                keep(source, widths[index] as number, image)
+              const sharp = isSharp ? images[0] : undefined
+              const small = widths.at(-1) === STILL_WIDTH ? images.at(-1) : undefined
+              if (small) showSmall(artboardId, source, small, sharp)
+              else if (sharp) show(artboardId, source, { sharp })
+              setTried((entries) => ({ ...entries, [artboardId]: { source, width } }))
             }
           }
           if (!mounted.current) return
@@ -499,6 +575,7 @@ export function useArtboardStills({
       if (entry) URL.revokeObjectURL(entry.url)
       delete next[artboardId]
       lookedUp.current.delete(artboardId)
+      lacking.current.delete(artboardId)
       const key = cacheKey(latest.current.canvasId, artboardId)
       if (key) stillCache.delete(key)
     }

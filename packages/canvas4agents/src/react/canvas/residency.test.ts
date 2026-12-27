@@ -109,6 +109,8 @@ describe('artboard residency', () => {
     expect(decide({ ...out, fresh: new Set(['a', 'b', 'c']) })).toEqual(['d'])
     // The one loaded for its first still goes on instead of loading again.
     expect(decide({ ...out, previous: new Set(['a']) })).toEqual(['a'])
+    // Also when its height moves the camera: it woke and slept for ever.
+    expect(decide({ ...out, previous: new Set(['a']), moving: true })).toEqual(['a'])
     // Zooming out, the pages that were live stay until they have the still they need.
     const leaving = { ...out, previous: all, leaving: all }
     expect(decide({ ...leaving, moving: true })).toEqual(['a', 'b', 'c', 'd'])

@@ -75,6 +75,7 @@ import { pageBackground } from './page-background.js'
 import { liveArtboards, nextZoomedOut, onScreen } from './residency.js'
 import { panToReveal } from './reveal.js'
 import { fillCopy, SCREEN_BAR, ScreenFrame } from './screen-frame.js'
+import { holdDrawer } from './still-drawer.js'
 import type { StillStore } from './still-store.js'
 import {
   type StillSource,
@@ -1102,6 +1103,8 @@ export function ArtboardCanvas({
     }
     setLiveKey([...liveIds].sort().join('\n'))
   }, [liveIds, artboardIds, loads])
+  const drawing = stillsOn && [...liveIds].some(urgentStill)
+  useEffect(() => (drawing ? holdDrawer() : undefined), [drawing])
   const wakeArtboard = useCallback(
     (artboardId: string) => {
       setAwake(artboardId)

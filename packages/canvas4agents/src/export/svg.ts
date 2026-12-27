@@ -46,6 +46,8 @@ export type ExportSnapshot = {
   text: string
   /** The element's box when exporting one element. */
   rect?: ExportRect
+  /** With a time limit (`settle`): whether the images and fonts came in time. */
+  settled?: boolean
 }
 
 /** Fetches an `https` resource for the export; `undefined` when it cannot (CORS, size, network). */
@@ -56,6 +58,8 @@ export type InlineOptions = {
   fetch?: ExportFetch
   /** Most bytes inlined in all; past it, resources stay as links. Default 40 MB. */
   maxBytes?: number
+  /** Shown in place of an image that could not be fetched (default: its link, which draws nothing). */
+  missingImage?: string
   /** Keep the CSS animations running. Default: stopped. */
   animated?: boolean
 }
@@ -205,7 +209,8 @@ export async function inlineSnapshot(
       const url = decodeEntities(value)
       if (!/^https?:/i.test(url)) return `${before}${value}${after}`
       const inlined = await dataUrl(url)
-      return `${before}${inlined ? escapeAttribute(inlined) : value}${after}`
+      const shown = inlined ?? options.missingImage
+      return `${before}${shown ? escapeAttribute(shown) : value}${after}`
     }),
   )
   body = await replaceAsync(

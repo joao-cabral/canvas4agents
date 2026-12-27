@@ -23,7 +23,7 @@ export interface StillStore {
 }
 
 /** Raise it when stills are drawn differently, to have the kept ones drawn again. */
-const STILL_VERSION = 1
+const STILL_VERSION = 2
 
 /** The {@link StillStore} key of an image (64 hex digits); `undefined` without `crypto.subtle`. */
 export async function stillKey(

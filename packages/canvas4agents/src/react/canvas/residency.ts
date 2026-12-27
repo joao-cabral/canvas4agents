@@ -133,8 +133,9 @@ export function liveArtboards(input: ResidencyInput): Set<string> {
     } else if (zoomedOut && visible) {
       const improves = improvable?.has(id) && !input.looking?.has(id)
       if (wasLive && leaving?.has(id) && (moving || improves)) live.add(id)
-      // One already loaded goes on: it would load again.
-      else if (improves && !moving) {
+      // One already loaded goes on, also as the camera moves: it would load again, and when its own
+      // height is what moves the camera (a fit), never get to be drawn.
+      else if (improves && (wasLive || !moving)) {
         better.push({ id, distance: wasLive ? -1 : fromCenter(item, camera, box) })
       }
     }

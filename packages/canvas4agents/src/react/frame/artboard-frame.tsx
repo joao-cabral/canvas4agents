@@ -133,6 +133,12 @@ export type ArtboardFrameProps = {
    */
   live?: boolean
   still?: ArtboardStill
+  /** A larger image of the same page, shown over `still` as large as the artboard is on screen. */
+  sharp?: ArtboardStill
+  /** Live only to have its still drawn: the one it has stays over the page. */
+  drawing?: boolean
+  /** The page's background, shown while there is neither the page nor a still. Default white. */
+  backdrop?: string
   /** Click (or Enter) on the still: the host wakes the artboard. */
   onWake?: () => void
   /** Header above the frame (name and actions). Default true. */
@@ -204,6 +210,9 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   bridge,
   live = true,
   still,
+  sharp,
+  drawing = false,
+  backdrop,
   onWake,
   header = true,
   onSelectArtboard,
@@ -224,17 +233,29 @@ export const ArtboardFrame = memo(function ArtboardFrame({
   wakeLabel,
 }: ArtboardFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null)
-  // Waking (still → live): the still stays on top until the bridge says `ready`, so the page does
-  // not flash blank while the new document loads.
-  const [waking, setWaking] = useState(false)
-  const [wasLive, setWasLive] = useState(live)
-  if (wasLive !== live) {
-    setWasLive(live)
-    setWaking(live)
-  }
+  // A document loading (a still that wakes, a reload): the still, or the page's background, stays
+  // on top until the bridge says the page was `painted`, so it does not flash white. Then the still
+  // stays behind a page that hides it: Chrome drops the pixels of an iframe that leaves the screen,
+  // and for the frame it takes to draw them again what is behind shows.
+  const loaded = live ? frameKey : undefined
+  const [painted, setPainted] = useState<{
+    loaded: number | undefined
+    done: boolean
+    opaque: boolean
+  }>({
+    loaded,
+    done: false,
+    opaque: false,
+  })
+  if (painted.loaded !== loaded) setPainted({ loaded, done: false, opaque: false })
+  const covered = !(painted.done && painted.loaded === loaded) || (drawing && Boolean(still))
+  const seeThrough = covered || painted.opaque
   const handleEvent = useCallback(
     (event: ArtboardChannelEvent) => {
-      if (event.type === 'ready') setWaking(false)
+      if (event.type === 'painted') {
+        const { opaque } = event
+        setPainted((current) => ({ ...current, done: true, opaque }))
+      }
       onEvent(id, event)
     },
     [onEvent, id],
@@ -332,7 +353,12 @@ export const ArtboardFrame = memo(function ArtboardFrame({
       <div
         className="c4a-artboard-page"
         ref={container}
-        style={{ width, height, ...(device ? { borderRadius: pageRadius(device) } : {}) }}
+        style={{
+          width,
+          height,
+          ...(device ? { borderRadius: pageRadius(device) } : {}),
+          ...(seeThrough && backdrop ? { backgroundColor: backdrop } : {}),
+        }}
       >
         {/* Every reload (undo, redo, screen switch, a change from outside) mounts a new iframe with
             a fresh context: undoing back to the loaded HTML leaves the same `srcdoc` (no
@@ -345,20 +371,35 @@ export const ArtboardFrame = memo(function ArtboardFrame({
             ref={frame}
             sandbox={ARTBOARD_SANDBOX}
             srcDoc={srcDoc}
-            style={{ width, height }}
+            style={{
+              width,
+              height,
+              ...(seeThrough ? { backgroundColor: covered ? backdrop : 'transparent' } : {}),
+            }}
             title={title ?? name}
           />
         ) : null}
-        {still && (!live || waking) ? (
+        {still && seeThrough ? (
           <button
+            aria-hidden={covered ? undefined : true}
             aria-label={wakeLabel ?? name}
             className="c4a-still"
+            data-behind={covered ? undefined : ''}
             disabled={live}
             onClick={live ? undefined : onWake}
             style={{ width, height: still.pageHeight }}
             type="button"
           >
             <img alt="" draggable={false} src={still.url} />
+            {sharp && covered ? (
+              <img
+                alt=""
+                className="c4a-still-sharp"
+                draggable={false}
+                src={sharp.url}
+                style={{ height: sharp.pageHeight }}
+              />
+            ) : null}
           </button>
         ) : null}
         {!live && !still ? (

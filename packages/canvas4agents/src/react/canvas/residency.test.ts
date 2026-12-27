@@ -81,16 +81,40 @@ describe('artboard residency', () => {
   // does not. If the queue became "all at once", memory would grow back with no visible error.
   test('zoomed out, artboards that only need a still are rendered one at a time', () => {
     const out = { camera: { x: 32, y: 100, zoom: 0.25 }, zoomedOut: true }
-    // Opened zoomed out, no stills: only the first wakes.
-    expect(decide(out)).toEqual(['a'])
+    // Opened zoomed out, no stills: only one wakes, the nearest to the middle of the screen, and
+    // not while its still is being looked for in the store.
+    expect(decide(out)).toEqual(['c'])
+    expect(decide({ ...out, looking: new Set(['c']) })).toEqual(['b'])
     // `a` still rendering: the queue waits.
     expect(decide({ ...out, previous: new Set(['a']) })).toEqual(['a'])
     // `a` ready: it sleeps and the next one wakes.
-    expect(decide({ ...out, previous: new Set(['a']), fresh: new Set(['a']) })).toEqual(['b'])
+    expect(decide({ ...out, previous: new Set(['a']), fresh: new Set(['a', 'c']) })).toEqual(['b'])
     // `b` cannot render (stays live) and does not hold `c`'s turn.
     expect(
       decide({ ...out, previous: new Set(['b']), fresh: new Set(['a']), failed: new Set(['b']) }),
     ).toEqual(['b', 'c'])
+  })
+
+  // A better image is never worth a blank page, a stutter mid-zoom, or many live pages at once.
+  test('better stills come last, one at a time, and not while the camera moves', () => {
+    const all = new Set(['a', 'b', 'c', 'd'])
+    const out = {
+      camera: { x: 32, y: 100, zoom: 0.25 },
+      zoomedOut: true,
+      fresh: all,
+      improvable: new Set(['a', 'b']),
+    }
+    expect(decide(out)).toEqual(['b'])
+    expect(decide({ ...out, moving: true })).toEqual([])
+    expect(decide({ ...out, fresh: new Set(['a', 'b', 'c']) })).toEqual(['d'])
+    // The one loaded for its first still goes on instead of loading again.
+    expect(decide({ ...out, previous: new Set(['a']) })).toEqual(['a'])
+    // Also when its height moves the camera: it woke and slept for ever.
+    expect(decide({ ...out, previous: new Set(['a']), moving: true })).toEqual(['a'])
+    // Zooming out, the pages that were live stay until they have the still they need.
+    const leaving = { ...out, previous: all, leaving: all }
+    expect(decide({ ...leaving, moving: true })).toEqual(['a', 'b', 'c', 'd'])
+    expect(decide(leaving)).toEqual(['a', 'b'])
   })
 
   test('the zoom threshold has hysteresis', () => {

@@ -3,6 +3,35 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Pages no longer show blank when zoomed out.** Images of the artboards are drawn one after the
+  other without the old fixed wait, the middle of the screen first; meanwhile an artboard shows the
+  image it had, or its page's background color. The Studio keeps the images on this machine
+  (`~/.canvas4agents/cache/stills`, 256 MB at most, unused ones go after 30 days), so a canvas
+  opened again shows its pages at once.
+- **No white flash between an image and the live page**, zooming in, out or when a page reloads.
+- **Pages stay sharp at any zoom.** Once the zoom stops, each page on screen gets an image at least
+  as wide as it shows in the screen's own pixels (it was always 400 px); off screen it goes, and
+  while zooming the one it has stretches. A very tall page is less sharp past 20 megapixels.
+- **The images show the page's own photos and web fonts** instead of grey boxes and a fallback
+  font. The Studio's page fetches them from this browser, without credentials, where their site
+  allows it (CORS), as exports do; a photo of a site that does not stays a grey box. A `<canvas>`
+  shows too, instead of a grey box over the page's text.
+- Artboards woken to be drawn share one browser process instead of opening one each.
+- An artboard with linked style sheets no longer measures itself before they come, which moved the
+  whole canvas twice.
+- `canvas4agents`: `ArtboardCanvas` takes `stillStore` (`StillStore`); the bridge tells when a page
+  was drawn (`painted`), and `thumbnail`'s `settle` may be a time limit in ms (its answer then says
+  `settled`), its `width` up to 3200 and `maxHeight` up to 16,000, `enlarge` lets it be wider than
+  the page, and its answer says whether it `lacks` photos or web fonts. `exportSnapshot` takes
+  `settle` in ms, and `inlineSnapshot` a `missingImage`. `useArtboardStills` takes `urgent`,
+  `wanted` (`stillWidthFor`), `store`, `pageOf` and `onStoredHeight`, and also answers `sharps`,
+  `looking` and `improvable`; `ArtboardFrame` takes `sharp`, `drawing` and `backdrop`.
+- `@canvas4agents/studio`: `StudioApi.readStill` and `saveStill` (`GET` and `PUT
+  /api/canvases/<file>/stills/<key>`), and the backend's `stills` option (`createStillFiles`;
+  `false` keeps none).
+
 ## 0.3.0-alpha.29
 
 - **A screen for several platforms.** The iOS, Android, Web, macOS, Windows and Linux versions of a

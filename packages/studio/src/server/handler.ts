@@ -26,6 +26,7 @@ import {
   type StudioBackendOptions,
   StudioError,
 } from './backend.js'
+import { STILL_LIMIT } from './still-files.js'
 
 /** The built Studio app this package ships (`dist/app`, next to `dist/server`). */
 export const STUDIO_APP_ROOT = fileURLToPath(new URL('../app/', import.meta.url))
@@ -286,6 +287,9 @@ async function route(
       }
       return json(res, 405, { error: 'method' })
     }
+    if (action === 'stills' && part !== undefined) {
+      return stillRoute(backend, key, part, req, res, url)
+    }
     if (action === 'artboards') {
       if (part === undefined) {
         if (req.method !== 'POST') return json(res, 405, { error: 'method' })
@@ -494,6 +498,48 @@ async function exportsRoute(
 
 /** The content types an HTML form sends: a browser sends them anywhere without asking first. */
 const FORM_TYPES = ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']
+
+/**
+ * An image of an artboard, by the key of what it shows: `GET` gives it with its heights in headers
+ * (`404`: none), `PUT ?page=<px>&height=<px>` keeps the body (`&partial=1`: the page was still loading).
+ */
+async function stillRoute(
+  backend: StudioBackend,
+  file: string,
+  key: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+): Promise<void> {
+  if (req.method === 'GET') {
+    const still = await backend.readStill({ file, key })
+    if (!still) return json(res, 404, { error: 'not found' })
+    res.writeHead(200, {
+      'content-type': still.type,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'x-page-height': String(still.pageHeight),
+      'x-height': String(still.height),
+      ...(still.partial ? { 'x-partial': '1' } : {}),
+    })
+    return void res.end(still.data)
+  }
+  if (req.method !== 'PUT') return drained(req, res, 405, { error: 'method' })
+  if (!mediaType(req).startsWith('image/')) {
+    throw new HttpError(415, 'content-type must be the type of the image')
+  }
+  const data = await readBytes(req, STILL_LIMIT)
+  if (!data) throw new HttpError(413, 'image too large')
+  await backend.saveStill({
+    file,
+    key,
+    data,
+    pageHeight: Number(url.searchParams.get('page')),
+    height: Number(url.searchParams.get('height')),
+    partial: url.searchParams.get('partial') === '1',
+  })
+  res.writeHead(204).end()
+}
 
 async function artboardRoute(
   backend: StudioBackend,

@@ -69,6 +69,7 @@ export {
   showSaveDialog,
   withExtension,
 } from './save-dialog.js'
+export { createStillFiles, type StillFile, type StillFiles } from './still-files.js'
 
 export type StudioServerOptions = Omit<StudioHandlerOptions, 'origin'> & {
   /** Default 0: a free port. */

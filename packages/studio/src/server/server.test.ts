@@ -754,4 +754,38 @@ describe('openerCommand', () => {
     expect(() => openerCommand('-x.png', 'open', 'linux')).toThrow()
     expect(() => openerCommand('-R', 'open', 'darwin')).toThrow()
   })
+
+  // Images from a page end up in the Studio's origin: only an image comes back, with its heights,
+  // and nothing named by the page becomes a path.
+  it('keeps images of artboards by key, out of the project, and refuses anything else', async () => {
+    const { file } = await shown()
+    const key = 'a'.repeat(64)
+    const route = `/api/canvases/${file}/stills/${key}`
+    const image = new Uint8Array([...Buffer.from('RIFF0000WEBPdata')])
+    const put = (where: string, body: Uint8Array<ArrayBuffer>, type = 'image/webp') =>
+      call(where, { method: 'PUT', body, headers: { 'content-type': type } })
+    expect((await call(route)).status).toBe(404)
+    expect((await put(`${route}?page=900&height=1200`, image)).status).toBe(204)
+    const back = await call(route)
+    expect(back.headers.get('content-type')).toBe('image/webp')
+    expect(back.headers.get('x-content-type-options')).toBe('nosniff')
+    expect([back.headers.get('x-page-height'), back.headers.get('x-height')]).toEqual([
+      '900',
+      '1200',
+    ])
+    expect(new Uint8Array(await back.arrayBuffer())).toEqual(image)
+    const html = new Uint8Array([...Buffer.from('<script>1</script>')])
+    expect((await put(`${route}?page=900&height=1200`, html)).status).toBe(400)
+    expect((await put(`${route}?page=900&height=1200`, html, 'text/plain')).status).toBe(415)
+    expect((await put(`${route}?page=0&height=1200`, image)).status).toBe(400)
+    expect(
+      (await put(`/api/canvases/${file}/stills/..%2F..%2Fx?page=9&height=9`, image)).status,
+    ).toBe(400)
+    const elsewhere = await call(`${route}?page=900&height=1200`, {
+      method: 'PUT',
+      body: image,
+      headers: { 'content-type': 'image/webp', origin: 'https://evil.example' },
+    })
+    expect(elsewhere.status).toBe(403)
+  })
 })

@@ -38,12 +38,14 @@ export {
   type RevealArea,
   type ScreenRect,
 } from './canvas/reveal.js'
+export type { StillStore, StoredStill } from './canvas/still-store.js'
 export {
   type ArtboardStillEntry,
   type ArtboardStillsOptions,
   clearStillCache,
   type StillSource,
   sameStillSource,
+  stillWidthFor,
   useArtboardStills,
 } from './canvas/use-artboard-stills.js'
 export {

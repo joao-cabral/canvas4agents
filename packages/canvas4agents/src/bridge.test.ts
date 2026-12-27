@@ -541,6 +541,68 @@ describe('artboard bridge', () => {
     expect(result.thumbnail).toMatchObject({ pageHeight: 3000, fullHeight: 3000 })
   })
 
+  // Without its linked sheets a page has another height: told, the whole canvas moved for it.
+  test('a page has no height until its linked style sheets came', async () => {
+    const heights: [string, number][] = []
+    const listen = (event: MessageEvent) => {
+      const type = event.data?.[EVENT_KEY]
+      if (type === 'ready' || type === 'size') heights.push([type, event.data.height])
+    }
+    window.addEventListener('message', listen)
+    onTestFinished(() => window.removeEventListener('message', listen))
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const rect = { x: 0, y: 0, top: 0, left: 0, right: 9, bottom: 700, width: 9, height: 700 }
+      return { ...rect, toJSON: () => rect } as DOMRect
+    })
+    onTestFinished(() => box.mockRestore())
+    loadBridge(
+      '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example/a.css"></head><body><p>Text</p></body></html>',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    // Bridges of the tests before still measure this window, but only this one says it is ready.
+    expect(heights.filter(([type]) => type === 'ready')).toEqual([['ready', 0]])
+    document.querySelector('link')?.dispatchEvent(new Event('load'))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(heights.at(-1)).toEqual(['size', 716])
+  })
+
+  // A <canvas> lies behind or over text: a grey box in its place hid the page's text.
+  test('thumbnail: a canvas is copied, and one that cannot be read stays clear', async () => {
+    const send = loadBridge(
+      '<!DOCTYPE html><html><body><canvas id="ok" width="10" height="10"></canvas><canvas id="tainted" width="10" height="10"></canvas><p>Text</p></body></html>',
+    )
+    let svg = ''
+    const RealImage = window.Image
+    class FakeImage {
+      onload: (() => void) | null = null
+      set src(value: string) {
+        svg = decodeURIComponent(value.replace('data:image/svg+xml;charset=utf-8,', ''))
+        queueMicrotask(() => this.onload?.())
+      }
+      removeAttribute() {}
+    }
+    window.Image = FakeImage as unknown as typeof Image
+    onTestFinished(() => {
+      window.Image = RealImage
+    })
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: 10, bottom: 10, width: 10, height: 10 }
+    const box = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ ...rect, toJSON: () => rect } as DOMRect)
+    onTestFinished(() => box.mockRestore())
+    const data = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      if (this.id === 'tainted') throw new Error('SecurityError')
+      return 'data:image/png;base64,AAAA'
+    })
+    onTestFinished(() => data.mockRestore())
+    await send({ type: 'thumbnail' })
+    expect(svg).toMatch(/<img[^>]*id="ok"[^>]*src="data:image\/png;base64,AAAA"/)
+    expect(svg).toMatch(/<div id="tainted"/)
+    expect(svg).not.toContain('#e5e7eb')
+  })
+
   // An export is drawn in the host from this copy: it must carry no script or handler, keep the
   // images' addresses for the host to inline, mark the element exported and give its box.
   test('exportSnapshot: XHTML body without scripts, the element marked, its box, transparency', async () => {

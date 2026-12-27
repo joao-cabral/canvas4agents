@@ -1709,6 +1709,17 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       if (!copy.parentNode) continue;
       var src = source.getAttribute('src') || '';
       if (source.tagName === 'IMG' && src.indexOf('data:') === 0) continue;
+      /* A canvas the page drew without tainting it is copied; one that cannot be read stays clear:
+         it often lies behind or over text, which a grey box would hide. */
+      var isCanvas = source.tagName === 'CANVAS';
+      if (isCanvas) {
+        var data = '';
+        try { data = source.width && source.height ? source.toDataURL('image/png') : ''; } catch (error) { data = ''; }
+        if (data.indexOf('data:image/') === 0) {
+          copy.parentNode.replaceChild(exportImage(owner, source, copy, data), copy);
+          continue;
+        }
+      }
       var rect = source.getBoundingClientRect();
       var display = window.getComputedStyle(source).display;
       var box = owner.createElement('div');
@@ -1718,7 +1729,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       }
       box.setAttribute('style', (copy.getAttribute('style') || '') + ';display:' +
         (display === 'inline' ? 'inline-block' : display) + ';width:' + rect.width + 'px!important;height:' +
-        rect.height + 'px!important;box-sizing:border-box;background-color:' + THUMB_FILL + ';');
+        rect.height + 'px!important;box-sizing:border-box;' + (isCanvas ? '' : 'background-color:' + THUMB_FILL + ';'));
       copy.parentNode.replaceChild(box, copy);
     }
     var drop = clone.querySelectorAll('script, noscript, style, link, template, [' + BRIDGE + ']');
@@ -1735,15 +1746,18 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     return clone;
   }
 
-  /** First opaque background color of <body> or <html>; otherwise white (the iframe's). */
-  function thumbnailBackground() {
+  /** First background color of <body> or <html> that shows, or ''. */
+  function pageColor() {
     var elements = [document.body, document.documentElement];
     for (var i = 0; i < elements.length; i++) {
       var color = elements[i] ? window.getComputedStyle(elements[i]).backgroundColor : '';
       if (color && color !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(color)) return color;
     }
-    return '#ffffff';
+    return '';
   }
+
+  /** The color behind an image of the page: its own, otherwise white (the iframe's). */
+  function thumbnailBackground() { return pageColor() || '#ffffff'; }
 
   /**
    * Target width 'width' (image px) and height ceiling 'maxHeight'. A page that is too tall
@@ -1985,6 +1999,50 @@ export const BRIDGE_SOURCE = String.raw`(function () {
       Promise.all(waits),
       new Promise((done) => setTimeout(done, EXPORT_WAIT_MS)),
     ]);
+  }
+
+  /**
+   * Waits at most 'ms' for the page's style sheets, images and fonts; whether they all came (or
+   * failed) in that time.
+   */
+  function pageSettled(ms) {
+    var loaded = document.readyState === 'complete' ? Promise.resolve()
+      : new Promise((done) => window.addEventListener('load', done, { once: true }));
+    return Promise.race([
+      loaded.then(exportReady).then(() => true),
+      new Promise((done) => setTimeout(() => done(false), ms)),
+    ]);
+  }
+
+  /**
+   * Tells the host once the page has been drawn on screen: it keeps an image of the page over the
+   * iframe until then, so neither a white frame nor a page without its photos and fonts shows.
+   * Chrome runs no frames in an iframe out of view, so there it is told when it comes into view.
+   */
+  var PAINT_WAIT_MS = 1000;
+  function tellPainted() {
+    var tell = () => post('painted', { opaque: /^(#|rgb\()/.test(pageColor()) });
+    if (typeof requestAnimationFrame !== 'function') { tell(); return; }
+    var drawn = () => requestAnimationFrame(() => requestAnimationFrame(tell));
+    var waits = [];
+    if (document.readyState !== 'complete') {
+      waits.push(new Promise((done) => window.addEventListener('load', done, { once: true })));
+    }
+    if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
+    if (document.images.length && typeof IntersectionObserver === 'function') {
+      waits.push(new Promise((done) => {
+        /* Only the images on screen: the others are lazy and may never load. */
+        var observer = new IntersectionObserver((entries) => {
+          observer.disconnect();
+          Promise.all(entries.filter((entry) => entry.isIntersecting).map((entry) =>
+            entry.target.decode ? entry.target.decode().catch(() => undefined) : undefined)).then(done);
+        });
+        Array.prototype.forEach.call(document.images, (image) => observer.observe(image));
+      }));
+    }
+    requestAnimationFrame(() => {
+      Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, PAINT_WAIT_MS))]).then(drawn);
+    });
   }
 
   function exportSnapshotOf(command) {
@@ -2812,7 +2870,10 @@ export const BRIDGE_SOURCE = String.raw`(function () {
         /* settle: the page's images and fonts first (a capture), so its height is the final one. */
         try {
           var draw = () => withMotion(motionTime(command), (motion) => thumbnailOf(command, motion));
-          pending = command.settle ? exportReady().then(draw) : draw();
+          pending = typeof command.settle === 'number'
+            ? pageSettled(Math.max(0, Math.min(command.settle, EXPORT_WAIT_MS))).then((settled) =>
+              draw().then((thumbnail) => { thumbnail.settled = settled; return thumbnail; }))
+            : command.settle ? exportReady().then(draw) : draw();
         } catch (error) { pending = Promise.reject(error); }
         thumbnailBusy = true;
         pending.then((thumbnail) => {
@@ -3619,6 +3680,7 @@ export const BRIDGE_SOURCE = String.raw`(function () {
     } else unlockScroll();
     post('ready', { height: canvasMode ? contentHeight() : 0 });
     measure();
+    if (canvasMode) tellPainted();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

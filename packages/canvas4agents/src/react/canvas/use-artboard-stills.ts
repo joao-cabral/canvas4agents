@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { ArtboardCommand, ArtboardResult } from '../../protocol.js'
 import type { ArtboardStill as FrameStill } from '../frame/artboard-frame.js'
 import type { CanvasViewport } from '../types.js'
+import { type StillStore, stillKey } from './still-store.js'
 
 /**
  * Still size: about a third of a desktop artboard and nearly a mobile one. A tall page shrinks to
@@ -12,18 +13,37 @@ const STILL_WIDTH = 400
 const STILL_MAX_HEIGHT = 3000
 /** Wait after the last change (edit, load, height): images and fonts still move the layout. */
 export const STILL_DEBOUNCE_MS = 1500
+/** The same for an artboard that is only live to render its still: others wait for its turn. */
+export const STILL_QUEUE_MS = 40
+/** How long the page may take to load its fonts and images before it is drawn as it is. */
+const STILL_SETTLE_MS = 1500
+/** A store slower than this does not hold the queue. */
+const STORE_WAIT_MS = 800
 /** Retry after a passing refusal (text being edited, document reloading). */
 const STILL_RETRY_MS = 3000
 /** Refusals that pass by themselves; the others only retry with new content. */
 const TRANSIENT = new Set(['busy', 'timeout', 'not_ready', 'reloaded', 'detached', 'empty'])
 
+const NONE: ReadonlySet<string> = new Set()
+
 /** What a still depicts: when any of it changes, the still is stale. */
-export type StillSource = { html: string; viewport: CanvasViewport; height: number }
+export type StillSource = {
+  html: string
+  viewport: CanvasViewport
+  height: number
+  /** The artboard's width in page px. */
+  width?: number
+}
 
 export type ArtboardStillEntry = FrameStill & { source: StillSource }
 
 export function sameStillSource(a: StillSource | undefined, b: StillSource | undefined) {
-  return Boolean(a && b && a.viewport === b.viewport && a.height === b.height && a.html === b.html)
+  return samePage(a, b) && a?.height === b?.height
+}
+
+/** The same content on the same screen, whatever height it had. */
+function samePage(a: Omit<StillSource, 'height'> | undefined, b: typeof a) {
+  return Boolean(a && b && a.viewport === b.viewport && a.width === b.width && a.html === b.html)
 }
 
 /**
@@ -66,6 +86,14 @@ export type ArtboardStillsOptions = {
   trigger: unknown
   /** A gesture in progress: no still mid-gesture. */
   paused: boolean
+  /** Live only to render its still: rendered as soon as the page has loaded. */
+  urgent?: (artboardId: string) => boolean
+  /** Keeps the stills beyond this page; needs {@link pageOf}. Keep it stable. */
+  store?: StillStore
+  /** The content of an artboard, loaded or not, to look for its still in the {@link store}. */
+  pageOf?: (artboardId: string) => Omit<StillSource, 'height'> | undefined
+  /** The store had the still of an artboard not loaded yet: this is the height it had. */
+  onStoredHeight?: (artboardId: string, source: StillSource) => void
 }
 
 /**
@@ -82,6 +110,10 @@ export function useArtboardStills({
   send,
   trigger,
   paused,
+  urgent,
+  store,
+  pageOf,
+  onStoredHeight,
 }: ArtboardStillsOptions) {
   const [stills, setStills] = useState<Record<string, ArtboardStillEntry>>({})
   const stillsRef = useRef(stills)
@@ -89,8 +121,8 @@ export function useArtboardStills({
   const [failed, setFailed] = useState<Record<string, StillSource>>({})
   const failedRef = useRef(failed)
   failedRef.current = failed
-  const latest = useRef({ canvasId, live, sourceOf, send })
-  latest.current = { canvasId, live, sourceOf, send }
+  const latest = useRef({ canvasId, live, sourceOf, send, urgent, store, pageOf, onStoredHeight })
+  latest.current = { canvasId, live, sourceOf, send, urgent, store, pageOf, onStoredHeight }
   const idsRef = useRef(artboardIds)
   idsRef.current = artboardIds
   const running = useRef(false)
@@ -99,75 +131,167 @@ export function useArtboardStills({
   const mounted = useRef(false)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [retry, setRetry] = useState(0)
+  /** Renders in a row whose content changed meanwhile, per artboard. */
+  const changes = useRef(new Map<string, number>())
+  const [looking, setLooking] = useState<ReadonlySet<string>>(NONE)
+  const lookedUp = useRef(new Map<string, Omit<StillSource, 'height'>>())
 
-  const generate = useCallback(async () => {
-    if (running.current) {
-      pending.current = true
-      return
-    }
-    running.current = true
-    pending.current = false
-    let transient = false
-    try {
-      // One at a time: each copies the whole document inside its iframe.
-      for (const artboardId of [...latest.current.live.current]) {
-        const source = latest.current.sourceOf(artboardId)
-        if (!source || !latest.current.live.current.has(artboardId)) continue
-        if (sameStillSource(stillsRef.current[artboardId]?.source, source)) continue
-        if (sameStillSource(failedRef.current[artboardId], source)) continue
-        const requestedCanvasId = latest.current.canvasId
-        const result = await latest.current.send(artboardId, {
-          type: 'thumbnail',
-          width: STILL_WIDTH,
-          maxHeight: STILL_MAX_HEIGHT,
-        })
-        if (!mounted.current) return
-        // Removed while the bridge rendered: its cleanup already ran; a URL made now would leak.
-        if (!idsRef.current.includes(artboardId)) continue
-        // Another canvas, or content changed while rendering: discard and let the next round
-        // render the current content.
-        if (latest.current.canvasId !== requestedCanvasId) {
-          pending.current = true
-          continue
-        }
-        if (!sameStillSource(latest.current.sourceOf(artboardId), source)) {
-          pending.current = true
-          continue
-        }
-        const thumbnail = result?.ok ? result.thumbnail : undefined
-        if (!thumbnail) {
-          if (!result || TRANSIENT.has(result.error ?? '')) transient = true
-          else setFailed((current) => ({ ...current, [artboardId]: source }))
-          continue
-        }
-        const key = cacheKey(requestedCanvasId, artboardId)
-        if (key) remember(key, { blob: thumbnail.blob, pageHeight: thumbnail.pageHeight, source })
-        const url = URL.createObjectURL(thumbnail.blob)
-        const before = stillsRef.current[artboardId]?.url
-        const next = {
-          ...stillsRef.current,
-          [artboardId]: { url, pageHeight: thumbnail.pageHeight, source },
-        }
-        stillsRef.current = next
-        setStills(next)
-        if (before) URL.revokeObjectURL(before)
+  const show = useCallback(
+    (artboardId: string, blob: Blob, pageHeight: number, source: StillSource) => {
+      const before = stillsRef.current[artboardId]?.url
+      const next = {
+        ...stillsRef.current,
+        [artboardId]: { url: URL.createObjectURL(blob), pageHeight, source },
       }
-    } finally {
-      running.current = false
-    }
-    if ((transient || pending.current) && mounted.current) {
-      clearTimeout(retryTimer.current)
-      retryTimer.current = setTimeout(() => setRetry((count) => count + 1), STILL_RETRY_MS)
-    }
+      stillsRef.current = next
+      setStills(next)
+      if (before) URL.revokeObjectURL(before)
+    },
+    [],
+  )
+
+  const needsStill = useCallback((artboardId: string) => {
+    const source = latest.current.sourceOf(artboardId)
+    return source &&
+      !sameStillSource(stillsRef.current[artboardId]?.source, source) &&
+      !sameStillSource(failedRef.current[artboardId], source)
+      ? source
+      : undefined
   }, [])
+
+  const generate = useCallback(
+    async (onlyUrgent: boolean) => {
+      if (running.current) {
+        pending.current = true
+        return
+      }
+      running.current = true
+      pending.current = false
+      let transient = false
+      let changed = 0
+      try {
+        // One at a time: each copies the whole document inside its iframe.
+        for (const artboardId of [...latest.current.live.current]) {
+          if (onlyUrgent && !latest.current.urgent?.(artboardId)) continue
+          if (!latest.current.live.current.has(artboardId)) continue
+          const source = needsStill(artboardId)
+          if (!source) continue
+          const requestedCanvasId = latest.current.canvasId
+          const result = await latest.current.send(artboardId, {
+            type: 'thumbnail',
+            width: STILL_WIDTH,
+            maxHeight: STILL_MAX_HEIGHT,
+            settle: STILL_SETTLE_MS,
+          })
+          if (!mounted.current) return
+          // Removed while the bridge rendered: its cleanup already ran; a URL made now would leak.
+          if (!idsRef.current.includes(artboardId)) continue
+          // Another canvas, or content changed while rendering: discard and let the next round
+          // render the current content.
+          if (latest.current.canvasId !== requestedCanvasId) {
+            pending.current = true
+            continue
+          }
+          // The page grew while its fonts and images loaded: right away, but a page that never stops
+          // changing backs off.
+          if (!sameStillSource(latest.current.sourceOf(artboardId), source)) {
+            changed = (changes.current.get(artboardId) ?? 0) + 1
+            changes.current.set(artboardId, changed)
+            continue
+          }
+          changes.current.delete(artboardId)
+          const thumbnail = result?.ok ? result.thumbnail : undefined
+          if (!thumbnail) {
+            if (!result || TRANSIENT.has(result.error ?? '')) transient = true
+            else setFailed((current) => ({ ...current, [artboardId]: source }))
+            continue
+          }
+          const key = cacheKey(requestedCanvasId, artboardId)
+          if (key) remember(key, { blob: thumbnail.blob, pageHeight: thumbnail.pageHeight, source })
+          show(artboardId, thumbnail.blob, thumbnail.pageHeight, source)
+          // Only a page that loaded whole: an image without its fonts would stay for good.
+          const target = latest.current.store
+          if (target && thumbnail.settled) {
+            const { blob, pageHeight } = thumbnail
+            void stillKey(source, STILL_WIDTH)
+              .then(async (name) => {
+                if (name) await target.put(name, { blob, pageHeight, height: source.height })
+              })
+              .catch(() => undefined)
+          }
+        }
+      } finally {
+        running.current = false
+      }
+      if ((transient || changed || pending.current) && mounted.current) {
+        clearTimeout(retryTimer.current)
+        const wait = changed ? Math.min(20 * 2 ** changed, STILL_RETRY_MS) : 0
+        retryTimer.current = setTimeout(
+          () => setRetry((count) => count + 1),
+          transient ? STILL_RETRY_MS : wait,
+        )
+      }
+    },
+    [needsStill, show],
+  )
 
   useEffect(() => {
     void trigger
     void retry
     if (paused) return
-    const timer = setTimeout(() => void generate(), STILL_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [trigger, retry, paused, generate])
+    const queued = [...latest.current.live.current].some(
+      (id) => latest.current.urgent?.(id) && needsStill(id),
+    )
+    const timers = [setTimeout(() => void generate(false), STILL_DEBOUNCE_MS)]
+    if (queued) timers.push(setTimeout(() => void generate(true), STILL_QUEUE_MS))
+    return () => timers.forEach(clearTimeout)
+  }, [trigger, retry, paused, generate, needsStill])
+
+  // The store's stills, once per content: an artboard waits for the answer before it is loaded to
+  // render one.
+  useEffect(() => {
+    void trigger
+    const { store: from, pageOf: read } = latest.current
+    if (!store || !from || !read) return
+    const asked: string[] = []
+    const drop = (artboardId: string) =>
+      setLooking((current) => {
+        if (!current.has(artboardId)) return current
+        const next = new Set(current)
+        next.delete(artboardId)
+        return next
+      })
+    for (const artboardId of idsRef.current) {
+      const page = read(artboardId)
+      if (!page || samePage(lookedUp.current.get(artboardId), page)) continue
+      lookedUp.current.set(artboardId, page)
+      if (samePage(stillsRef.current[artboardId]?.source, page)) {
+        drop(artboardId)
+        continue
+      }
+      asked.push(artboardId)
+      const done = () => {
+        if (lookedUp.current.get(artboardId) === page) drop(artboardId)
+      }
+      const timer = setTimeout(done, STORE_WAIT_MS)
+      void stillKey(page, STILL_WIDTH)
+        .then((key) => (key ? from.get(key) : undefined))
+        .then((found) => {
+          if (!found || !mounted.current || lookedUp.current.get(artboardId) !== page) return
+          // One rendered meanwhile is as new, and has this load's height.
+          if (samePage(stillsRef.current[artboardId]?.source, page)) return
+          const source = { ...page, height: found.height }
+          show(artboardId, found.blob, found.pageHeight, source)
+          latest.current.onStoredHeight?.(artboardId, source)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(timer)
+          if (mounted.current) done()
+        })
+    }
+    if (asked.length) setLooking((current) => new Set([...current, ...asked]))
+  }, [trigger, store, show])
 
   // An artboard that left the canvas: its still goes with it.
   const ids = artboardIds.join('\n')
@@ -180,6 +304,7 @@ export function useArtboardStills({
       const entry = next[artboardId]
       if (entry) URL.revokeObjectURL(entry.url)
       delete next[artboardId]
+      lookedUp.current.delete(artboardId)
       const key = cacheKey(latest.current.canvasId, artboardId)
       if (key) stillCache.delete(key)
     }
@@ -209,8 +334,9 @@ export function useArtboardStills({
       clearTimeout(retryTimer.current)
       for (const entry of Object.values(stillsRef.current)) URL.revokeObjectURL(entry.url)
       stillsRef.current = {}
+      lookedUp.current.clear()
     }
   }, [])
 
-  return { stills, failed }
+  return { stills, failed, looking }
 }

@@ -167,7 +167,8 @@ const errorResult = (code: StudioErrorCode | 'server_error', message: string): C
 /**
  * Runs a `canvas_studio` call (`{ op, ...args }`) on the backend: the op's result as
  * `structuredContent` (`{ result }` when it is not an object), a refusal as a tool error with the
- * `StudioError` code. `saveExport` and `saveExportAs` take the file as `dataBase64`.
+ * `StudioError` code. `saveExport`, `saveExportAs` and `saveStill` take the file as `dataBase64`, and
+ * `readStill` answers it so.
  */
 export async function runCanvasStudio(
   backend: StudioBackend,
@@ -178,7 +179,7 @@ export async function runCanvasStudio(
     if (typeof op !== 'string' || !(CANVAS_STUDIO_OPS as readonly string[]).includes(op)) {
       throw new StudioError('bad_input', `unknown op "${String(op)}"`)
     }
-    if (op === 'saveExport' || op === 'saveExportAs') {
+    if (op === 'saveExport' || op === 'saveExportAs' || op === 'saveStill') {
       if (typeof dataBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(dataBase64)) {
         throw new StudioError('bad_input', 'dataBase64 must be the file in base64')
       }
@@ -188,6 +189,14 @@ export async function runCanvasStudio(
       args.data = new Uint8Array(Buffer.from(dataBase64, 'base64'))
     }
     const result = await backend.run(op, args)
+    if (op === 'readStill' && result) {
+      const { data, ...still } = result as { data: Uint8Array }
+      const dataBase64 = Buffer.from(data).toString('base64')
+      return {
+        content: [{ type: 'text', text: 'readStill: done' }],
+        structuredContent: { ...still, dataBase64 },
+      }
+    }
     const structured =
       result && typeof result === 'object' && !Array.isArray(result)
         ? (result as Record<string, unknown>)

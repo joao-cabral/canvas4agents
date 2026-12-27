@@ -801,6 +801,8 @@ button.c4a-artboard-caption:hover {
 }
 .c4a-artboard-page {
   position: relative;
+  /* A still behind the page stays in front of this background. */
+  isolation: isolate;
   overflow: hidden;
   background: #ffffff;
   box-shadow: var(--c4a-frame-shadow);
@@ -830,15 +832,15 @@ button.c4a-artboard-caption:hover {
 .c4a-still:disabled {
   pointer-events: none;
 }
+.c4a-still[data-behind] {
+  z-index: -1;
+}
 .c4a-still img {
   display: block;
   width: 100%;
   height: 100%;
   max-width: none;
   user-select: none;
-}
-.c4a-still-blank {
-  background: repeating-linear-gradient(-45deg, #fafafa 0 12px, #f4f4f5 12px 24px);
 }
 .c4a-outline,
 .c4a-guide,

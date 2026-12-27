@@ -44,6 +44,7 @@ import {
   SidePanel,
   SlidersIcon,
   SparkIcon,
+  type StillStore,
   UndoIcon,
   UploadIcon,
   useAgentSession,
@@ -521,6 +522,13 @@ function StudioCanvas({
   )
   const assistant = useMemo(() => ({ name: agentName }), [agentName])
   const files = useStudioArtboards({ api, file: file.key, listed: project.artboards })
+  const stillStore = useMemo<StillStore | undefined>(() => {
+    if (!api.readStill || !api.saveStill) return undefined
+    return {
+      get: async (key) => api.readStill?.(file.key, key),
+      put: async (key, still) => api.saveStill?.(file.key, key, still),
+    }
+  }, [api, file.key])
   const comments = useLocalComments({ authorName: USER, initial: initialComments })
   const [panel, setPanel] = useState<'settings' | 'comments' | null>(null)
   const [propertiesRequest, setPropertiesRequest] = useState(0)
@@ -1930,6 +1938,7 @@ function StudioCanvas({
             background="dots"
             canvasId={file.key}
             stills={stills}
+            {...(stillStore ? { stillStore } : {})}
             commentsPanelOpen={panel === 'comments'}
             editor={editor}
             onOpenProperties={() => {

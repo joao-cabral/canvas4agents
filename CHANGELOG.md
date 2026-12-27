@@ -3,6 +3,22 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
+## Unreleased
+
+- **Pages no longer show blank when zoomed out.** Images of the artboards are drawn one after the
+  other without the old fixed wait, the middle of the screen first; meanwhile an artboard shows the
+  image it had, or its page's background color. The Studio keeps the images on this machine
+  (`~/.canvas4agents/cache/stills`, 256 MB at most, unused ones go after 30 days), so a canvas
+  opened again shows its pages at once.
+- **No white flash between an image and the live page**, zooming in, out or when a page reloads.
+- A `<canvas>` shows in those images instead of a grey box over the page's text.
+- `canvas4agents`: `ArtboardCanvas` takes `stillStore` (`StillStore`); the bridge tells when a page
+  was drawn (`painted`), and `thumbnail`'s `settle` may be a time limit in ms (its answer then says
+  `settled`). `useArtboardStills` takes `urgent`, `store`, `pageOf` and `onStoredHeight`.
+- `@canvas4agents/studio`: `StudioApi.readStill` and `saveStill` (`GET` and `PUT
+  /api/canvases/<file>/stills/<key>`), and the backend's `stills` option (`createStillFiles`;
+  `false` keeps none).
+
 ## 0.3.0-alpha.29
 
 - **A screen for several platforms.** The iOS, Android, Web, macOS, Windows and Linux versions of a

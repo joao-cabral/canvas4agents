@@ -174,6 +174,21 @@ export function httpStudioApi(options: HttpStudioOptions = {}): StudioApi {
     },
     saveComments: (file, comments) => send<void>('PUT', `${canvas(file)}/comments`, { comments }),
 
+    async readStill(file, key) {
+      const res = await request(`${canvas(file)}/stills/${key}`)
+      if (!res.ok) return undefined
+      const pageHeight = Number(res.headers.get('x-page-height'))
+      const height = Number(res.headers.get('x-height'))
+      return pageHeight && height ? { blob: await res.blob(), pageHeight, height } : undefined
+    },
+    async saveStill(file, key, { blob, pageHeight, height }) {
+      await request(`${canvas(file)}/stills/${key}?page=${pageHeight}&height=${height}`, {
+        method: 'PUT',
+        headers: { 'content-type': blob.type },
+        body: blob,
+      })
+    },
+
     share: (file, artboards) => send<StudioShare>('PUT', `${canvas(file)}/share`, { artboards }),
     stopSharing: (file) => send<void>('DELETE', `${canvas(file)}/share`),
     signInToShare: () => send<StudioSignIn>('POST', '/api/review/sign-in', {}),

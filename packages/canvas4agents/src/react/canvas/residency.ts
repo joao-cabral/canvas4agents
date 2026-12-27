@@ -46,6 +46,8 @@ export type ResidencyInput = {
   fresh: ReadonlySet<string>
   /** The bridge could not render a still of the current content. */
   failed: ReadonlySet<string>
+  /** Being looked for in the store: not worth loading to render one yet. */
+  looking?: ReadonlySet<string>
   /** Live in the previous decision. */
   previous: ReadonlySet<string>
   zoomedOut: boolean
@@ -73,17 +75,34 @@ function onScreen(
   return right >= -dx && left <= box.width + dx && bottom >= -dy && top <= box.height + dy
 }
 
+/** How far (screen px) an artboard is from the middle of the canvas; 0 when it covers it. */
+function fromCenter(
+  item: ResidencyItem,
+  camera: ResidencyInput['camera'],
+  box: ResidencyInput['box'],
+) {
+  const left = camera.x + item.left * camera.zoom
+  const top = camera.y + (item.top ?? 0) * camera.zoom
+  const away = (start: number, size: number, middle: number) =>
+    Math.max(start - middle, middle - start - size, 0)
+  return Math.hypot(
+    away(left, item.width * camera.zoom, box.width / 2),
+    away(top, item.height * camera.zoom, box.height / 2),
+  )
+}
+
 /**
  * Decides the live artboards. Those that only need to be live to RENDER their still (zoomed out,
  * on screen, no fresh still) wait in a one-at-a-time queue: measured, four live artboards at once
  * leave the iframes' process at their peak memory even after all of them become stills (the
- * browser does not give that memory back), while one at a time stays near the cost of one. While
- * it waits its turn, the artboard shows blank at its size.
+ * browser does not give that memory back), while one at a time stays near the cost of one. The
+ * nearest to the middle of the screen goes first; while it waits its turn, the artboard shows the
+ * still it had, or its background color.
  */
 export function liveArtboards(input: ResidencyInput): Set<string> {
   const { camera, box, pinned, focused, fresh, failed, previous, zoomedOut, hold } = input
   const live = new Set<string>()
-  const waiting: string[] = []
+  const waiting: { id: string; distance: number }[] = []
   let generating = false
   for (const item of input.items) {
     const { id } = item
@@ -99,10 +118,12 @@ export function liveArtboards(input: ResidencyInput): Set<string> {
       if (!fresh.has(id) && !failed.has(id)) generating = true
     } else if (zoomedOut && visible && !fresh.has(id)) {
       if (failed.has(id)) live.add(id)
-      else waiting.push(id)
+      else if (!input.looking?.has(id))
+        waiting.push({ id, distance: fromCenter(item, camera, box) })
     }
   }
+  waiting.sort((a, b) => a.distance - b.distance)
   const next = waiting[0]
-  if (!generating && next) live.add(next)
+  if (!generating && next) live.add(next.id)
   return live
 }

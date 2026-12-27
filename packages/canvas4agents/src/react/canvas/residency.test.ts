@@ -81,12 +81,14 @@ describe('artboard residency', () => {
   // does not. If the queue became "all at once", memory would grow back with no visible error.
   test('zoomed out, artboards that only need a still are rendered one at a time', () => {
     const out = { camera: { x: 32, y: 100, zoom: 0.25 }, zoomedOut: true }
-    // Opened zoomed out, no stills: only the first wakes.
-    expect(decide(out)).toEqual(['a'])
+    // Opened zoomed out, no stills: only one wakes, the nearest to the middle of the screen, and
+    // not while its still is being looked for in the store.
+    expect(decide(out)).toEqual(['c'])
+    expect(decide({ ...out, looking: new Set(['c']) })).toEqual(['b'])
     // `a` still rendering: the queue waits.
     expect(decide({ ...out, previous: new Set(['a']) })).toEqual(['a'])
     // `a` ready: it sleeps and the next one wakes.
-    expect(decide({ ...out, previous: new Set(['a']), fresh: new Set(['a']) })).toEqual(['b'])
+    expect(decide({ ...out, previous: new Set(['a']), fresh: new Set(['a', 'c']) })).toEqual(['b'])
     // `b` cannot render (stays live) and does not hold `c`'s turn.
     expect(
       decide({ ...out, previous: new Set(['b']), fresh: new Set(['a']), failed: new Set(['b']) }),

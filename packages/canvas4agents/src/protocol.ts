@@ -255,9 +255,16 @@ export type ArtboardCommand =
    * Lets the host replace an idle iframe by an image. Answers `thumbnail`. `settle` first waits
    * (a few seconds at most) for the page's images and web fonts, as an export does: a capture
    * measures and draws the page as it ends up, not half loaded. Animations show settled (finite
-   * ones over, endless ones at their start), or as they are `time` ms after they start.
+   * ones over, endless ones at their start), or as they are `time` ms after they start. `settle`
+   * as a number waits that many ms at most, and the answer's `settled` says whether it was enough.
    */
-  | { type: 'thumbnail'; width?: number; maxHeight?: number; settle?: boolean; time?: number }
+  | {
+      type: 'thumbnail'
+      width?: number
+      maxHeight?: number
+      settle?: boolean | number
+      time?: number
+    }
   /**
    * The page's CSS and Web Animations API animations: `play`, `pause`, `restart`, or `seek` to
    * `time` ms (which pauses them); without an action, only their state. What a script animates by
@@ -395,6 +402,7 @@ export type ArtboardSnapshot = {
  * Image of the artboard (`thumbnail` command): the image, its size in px and the part of the page
  * it covers (`pageWidth` × `pageHeight`, from the top; the rest was left out). `fullHeight` is the
  * page's whole height, when the bridge reports it: more than `pageHeight` means a cropped image.
+ * `settled` (with `settle` in ms): whether the page's style sheets, images and fonts came in time.
  */
 export type ArtboardThumbnail = {
   blob: Blob
@@ -403,6 +411,7 @@ export type ArtboardThumbnail = {
   pageWidth: number
   pageHeight: number
   fullHeight?: number
+  settled?: boolean
 }
 
 /** Answer of `motion`, in ms. */
@@ -453,6 +462,11 @@ export type ArtboardEvent =
   | { type: 'ready'; height: number }
   /** The content height changed: resize the iframe (canvas mode). */
   | { type: 'size'; height: number }
+  /**
+   * The loaded page was drawn on screen, with the fonts and images in view (canvas mode). `opaque`:
+   * its background hides what is behind the iframe.
+   */
+  | { type: 'painted'; opaque: boolean }
   /** Element under the pointer (`null` = none). */
   | { type: 'hover'; node: ArtboardHover | null }
   /** The user picked an element on the canvas (`null` = cleared). */
@@ -968,6 +982,7 @@ function sanitizeResult(value: unknown, maxHtml: number): ArtboardResult {
         pageWidth,
         pageHeight,
         ...(fullHeight && fullHeight >= pageHeight ? { fullHeight } : {}),
+        ...(typeof item?.settled === 'boolean' ? { settled: item.settled } : {}),
       }
     }
   }
@@ -1023,6 +1038,8 @@ export function sanitizeArtboardEvent(
       const height = finite(raw.height, 0)
       return height === null ? null : { type, height }
     }
+    case 'painted':
+      return { type: 'painted', opaque: raw.opaque === true }
     case 'hover':
       return { type: 'hover', node: sanitizeHover(raw.node) }
     case 'select':

@@ -3,6 +3,7 @@
 // (`@canvas4agents/studio/server`) answers it over HTTP (`httpStudioApi`); a page without a server
 // (the online demo) keeps it in memory (`memoryStudioApi`). Browser-safe: no Node imports.
 import type { ActivityState, ArrangeMove, DesignFinding, Platform } from 'canvas4agents/agent'
+import type { StoredStill } from 'canvas4agents/react'
 
 /** An artboard as the Studio lists it: no HTML (read with {@link StudioApi.readArtboard}). */
 export type StudioArtboard = {
@@ -265,6 +266,14 @@ export interface StudioApi {
 
   comments(file: string): Promise<unknown[]>
   saveComments(file: string, comments: readonly unknown[]): Promise<void>
+
+  /**
+   * Images of artboards kept beyond the page, by the key of what they show (`StillStore` of
+   * `canvas4agents/react`), so a canvas opened again shows its pages at once. Optional: without
+   * them each opening draws them again. Over HTTP: `GET` and `PUT /api/canvases/<file>/stills/<key>`.
+   */
+  readStill?(file: string, key: string): Promise<StoredStill | undefined>
+  saveStill?(file: string, key: string, still: StoredStill): Promise<void>
 
   /**
    * Review links (`StudioProject.share` says whether the server has them). `share` makes the

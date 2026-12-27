@@ -23,7 +23,7 @@ import type {
   StudioSignIn,
   StudioState,
 } from '../api.js'
-import { base64Of } from './base64.js'
+import { base64Of, bytesOf } from './base64.js'
 
 /** What `mcpStudioApi` needs of an ext-apps `App`: tool calls through the host. */
 export type McpToolCaller = {
@@ -170,6 +170,21 @@ export function mcpStudioApi(app: McpToolCaller, options: McpStudioOptions = {})
       return Array.isArray(answer?.comments) ? answer.comments : []
     },
     saveComments: (file, comments) => run('saveComments', { file, comments: [...comments] }),
+
+    async readStill(file, key) {
+      const answer = await call<{
+        dataBase64?: string
+        type: string
+        pageHeight: number
+        height: number
+      } | null>('readStill', { file, key })
+      if (!answer?.dataBase64) return undefined
+      const { type, pageHeight, height } = answer
+      return { blob: new Blob([bytesOf(answer.dataBase64)], { type }), pageHeight, height }
+    },
+    async saveStill(file, key, { blob, pageHeight, height }) {
+      await run('saveStill', { file, key, pageHeight, height, dataBase64: await base64Of(blob) })
+    },
 
     share: (file, artboards) => call<StudioShare>('share', { file, artboards: [...artboards] }),
     stopSharing: (file) => run('stopSharing', { file }),

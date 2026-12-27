@@ -2,10 +2,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ArtboardCommand, ArtboardResult } from '../../protocol.js'
+import type { StillStore, StoredStill } from './still-store.js'
 import {
   type ArtboardStillsOptions,
   clearStillCache,
   STILL_DEBOUNCE_MS,
+  STILL_QUEUE_MS,
   type StillSource,
   useArtboardStills,
 } from './use-artboard-stills.js'
@@ -29,7 +31,7 @@ let root: Root
 let container: HTMLDivElement
 let latest: ReturnType<typeof useArtboardStills>
 
-function thumbnail(): ArtboardResult {
+function thumbnail(settled = true): ArtboardResult {
   return {
     ok: true,
     thumbnail: {
@@ -38,6 +40,7 @@ function thumbnail(): ArtboardResult {
       height: 300,
       pageWidth: 1280,
       pageHeight: 960,
+      settled,
     },
   }
 }
@@ -168,5 +171,75 @@ describe('artboard stills', () => {
     root = createRoot(container)
     render(1, 'canvas-2')
     expect(latest.stills).toEqual({})
+  })
+
+  // Zoomed out, the others show no page until this one is done: the wait after an edit would be
+  // paid once per artboard (20 of them took 30 s).
+  test('an artboard live only for its still does not wait for the page to settle', async () => {
+    act(() => {
+      root.render(
+        <Probe
+          artboardIds={['a', 'b']}
+          canvasId="canvas-1"
+          live={live}
+          trigger={1}
+          urgent={(id) => id === 'b'}
+        />,
+      )
+    })
+    await flush(STILL_QUEUE_MS)
+    expect(calls.map((call) => call.artboardId)).toEqual(['b'])
+    expect(calls[0]?.command).toMatchObject({ settle: expect.any(Number) })
+    await answer(0, thumbnail())
+    expect(calls).toHaveLength(1)
+    await flush(STILL_DEBOUNCE_MS)
+    expect(calls.map((call) => call.artboardId)).toEqual(['b', 'a'])
+  })
+
+  // A page drawn before its fonts came would come back wrong every time the canvas opens.
+  test('the store gives stills back before the page loads, and keeps only whole ones', async () => {
+    vi.useRealTimers()
+    const kept = new Map<string, StoredStill>()
+    const store: StillStore = {
+      get: async (key) => kept.get(key),
+      put: async (key, still) => void kept.set(key, still),
+    }
+    const heights: [string, number][] = []
+    const wait = (ms = 20) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+    const mount = async (trigger: number) => {
+      act(() => {
+        root.render(
+          <Probe
+            artboardIds={['a', 'b']}
+            canvasId={undefined}
+            live={live}
+            onStoredHeight={(id, source) => heights.push([id, source.height])}
+            pageOf={(id) => {
+              const source = sources[id]
+              return source && { html: source.html, viewport: source.viewport }
+            }}
+            store={store}
+            trigger={trigger}
+            urgent={() => true}
+          />,
+        )
+      })
+      await wait(STILL_QUEUE_MS + 30)
+    }
+    await mount(1)
+    calls[0]?.resolve(thumbnail())
+    await wait()
+    calls[1]?.resolve(thumbnail(false))
+    await wait()
+    expect(Object.keys(latest.stills)).toEqual(['a', 'b'])
+    expect(kept.size).toBe(1)
+    act(() => root.unmount())
+    root = createRoot(container)
+    calls = []
+    await mount(2)
+    expect(latest.stills.a?.source).toMatchObject({ html: '<p>a</p>', height: 900 })
+    expect(heights).toEqual([['a', 900]])
+    expect(calls.map((call) => call.artboardId)).toEqual(['b'])
+    expect(latest.looking.size).toBe(0)
   })
 })

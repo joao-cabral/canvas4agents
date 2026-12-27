@@ -68,6 +68,7 @@ import {
   showSaveDialog,
   withExtension,
 } from './save-dialog.js'
+import { createStillFiles, type StillFile, type StillFiles } from './still-files.js'
 
 export type StudioBackendOptions = {
   /** The projects the Studio shows (each opened with `workspace.open(directory)`). */
@@ -91,6 +92,11 @@ export type StudioBackendOptions = {
    * machine (`moveCanvas`). Default `true`; `false` for a server that is not on their machine.
    */
   moveCanvas?: boolean
+  /**
+   * Where the images of the artboards are kept (`readStill`, `saveStill`). Default: this person's
+   * folder on this machine, out of the projects (`createStillFiles`); `false` keeps none.
+   */
+  stills?: StillFiles | false
   /** The agent's activity (the `activity` op) and how to stop it (`stop`). */
   activity?: ActivityHub
   /** Artboards being written, given with the activity. */
@@ -220,6 +226,13 @@ export type StudioOps = {
   dismissUpdate: { args: { version: string }; result: undefined }
   comments: { args: { file: string }; result: { comments: unknown[] } }
   saveComments: { args: { file: string; comments: readonly unknown[] }; result: undefined }
+  /** An image of an artboard kept by `saveStill`, by the key of what it shows (`null`: none). */
+  readStill: { args: { file: string; key: string }; result: StillFile | null }
+  /** Keeps an image of an artboard (WebP or PNG). */
+  saveStill: {
+    args: { file: string; key: string; data: Uint8Array; pageHeight: number; height: number }
+    result: undefined
+  }
   /** Makes or updates the file's review link with these artboards. */
   share: { args: { file: string; artboards: readonly string[] }; result: StudioShare }
   stopSharing: { args: { file: string }; result: undefined }
@@ -296,6 +309,8 @@ export const STUDIO_OPS = [
   'dismissUpdate',
   'comments',
   'saveComments',
+  'readStill',
+  'saveStill',
   'share',
   'stopSharing',
   'signInToShare',
@@ -445,6 +460,8 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
       throw new StudioError(error.code === 'too_large' ? 'too_large' : 'conflict', error.message)
     }
   }
+
+  const stills = options.stills === false ? undefined : (options.stills ?? createStillFiles())
 
   // One save dialog at a time: a second "Save as…" waits for none, it is refused.
   let dialogOpen = false
@@ -722,6 +739,20 @@ export function createStudioBackend(options: StudioBackendOptions): StudioBacken
           saved as CanvasComment[],
         ),
       )
+      return undefined
+    },
+
+    async readStill(args) {
+      await fileOf(args.file)
+      return (await stills?.read(args.key)) ?? null
+    },
+
+    async saveStill(args) {
+      await fileOf(args.file)
+      const { key, data, pageHeight, height } = args
+      if (stills && !(await stills.save(key, { data, pageHeight, height }))) {
+        throw badInput('not an image of an artboard')
+      }
       return undefined
     },
 

@@ -19,6 +19,9 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   allows it (CORS), as exports do; a photo of a site that does not stays a grey box. A `<canvas>`
   shows too, instead of a grey box over the page's text.
 - Artboards woken to be drawn share one browser process instead of opening one each.
+- **Panning and zooming cost less than half with many artboards.** With 100 of them, a frame of a
+  pan takes about 1 to 1.6 ms (it was 3.5 to 4) and of a zoom about 3 (6.6): a camera move draws
+  again only what it changes, instead of every artboard and, on a zoom, the whole Studio.
 - An artboard with linked style sheets no longer measures itself before they come, which moved the
   whole canvas twice.
 - `canvas4agents`: `ArtboardCanvas` takes `stillStore` (`StillStore`); the bridge tells when a page

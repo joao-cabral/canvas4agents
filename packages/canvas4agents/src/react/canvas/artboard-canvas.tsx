@@ -84,6 +84,7 @@ import {
   useArtboardStills,
 } from './use-artboard-stills.js'
 import { useTouchCamera } from './use-touch-camera.js'
+import { WorldItem } from './world-item.js'
 
 const ZOOM_MIN = 0.05
 const ZOOM_MAX = 4
@@ -412,10 +413,13 @@ export function ArtboardCanvas({
   )
   // The mobile screen size makes every artboard a phone's width: a window would not be one.
   const [devicesOn, setDevicesOn] = useState(readDevices)
-  const deviceOf = (artboard: CanvasArtboard) =>
-    devicesOn && artboard.platform && (viewport === 'desktop' || isPhone(artboard.platform))
-      ? artboard.platform
-      : undefined
+  const deviceOf = useCallback(
+    (artboard: CanvasArtboard) =>
+      devicesOn && artboard.platform && (viewport === 'desktop' || isPhone(artboard.platform))
+        ? artboard.platform
+        : undefined,
+    [devicesOn, viewport],
+  )
   const headerSpace =
     HEADER_SPACE +
     (shownArtboards.some((artboard) => artboard.caption) ? CAPTION_SPACE : 0) +
@@ -1045,14 +1049,17 @@ export function ArtboardCanvas({
     ]
   }, [layout, stills, failedStills, contentOf, stillsOn])
   const backdrops = useRef(new Map<string, { html: string; color: string }>())
-  const backdropOf = (artboardId: string) => {
-    const html = editor.htmlOf(artboardId)
-    const known = backdrops.current.get(artboardId)
-    if (known?.html === html) return known.color
-    const color = pageBackground(html)
-    backdrops.current.set(artboardId, { html, color })
-    return color
-  }
+  const backdropOf = useCallback(
+    (artboardId: string) => {
+      const html = editor.htmlOf(artboardId)
+      const known = backdrops.current.get(artboardId)
+      if (known?.html === html) return known.color
+      const color = pageBackground(html)
+      backdrops.current.set(artboardId, { html, color })
+      return color
+    },
+    [editor.htmlOf],
+  )
   const activeArtboardId = editor.activeArtboardId
   // Seeing a page needs no selection: without one, the first artboard opens.
   const playableId = activeArtboardId ?? shownArtboards[0]?.id
@@ -1236,7 +1243,9 @@ export function ArtboardCanvas({
   const compactDock = level !== 'full'
   const tinyDock = level === 'tiny'
   // Its natural width at this level, from its items (the dock itself is capped at the canvas's
-  // width), again whenever one of them changes size (the comment tool's menu button).
+  // width), again whenever one of them changes size (the comment tool's menu button), comes or
+  // goes. Not on every render: measuring makes the browser lay the canvas out, and a camera move
+  // renders on every frame.
   useLayoutEffect(() => {
     const element = dock.current
     if (level === 'tiny' || !element) return
@@ -1250,10 +1259,22 @@ export function ArtboardCanvas({
     }
     measure()
     if (typeof ResizeObserver !== 'function') return
-    const observer = new ResizeObserver(measure)
-    for (const child of element.children) observer.observe(child)
-    return () => observer.disconnect()
-  })
+    const sizes = new ResizeObserver(measure)
+    const watch = () => {
+      sizes.disconnect()
+      for (const child of element.children) sizes.observe(child)
+    }
+    watch()
+    const items = new MutationObserver(() => {
+      measure()
+      watch()
+    })
+    items.observe(element, { childList: true })
+    return () => {
+      sizes.disconnect()
+      items.disconnect()
+    }
+  }, [level])
   const activeInsertable =
     insertMode && toolbarInsertables.find((insertable) => insertable.kind === editor.insertKind)
   // The tiny dock's menu also holds the hand and the pen.
@@ -1271,11 +1292,12 @@ export function ArtboardCanvas({
 
   const dots = background === 'dots' ? dotTile(camera) : undefined
   const viewportStyle: CSSProperties = {
+    // Not as CSS variables: everything in the canvas inherits them, and on every frame of a camera
+    // move the browser would work out all of its styles again.
     ...(dots
       ? {
-          '--c4a-dot-size': `${dots.size}px`,
-          '--c4a-dot-x': `${dots.x}px`,
-          '--c4a-dot-y': `${dots.y}px`,
+          backgroundSize: `${dots.size}px ${dots.size}px`,
+          backgroundPosition: `${dots.x}px ${dots.y}px`,
         }
       : {}),
     ...(commentMode
@@ -1285,7 +1307,277 @@ export function ArtboardCanvas({
         : panMode
           ? { cursor: panning ? 'grabbing' : 'grab' }
           : {}),
-  } as CSSProperties
+  }
+
+  // What the world draws, by functions that only change with what they draw: `WorldItem` then
+  // leaves alone what a camera move does not change.
+  const screenPlaces = useMemo(
+    () =>
+      screens.map((screen) => {
+        const ids = new Set(screen.members.map((member) => member.id))
+        const boxes = layout.flatMap((item) => {
+          if (!ids.has(item.artboard.id)) return []
+          const device = deviceOf(item.artboard)
+          const side = device && isPhone(device) ? DEVICE_SIDE : 0
+          return [
+            {
+              left: item.left - side,
+              top: item.top - (device ? deviceTop(device) : 0),
+              right: item.left + item.width + side,
+              bottom: item.top + item.height + side,
+            },
+          ]
+        })
+        const left = Math.min(...boxes.map((box) => box.left))
+        const top = Math.min(...boxes.map((box) => box.top))
+        return {
+          screen,
+          left,
+          top,
+          width: Math.max(...boxes.map((box) => box.right)) - left,
+          height: Math.max(...boxes.map((box) => box.bottom)) - top,
+        }
+      }),
+    [screens, layout, deviceOf],
+  )
+  const renderScreen = useCallback(
+    ({ screen, ...place }: (typeof screenPlaces)[number], zoom: number) => (
+      <ScreenFrame
+        box={place}
+        copy={t.screens}
+        headerSpace={
+          SCREEN_HEADER + (screen.members.some((member) => member.caption) ? CAPTION_SPACE : 0)
+        }
+        members={screen.members.flatMap(({ id, platform }) => (platform ? [{ id, platform }] : []))}
+        moving={moving !== undefined && screen.members.some((member) => member.id === moving.id)}
+        name={screen.name}
+        onNamePointerDown={dragsNames ? startArrange : undefined}
+        onSelect={(artboardId) => {
+          editor.selectArtboard(artboardId)
+          root.current?.focus()
+        }}
+        onSynced={editable ? onScreenSynced : undefined}
+        onUpdate={editable ? onScreenUpdate : undefined}
+        status={screen.status}
+        updating={screenUpdating}
+        zoom={zoom}
+      />
+    ),
+    [
+      t.screens,
+      moving,
+      dragsNames,
+      startArrange,
+      editor.selectArtboard,
+      root,
+      editable,
+      onScreenSynced,
+      onScreenUpdate,
+      screenUpdating,
+    ],
+  )
+  // The selection's bubble and the pins stay inside the visible canvas: they follow the camera.
+  const anchoring = useMemo(
+    () =>
+      new Set([
+        selection?.artboardId,
+        commentDraft?.artboardId,
+        threadComment?.artboardId,
+        ...(editor.showPins ? editor.openComments.map((comment) => comment.artboardId) : []),
+      ]),
+    [selection, commentDraft, threadComment, editor.showPins, editor.openComments],
+  )
+  const renderArtboard = useCallback(
+    (item: (typeof layout)[number], zoom: number, live: boolean) => {
+      const { artboard } = item
+      const platform = artboard.platform && PLATFORM_NAMES[artboard.platform]
+      const screen = screens.find(({ members }) => members.includes(artboard))
+      const device = deviceOf(artboard)
+      const ahead = screen?.status.behind.includes(artboard.id)
+        ? screen.status.changed
+            .filter((id) => id !== artboard.id)
+            .map((id) => screen.members.find((member) => member.id === id)?.platform)
+            .map((changed) => (changed ? PLATFORM_NAMES[changed] : ''))
+            .join(', ')
+        : ''
+      // One of older content (being drawn again) still beats an empty page.
+      const known = stills[artboard.id]
+      const still = known?.source.viewport === viewport ? known : undefined
+      const sharper = sharps[artboard.id]
+      const sharp = sameStillSource(sharper?.source, still?.source) ? sharper : undefined
+      const selectedHere = selection?.artboardId === artboard.id ? selection.node : undefined
+      const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
+      const tools = !panMode && !commentMode && !insertMode && !drawMode
+      return (
+        <ArtboardFrame
+          actions={
+            <>
+              {onOpenSettings ? (
+                <button
+                  aria-label={t.openSettings}
+                  className="c4a-icon-button"
+                  onClick={() => onOpenSettings(artboard.id)}
+                  title={t.openSettings}
+                  type="button"
+                >
+                  <SlidersIcon size={14} />
+                </button>
+              ) : null}
+              {renderArtboardActions?.(artboard.id)}
+            </>
+          }
+          bridge={editor.bridge}
+          drop={
+            drop?.artboardId === artboard.id
+              ? { rect: drop.rect, kind: drop.kind, guides: drop.guides }
+              : undefined
+          }
+          frameHtml={item.frameHtml}
+          frameKey={item.frameKey}
+          height={item.height}
+          hover={
+            hoverHere
+              ? { ...editor.outline(hoverHere.rect, hoverHere), emphasis: commentMode }
+              : undefined
+          }
+          id={artboard.id}
+          left={item.left}
+          top={item.top}
+          live={live}
+          name={screen && platform ? platform : artboard.name}
+          {...(platform && !screen ? { platform } : {})}
+          {...(device ? { device, deviceTitle: screen?.name ?? artboard.name } : {})}
+          {...(ahead ? { behind: fillCopy(t.screens.behindHint, { base: ahead }) } : {})}
+          {...(currentIds.has(artboard.id) ? { tag: t.currentArtboard } : {})}
+          {...(artboard.caption ? { caption: artboard.caption } : {})}
+          {...(onCaption && !panMode ? { onCaption } : {})}
+          captionHint={t.captionHint}
+          nameHint={dragHint ? t.artboardDragHint : t.artboardHint}
+          onEvent={editor.onFrameEvent}
+          onFocusArtboard={focusArtboard}
+          onNamePointerDown={dragsNames ? startArrange : undefined}
+          onNameRest={dragHint ? countDragHint : undefined}
+          moving={
+            moving !== undefined &&
+            (moving.id === artboard.id ||
+              screen?.members.some((member) => member.id === moving.id) === true)
+          }
+          onPin={(commentId) => {
+            if (commentId !== 'draft') editor.openCommentThread(commentId)
+          }}
+          onHandleHover={onHandleHover}
+          onResizeFit={
+            selectedHere && editable && !selectedHere.locked
+              ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
+              : undefined
+          }
+          onResizeStart={
+            selectedHere && editable && !selectedHere.locked && selectedHere.tag !== 'body' && tools
+              ? (event, handle) => editor.startResize(event, artboard.id, selectedHere, handle)
+              : undefined
+          }
+          onSelectArtboard={(artboardId) => {
+            editor.selectArtboard(artboardId)
+            root.current?.focus()
+          }}
+          onWake={() => wakeArtboard(artboard.id)}
+          pins={editor.pinsFor(artboard.id)}
+          register={editor.register}
+          selected={artboard.id === activeArtboardId}
+          selection={selectedHere ? editor.outline(selectedHere.rect, selectedHere) : undefined}
+          selectionBar={
+            selectedHere && tools ? (
+              <SelectionBubble
+                commands={editor.commandsCache(artboard.id)}
+                copy={t}
+                editable={editable}
+                node={selectedHere}
+                onAskAssistant={
+                  editor.commentsAvailable && editor.canSendToAssistant
+                    ? () => editor.startComment(artboard.id, selectedHere, true)
+                    : undefined
+                }
+                onComment={
+                  editor.commentsAvailable
+                    ? () => editor.startComment(artboard.id, selectedHere, false)
+                    : undefined
+                }
+                onDragStart={
+                  editable
+                    ? (event) => editor.startElementDrag(event, artboard.id, selectedHere.nodeId)
+                    : undefined
+                }
+                onOpenProperties={
+                  onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
+                }
+                actions={
+                  renderBubbleActions && selection?.artboardId === artboard.id
+                    ? renderBubbleActions(selection)
+                    : undefined
+                }
+                menuItems={
+                  renderBubbleMenuItems && selection?.artboardId === artboard.id
+                    ? renderBubbleMenuItems(selection)
+                    : undefined
+                }
+                openImage={editor.imageRequest === selectedHere.nodeId}
+                revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
+                scope={viewport === 'mobile' ? 'mobile' : 'base'}
+              />
+            ) : undefined
+          }
+          backdrop={backdropOf(artboard.id)}
+          drawing={live && urgentStill(artboard.id) && !leaving.has(artboard.id)}
+          sharp={sharp}
+          still={still}
+          title={t.frame.replace('{{artboard}}', artboard.name)}
+          viewport={viewport}
+          wakeLabel={t.wake.replace('{{artboard}}', artboard.name)}
+          width={item.width}
+          zoom={zoom}
+        />
+      )
+    },
+    [
+      editor,
+      t,
+      root,
+      documents,
+      loads,
+      viewport,
+      screens,
+      deviceOf,
+      stills,
+      sharps,
+      selection,
+      hover,
+      drop,
+      moving,
+      panMode,
+      commentMode,
+      insertMode,
+      drawMode,
+      editable,
+      activeArtboardId,
+      currentIds,
+      dragsNames,
+      dragHint,
+      countDragHint,
+      startArrange,
+      focusArtboard,
+      wakeArtboard,
+      backdropOf,
+      urgentStill,
+      leaving,
+      onOpenSettings,
+      onOpenProperties,
+      onHandleHover,
+      onCaption,
+      renderArtboardActions,
+      renderBubbleActions,
+      renderBubbleMenuItems,
+    ],
+  )
 
   useCanvasTooltips()
   const colorArtboard = selection?.artboardId ?? activeArtboardId
@@ -1344,216 +1636,26 @@ export function ArtboardCanvas({
                 width: worldWidth,
               }}
             >
-              {screens.map((screen) => {
-                const ids = new Set(screen.members.map((member) => member.id))
-                const boxes = layout.flatMap((item) => {
-                  if (!ids.has(item.artboard.id)) return []
-                  const device = deviceOf(item.artboard)
-                  const side = device && isPhone(device) ? DEVICE_SIDE : 0
-                  return [
-                    {
-                      left: item.left - side,
-                      top: item.top - (device ? deviceTop(device) : 0),
-                      right: item.left + item.width + side,
-                      bottom: item.top + item.height + side,
-                    },
-                  ]
-                })
-                const left = Math.min(...boxes.map((box) => box.left))
-                const top = Math.min(...boxes.map((box) => box.top))
-                return (
-                  <ScreenFrame
-                    box={{
-                      left,
-                      top,
-                      width: Math.max(...boxes.map((box) => box.right)) - left,
-                      height: Math.max(...boxes.map((box) => box.bottom)) - top,
-                    }}
-                    copy={t.screens}
-                    headerSpace={
-                      SCREEN_HEADER +
-                      (screen.members.some((member) => member.caption) ? CAPTION_SPACE : 0)
-                    }
-                    key={`screen:${screen.name}`}
-                    members={screen.members.flatMap(({ id, platform }) =>
-                      platform ? [{ id, platform }] : [],
-                    )}
-                    moving={moving !== undefined && ids.has(moving.id)}
-                    name={screen.name}
-                    onNamePointerDown={dragsNames ? startArrange : undefined}
-                    onSelect={(artboardId) => {
-                      editor.selectArtboard(artboardId)
-                      root.current?.focus()
-                    }}
-                    onSynced={editable ? onScreenSynced : undefined}
-                    onUpdate={editable ? onScreenUpdate : undefined}
-                    status={screen.status}
-                    updating={screenUpdating}
-                    zoom={camera.zoom}
-                  />
-                )
-              })}
-              {layout.map((item) => {
-                const { artboard } = item
-                const platform = artboard.platform && PLATFORM_NAMES[artboard.platform]
-                const screen = screens.find(({ members }) => members.includes(artboard))
-                const device = deviceOf(artboard)
-                const ahead = screen?.status.behind.includes(artboard.id)
-                  ? screen.status.changed
-                      .filter((id) => id !== artboard.id)
-                      .map((id) => screen.members.find((member) => member.id === id)?.platform)
-                      .map((changed) => (changed ? PLATFORM_NAMES[changed] : ''))
-                      .join(', ')
-                  : ''
-                const live = liveIds.has(artboard.id)
-                // One of older content (being drawn again) still beats an empty page.
-                const known = stills[artboard.id]
-                const still = known?.source.viewport === viewport ? known : undefined
-                const sharper = sharps[artboard.id]
-                const sharp = sameStillSource(sharper?.source, still?.source) ? sharper : undefined
-                const selectedHere =
-                  selection?.artboardId === artboard.id ? selection.node : undefined
-                const hoverHere = live && hover?.artboardId === artboard.id ? hover.node : undefined
-                const tools = !panMode && !commentMode && !insertMode && !drawMode
-                return (
-                  <ArtboardFrame
-                    actions={
-                      <>
-                        {onOpenSettings ? (
-                          <button
-                            aria-label={t.openSettings}
-                            className="c4a-icon-button"
-                            onClick={() => onOpenSettings(artboard.id)}
-                            title={t.openSettings}
-                            type="button"
-                          >
-                            <SlidersIcon size={14} />
-                          </button>
-                        ) : null}
-                        {renderArtboardActions?.(artboard.id)}
-                      </>
-                    }
-                    bridge={editor.bridge}
-                    drop={
-                      drop?.artboardId === artboard.id
-                        ? { rect: drop.rect, kind: drop.kind, guides: drop.guides }
-                        : undefined
-                    }
-                    frameHtml={item.frameHtml}
-                    frameKey={item.frameKey}
-                    height={item.height}
-                    hover={
-                      hoverHere
-                        ? { ...editor.outline(hoverHere.rect, hoverHere), emphasis: commentMode }
-                        : undefined
-                    }
-                    id={artboard.id}
-                    key={artboard.id}
-                    left={item.left}
-                    top={item.top}
-                    live={live}
-                    name={screen && platform ? platform : artboard.name}
-                    {...(platform && !screen ? { platform } : {})}
-                    {...(device ? { device, deviceTitle: screen?.name ?? artboard.name } : {})}
-                    {...(ahead ? { behind: fillCopy(t.screens.behindHint, { base: ahead }) } : {})}
-                    {...(currentIds.has(artboard.id) ? { tag: t.currentArtboard } : {})}
-                    {...(artboard.caption ? { caption: artboard.caption } : {})}
-                    {...(onCaption && !panMode ? { onCaption } : {})}
-                    captionHint={t.captionHint}
-                    nameHint={dragHint ? t.artboardDragHint : t.artboardHint}
-                    onEvent={editor.onFrameEvent}
-                    onFocusArtboard={focusArtboard}
-                    onNamePointerDown={dragsNames ? startArrange : undefined}
-                    onNameRest={dragHint ? countDragHint : undefined}
-                    moving={
-                      moving !== undefined &&
-                      (moving.id === artboard.id ||
-                        screen?.members.some((member) => member.id === moving.id) === true)
-                    }
-                    onPin={(commentId) => {
-                      if (commentId !== 'draft') editor.openCommentThread(commentId)
-                    }}
-                    onHandleHover={onHandleHover}
-                    onResizeFit={
-                      selectedHere && editable && !selectedHere.locked
-                        ? (handle) => editor.fitToContent(artboard.id, selectedHere, handle)
-                        : undefined
-                    }
-                    onResizeStart={
-                      selectedHere &&
-                      editable &&
-                      !selectedHere.locked &&
-                      selectedHere.tag !== 'body' &&
-                      tools
-                        ? (event, handle) =>
-                            editor.startResize(event, artboard.id, selectedHere, handle)
-                        : undefined
-                    }
-                    onSelectArtboard={(artboardId) => {
-                      editor.selectArtboard(artboardId)
-                      root.current?.focus()
-                    }}
-                    onWake={() => wakeArtboard(artboard.id)}
-                    pins={editor.pinsFor(artboard.id)}
-                    register={editor.register}
-                    selected={artboard.id === activeArtboardId}
-                    selection={
-                      selectedHere ? editor.outline(selectedHere.rect, selectedHere) : undefined
-                    }
-                    selectionBar={
-                      selectedHere && tools ? (
-                        <SelectionBubble
-                          commands={editor.commandsCache(artboard.id)}
-                          copy={t}
-                          editable={editable}
-                          node={selectedHere}
-                          onAskAssistant={
-                            editor.commentsAvailable && editor.canSendToAssistant
-                              ? () => editor.startComment(artboard.id, selectedHere, true)
-                              : undefined
-                          }
-                          onComment={
-                            editor.commentsAvailable
-                              ? () => editor.startComment(artboard.id, selectedHere, false)
-                              : undefined
-                          }
-                          onDragStart={
-                            editable
-                              ? (event) =>
-                                  editor.startElementDrag(event, artboard.id, selectedHere.nodeId)
-                              : undefined
-                          }
-                          onOpenProperties={
-                            onOpenProperties ? () => onOpenProperties(artboard.id) : undefined
-                          }
-                          actions={
-                            renderBubbleActions && selection?.artboardId === artboard.id
-                              ? renderBubbleActions(selection)
-                              : undefined
-                          }
-                          menuItems={
-                            renderBubbleMenuItems && selection?.artboardId === artboard.id
-                              ? renderBubbleMenuItems(selection)
-                              : undefined
-                          }
-                          openImage={editor.imageRequest === selectedHere.nodeId}
-                          revision={`${loads[artboard.id] ?? 0}:${documents.revision}`}
-                          scope={viewport === 'mobile' ? 'mobile' : 'base'}
-                        />
-                      ) : undefined
-                    }
-                    backdrop={backdropOf(artboard.id)}
-                    drawing={live && urgentStill(artboard.id) && !leaving.has(artboard.id)}
-                    sharp={sharp}
-                    still={still}
-                    title={t.frame.replace('{{artboard}}', artboard.name)}
-                    viewport={viewport}
-                    wakeLabel={t.wake.replace('{{artboard}}', artboard.name)}
-                    width={item.width}
-                    zoom={camera.zoom}
-                  />
-                )
-              })}
+              {screenPlaces.map((place) => (
+                <WorldItem
+                  box={box}
+                  camera={camera}
+                  item={place}
+                  key={`screen:${place.screen.name}`}
+                  render={renderScreen}
+                />
+              ))}
+              {layout.map((item) => (
+                <WorldItem
+                  box={box}
+                  camera={camera}
+                  follow={anchoring.has(item.artboard.id)}
+                  item={item}
+                  key={item.artboard.id}
+                  live={liveIds.has(item.artboard.id)}
+                  render={renderArtboard}
+                />
+              ))}
               {moving ? (
                 <ArrangeOverlay layout={layout} moving={moving} zoom={camera.zoom} />
               ) : null}

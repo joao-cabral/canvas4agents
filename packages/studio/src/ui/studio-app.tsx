@@ -17,6 +17,7 @@ import {
   awaitingAssistant,
   type BubbleMenuItem,
   type CanvasComment,
+  type CanvasEditor,
   type CanvasHost,
   CanvasHostProvider,
   type CanvasLocale,
@@ -1775,9 +1776,6 @@ function StudioCanvas({
   const active = editor.activeArtboardId
   const playable = active ?? files.artboards[0]?.id
   rulerTarget.current = preview ? undefined : playable
-  // The zoom, for the "⋯" menu of a one-pill Studio (the canvas's zoom pill is left out then).
-  const [zoom, setZoom] = useState(() => editor.camera.get()?.zoom ?? 1)
-  useEffect(() => editor.camera.subscribe((camera) => setZoom(camera.zoom)), [editor.camera])
   const layoutSteps = layoutHistory.current
   const canStep = (direction: 'undo' | 'redo') =>
     Boolean(layoutSteps.latest && layoutSteps[direction].length) ||
@@ -1812,11 +1810,9 @@ function StudioCanvas({
           </MenuChip>
         </MenuRow>
       ) : null}
+      {/* The canvas's zoom pill is left out of a one-pill Studio. */}
       {layout.more.includes('zoom') ? (
-        <MenuRow
-          label="Zoom"
-          title={<span className="c4a-studio-menu-row-value">{Math.round(zoom * 100)}%</span>}
-        >
+        <MenuRow label="Zoom" title={<ZoomValue camera={editor.camera} />}>
           <MenuChip label={`${copy.zoomOut} (⌘−)`} onSelect={() => zoomBy('out')}>
             <MinusIcon size={14} />
           </MenuChip>
@@ -2179,4 +2175,11 @@ function StudioCanvas({
       </div>
     </CanvasHostProvider>
   )
+}
+
+/** The zoom in %. On its own, so a zoom does not render the whole Studio on every frame. */
+function ZoomValue({ camera }: { camera: CanvasEditor['camera'] }) {
+  const [zoom, setZoom] = useState(() => camera.get()?.zoom ?? 1)
+  useEffect(() => camera.subscribe((next) => setZoom(next.zoom)), [camera])
+  return <span className="c4a-studio-menu-row-value">{Math.round(zoom * 100)}%</span>
 }

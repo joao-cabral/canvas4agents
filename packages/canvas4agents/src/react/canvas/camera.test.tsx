@@ -114,12 +114,12 @@ describe('dots background', () => {
   test('sets the tile on the viewport only when asked', () => {
     render()
     const viewport = () => container.querySelector<HTMLElement>('.c4a-viewport')
-    expect(viewport()?.style.getPropertyValue('--c4a-dot-size')).toBe('')
+    expect(viewport()?.style.backgroundSize).toBe('')
     render({ background: 'dots' })
     act(() => editor.camera.set({ x: 37, y: -5, zoom: 1 }))
     expect(viewport()?.dataset.background).toBe('dots')
-    expect(viewport()?.style.getPropertyValue('--c4a-dot-size')).toBe(`${DOT_GAP}px`)
-    expect(viewport()?.style.getPropertyValue('--c4a-dot-x')).toBe('5px')
+    expect(viewport()?.style.backgroundSize).toBe(`${DOT_GAP}px ${DOT_GAP}px`)
+    expect(viewport()?.style.backgroundPosition).toBe('5px -5px')
   })
 })
 

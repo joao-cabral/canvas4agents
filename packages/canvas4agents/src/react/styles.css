@@ -2501,15 +2501,13 @@ button.c4a-artboard-caption:hover {
   white-space: nowrap;
 }
 
-/* ArtboardCanvas background="dots": the grid follows the camera (variables set by the canvas). */
+/* ArtboardCanvas background="dots": the grid follows the camera (the canvas sets its size and position). */
 .c4a-viewport[data-background="dots"] {
   background-image: radial-gradient(
     circle at 1px 1px,
     var(--c4a-dots, rgb(128 128 128 / 0.35)) 1px,
     transparent 1.5px
   );
-  background-size: var(--c4a-dot-size) var(--c4a-dot-size);
-  background-position: var(--c4a-dot-x) var(--c4a-dot-y);
 }
 
 /* The Insert panel (canvas4agents/react/library), above the bottom toolbar. */

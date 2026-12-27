@@ -3,7 +3,7 @@
 The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studio` and
 `@canvas4agents/mcp`) are released together with the same version.
 
-## Unreleased
+## 0.3.0-alpha.30
 
 - **Pages no longer show blank when zoomed out.** Images of the artboards are drawn one after the
   other without the old fixed wait, the middle of the screen first; meanwhile an artboard shows the

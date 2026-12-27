@@ -23,11 +23,11 @@ The packages (`canvas4agents`, `@canvas4agents/workspace`, `@canvas4agents/studi
   whole canvas twice.
 - `canvas4agents`: `ArtboardCanvas` takes `stillStore` (`StillStore`); the bridge tells when a page
   was drawn (`painted`), and `thumbnail`'s `settle` may be a time limit in ms (its answer then says
-  `settled`), its `width` up to 3200 and `maxHeight` up to 16,000, `enlarge` lets it be wider than the
-  page, and its answer says whether it `lacks` photos or web fonts. `exportSnapshot` takes `settle`
-  in ms, and `inlineSnapshot` a `missingImage`. `useArtboardStills` takes `urgent`, `wanted` (`stillWidthFor`), `store`, `pageOf`
-  and `onStoredHeight`, and also answers `sharps`, `looking` and `improvable`; `ArtboardFrame`
-  takes `sharp`, `drawing` and `backdrop`.
+  `settled`), its `width` up to 3200 and `maxHeight` up to 16,000, `enlarge` lets it be wider than
+  the page, and its answer says whether it `lacks` photos or web fonts. `exportSnapshot` takes
+  `settle` in ms, and `inlineSnapshot` a `missingImage`. `useArtboardStills` takes `urgent`,
+  `wanted` (`stillWidthFor`), `store`, `pageOf` and `onStoredHeight`, and also answers `sharps`,
+  `looking` and `improvable`; `ArtboardFrame` takes `sharp`, `drawing` and `backdrop`.
 - `@canvas4agents/studio`: `StudioApi.readStill` and `saveStill` (`GET` and `PUT
   /api/canvases/<file>/stills/<key>`), and the backend's `stills` option (`createStillFiles`;
   `false` keeps none).
